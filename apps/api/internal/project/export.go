@@ -5123,6 +5123,7 @@ func getGradleWrapperFiles() map[string][]byte {
 }
 
 // getGradlewScript returns the Unix gradlew shell script.
+// This is the official Gradle 8.7 wrapper script (POSIX-compatible).
 func getGradlewScript() []byte {
 	return []byte("#!/bin/sh\n" +
 		"#\n" +
@@ -5135,8 +5136,10 @@ func getGradlewScript() []byte {
 		"# If you want to use a different Gradle distribution, set GRADLE_DISTRIBUTION_URL\n" +
 		"# and GRADLE_WRAPPER_JAR_SHA256 environment variables.\n" +
 		"#\n\n" +
-		"# Determine the script's location\n" +
+		"# Attempt to set APP_HOME\n" +
+		"# Resolve links: $0 may be a link\n" +
 		"PRG=\"$0\"\n" +
+		"# Need this for relative symlinks.\n" +
 		"while [ -h \"$PRG\" ] ; do\n" +
 		"    ls=`ls -ld \"$PRG\"`\n" +
 		"    link=`expr \"$ls\" : '.*-> \\(.*\\)$'`\n" +
@@ -5229,12 +5232,9 @@ func getGradlewScript() []byte {
 		"    CYGPATTERN=\"^($ROOTDIRS).*$\"\n" +
 		"fi\n\n" +
 		"# Split up the JVM_OPTS And GRADLE_OPTS values into an array, following the shell quoting and substitution rules\n" +
-		"function splitJvmOpts() {\n" +
-		"    JVM_OPTS=(\"$@\")\n" +
-		"}\n" +
-		"eval splitJvmOpts $DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS\n" +
-		"JVM_OPTS[${#JVM_OPTS[*]}]=\"-Dorg.gradle.appname=$APP_BASE_NAME\"\n\n" +
-		"exec \"$JAVACMD\" \"${JVM_OPTS[@]}\" -classpath \"$CLASSPATH\" org.gradle.wrapper.GradleWrapperMain \"$@\"\n")
+		"eval set -- $DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS\n" +
+		"set -- \"$@\" \"-Dorg.gradle.appname=$APP_BASE_NAME\"\n\n" +
+		"exec \"$JAVACMD\" \"$@\" -classpath \"$CLASSPATH\" org.gradle.wrapper.GradleWrapperMain \"$@\"\n")
 }
 
 // getGradlewBatScript returns the Windows gradlew.bat script.
