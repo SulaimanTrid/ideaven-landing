@@ -163,7 +163,7 @@ describe("Project Graph - Construction", () => {
     const edges = graph.edges.get("project:root") ?? [];
     const navEdges = edges.filter(e => e.type === "navigates");
     expect(navEdges.length).toBe(1);
-    expect(navEdges[0].to).toBe("screen:screen-home");
+    expect(navEdges[0]!.to).toBe("screen:screen-home");
   });
 });
 
@@ -230,11 +230,11 @@ describe("Project Graph - Query Functions", () => {
   });
 
   it("findBlocksUsingVariable finds blocks using a variable", () => {
+    const baseModel = createTestModel();
     const modelWithVar: ProjectModel = {
-      ...model,
-      screens: [{
-        ...model.screens[0],
-        logic: {
+      ...baseModel,
+      screens: [
+        { id: baseModel.screens[0]!.id, name: baseModel.screens[0]!.name, components: baseModel.screens[0]!.components, logic: {
           handlers: [{
             id: "h1",
             componentId: "comp-btn-1",
@@ -246,29 +246,30 @@ describe("Project Graph - Query Functions", () => {
               inputs: { name: "score" }
             }]
           }]
-        }
-      }, model.screens[1]]
+        }},
+        baseModel.screens[1]!
+      ]
     };
     const graphWithVar = buildProjectGraph(modelWithVar);
     const varRefs = findBlocksUsingVariable(graphWithVar, "var-1");
     expect(varRefs.length).toBe(1);
-    expect(varRefs[0].data.blockId).toBe("b1");
+    expect(varRefs[0]!.data.blockId).toBe("b1");
   });
 
   it("getAffectedHandlersOnComponentDelete finds affected handlers", () => {
     const affected = getAffectedHandlersOnComponentDelete(graph, "comp-btn-1");
     expect(affected.length).toBe(1);
-    expect(affected[0].data.handlerId).toBe("handler-1");
+    expect(affected[0]!.data.handlerId).toBe("handler-1");
   });
 });
 
 describe("Project Graph - Validation", () => {
   it("detects dangling component references", () => {
+    const baseModel = createTestModel();
     const modelWithDangling: ProjectModel = {
-      ...createTestModel(),
-      screens: [{
-        ...createTestModel().screens[0],
-        logic: {
+      ...baseModel,
+      screens: [
+        { id: baseModel.screens[0]!.id, name: baseModel.screens[0]!.name, components: baseModel.screens[0]!.components, logic: {
           handlers: [{
             id: "h1",
             componentId: "comp-btn-1",
@@ -280,8 +281,9 @@ describe("Project Graph - Validation", () => {
               inputs: { componentId: "nonexistent", property: "text" }
             }]
           }]
-        }
-      }, createTestModel().screens[1]]
+        }},
+        baseModel.screens[1]!
+      ]
     };
     const graph = buildProjectGraph(modelWithDangling);
     const issues = validateGraph(graph);
@@ -290,12 +292,12 @@ describe("Project Graph - Validation", () => {
   });
 
   it("detects dangling variable references", () => {
+    const baseModel = createTestModel();
     const modelWithDanglingVar: ProjectModel = {
-      ...createTestModel(),
+      ...baseModel,
       variables: [],
-      screens: [{
-        ...createTestModel().screens[0],
-        logic: {
+      screens: [
+        { id: baseModel.screens[0]!.id, name: baseModel.screens[0]!.name, components: baseModel.screens[0]!.components, logic: {
           handlers: [{
             id: "h1",
             componentId: "comp-btn-1",
@@ -307,8 +309,9 @@ describe("Project Graph - Validation", () => {
               inputs: { name: "deletedVar" }
             }]
           }]
-        }
-      }, createTestModel().screens[1]]
+        }},
+        baseModel.screens[1]!
+      ]
     };
     const graph = buildProjectGraph(modelWithDanglingVar);
     const issues = validateGraph(graph);
@@ -317,19 +320,20 @@ describe("Project Graph - Validation", () => {
   });
 
   it("detects handlers without bodies", () => {
+    const baseModel = createTestModel();
     const modelWithEmptyHandler: ProjectModel = {
-      ...createTestModel(),
-      screens: [{
-        ...createTestModel().screens[0],
-        logic: {
+      ...baseModel,
+      screens: [
+        { id: baseModel.screens[0]!.id, name: baseModel.screens[0]!.name, components: baseModel.screens[0]!.components, logic: {
           handlers: [{
             id: "empty-handler",
             componentId: null,
             event: "start",
             body: []
           }]
-        }
-      }, createTestModel().screens[1]]
+        }},
+        baseModel.screens[1]!
+      ]
     };
     const graph = buildProjectGraph(modelWithEmptyHandler);
     const issues = validateGraph(graph);
@@ -471,17 +475,18 @@ describe("Project Graph - Edge Cases", () => {
   });
 
   it("handles parked blocks", () => {
+    const baseModel = createTestModel();
     const model: ProjectModel = {
-      ...createTestModel(),
-      screens: [{
-        ...createTestModel().screens[0],
-        logic: {
-          ...createTestModel().screens[0].logic!,
+      ...baseModel,
+      screens: [
+        { id: baseModel.screens[0]!.id, name: baseModel.screens[0]!.name, components: baseModel.screens[0]!.components, logic: {
+          ...baseModel.screens[0]!.logic!,
           parked: [
             [{ id: "parked-1", kind: "statement", type: "set-property", inputs: {} }]
           ]
-        }
-      }, createTestModel().screens[1]]
+        }},
+        baseModel.screens[1]!
+      ]
     };
     const graph = buildProjectGraph(model);
     const parkedBlock = getBlockById(graph, "parked-1");

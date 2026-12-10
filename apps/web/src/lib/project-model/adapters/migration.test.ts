@@ -79,7 +79,7 @@ describe("Migration - migrateToCanonicalIR", () => {
     expect(result.model.revision).toBe(1);
     expect(result.model.type).toBe("app");
     expect(result.model.screens).toHaveLength(1);
-    expect(result.model.screens[0].id).toBe("screen-home");
+    expect(result.model.screens[0]!.id).toBe("screen-home");
     expect(result.diagnostics.filter(d => d.severity === "error")).toHaveLength(0);
   });
 
@@ -100,9 +100,9 @@ describe("Migration - migrateToCanonicalIR", () => {
 
     expect(result.migrated).toBe(true);
     expect(result.model.schemaVersion).toBe(1);
-    expect(result.model.screens[0].logic).toBeDefined();
-    expect(result.model.screens[0].logic!.handlers).toHaveLength(1);
-    expect(result.model.screens[0].logic!.handlers[0].event).toBe("initialize");
+    expect(result.model.screens[0]!.logic).toBeDefined();
+    expect(result.model.screens[0]!.logic!.handlers).toHaveLength(1);
+    expect(result.model.screens[0]!.logic!.handlers[0]!.event).toBe("initialize");
   });
 
   it("migrates both existing model and Blockly workspace", () => {
@@ -120,8 +120,8 @@ describe("Migration - migrateToCanonicalIR", () => {
     const result = migrateToCanonicalIR(options);
 
     expect(result.migrated).toBe(true);
-    expect(result.model.screens[0].logic).toBeDefined();
-    expect(result.model.screens[0].logic!.handlers).toHaveLength(1);
+    expect(result.model.screens[0]!.logic).toBeDefined();
+    expect(result.model.screens[0]!.logic!.handlers).toHaveLength(1);
   });
 
   it("creates empty model when no input provided", () => {
@@ -137,7 +137,7 @@ describe("Migration - migrateToCanonicalIR", () => {
     expect(result.model.schemaVersion).toBe(1);
     expect(result.model.revision).toBe(1);
     expect(result.model.screens).toHaveLength(1);
-    expect(result.model.screens[0].id).toBe("main");
+    expect(result.model.screens[0]!.id).toBe("main");
   });
 
   it("sets target schema version", () => {
@@ -154,7 +154,7 @@ describe("Migration - migrateToCanonicalIR", () => {
 
   it("preserves existing model data when provided", () => {
     const existingModel = createMinimalModel();
-    existingModel.screens[0].components = [
+    existingModel.screens[0]!.components = [
       { id: "comp-1", type: "text", props: { text: "Hello" } }
     ];
     existingModel.variables = [{ id: "var-1", name: "score", type: "number" }];
@@ -168,10 +168,10 @@ describe("Migration - migrateToCanonicalIR", () => {
 
     const result = migrateToCanonicalIR(options);
 
-    expect(result.model.screens[0].components).toHaveLength(1);
-    expect(result.model.screens[0].components[0].props?.text).toBe("Hello");
+    expect(result.model.screens[0]!.components).toHaveLength(1);
+    expect(result.model.screens[0]!.components[0]!.props?.text).toBe("Hello");
     expect(result.model.variables).toHaveLength(1);
-    expect(result.model.variables[0].name).toBe("score");
+    expect(result.model.variables[0]!.name).toBe("score");
   });
 });
 
@@ -184,9 +184,9 @@ describe("Migration - upgradeSchemaVersion", () => {
 
     expect(result.model.schemaVersion).toBe(2);
     expect(result.diagnostics.some(d => d.code === "MIGRATION_1_TO_2")).toBe(true);
-    expect(result.model.screens[0].logic).toBeDefined();
-    expect(result.model.screens[0].logic!.handlers).toEqual([]);
-    expect(result.model.screens[0].logic!.parked).toEqual([]);
+    expect(result.model.screens[0]!.logic).toBeDefined();
+    expect(result.model.screens[0]!.logic!.handlers).toEqual([]);
+    expect(result.model.screens[0]!.logic!.parked).toEqual([]);
   });
 
   it("does nothing when already at target version", () => {
@@ -280,7 +280,7 @@ describe("Migration - validateModel", () => {
 
   it("detects duplicate component IDs", () => {
     const model = createMinimalModel();
-    model.screens[0].components = [
+    model.screens[0]!.components = [
       { id: "comp-1", type: "text", props: {} },
       { id: "comp-1", type: "button", props: {} },
     ];
@@ -310,7 +310,7 @@ describe("Migration - validateModel", () => {
 
   it("detects missing component IDs", () => {
     const model = createMinimalModel();
-    model.screens[0].components = [{ id: "", type: "text", props: {} }];
+    model.screens[0]!.components = [{ id: "", type: "text", props: {} }];
     const diagnostics = validateModel(model);
     expect(diagnostics.some(d => d.code === "COMPONENT_MISSING_ID" && d.severity === "error")).toBe(true);
   });
@@ -319,7 +319,7 @@ describe("Migration - validateModel", () => {
 describe("Migration - Data Preservation", () => {
   it("preserves component tree structure", () => {
     const model = createMinimalModel();
-    model.screens[0].components = [
+    model.screens[0]!.components = [
       {
         id: "container-1",
         type: "container",
@@ -340,10 +340,10 @@ describe("Migration - Data Preservation", () => {
 
     const result = migrateToCanonicalIR(options);
 
-    const container = result.model.screens[0].components.find(c => c.id === "container-1");
+    const container = result.model.screens[0]!.components.find(c => c.id === "container-1");
     expect(container).toBeDefined();
     expect(container!.children).toHaveLength(2);
-    expect(container!.children![0].props?.text).toBe("Child 1");
+    expect(container!.children![0]!.props?.text).toBe("Child 1");
   });
 
   it("preserves variables", () => {
@@ -389,8 +389,8 @@ describe("Migration - Data Preservation", () => {
 
   it("preserves screen styles and code", () => {
     const model = createMinimalModel();
-    model.screens[0].styles = { backgroundColor: "#ffffff" };
-    model.screens[0].code = "console.log('custom code');";
+    model.screens[0]!.styles = { backgroundColor: "#ffffff" };
+    model.screens[0]!.code = "console.log('custom code');";
 
     const options: MigrationOptions = {
       projectId: "proj-1",
@@ -401,7 +401,7 @@ describe("Migration - Data Preservation", () => {
 
     const result = migrateToCanonicalIR(options);
 
-    expect(result.model.screens[0].styles?.backgroundColor).toBe("#ffffff");
-    expect(result.model.screens[0].code).toBe("console.log('custom code');");
+    expect(result.model.screens[0]!.styles?.backgroundColor).toBe("#ffffff");
+    expect(result.model.screens[0]!.code).toBe("console.log('custom code');");
   });
 });

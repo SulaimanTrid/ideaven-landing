@@ -1,11 +1,6 @@
 import type { ProjectModel, ProjectModelScreen, ProjectModelComponent, ProjectModelBlock, ProjectModelLogic, ProjectModelHandler } from "@/types/project";
 import { AIOperation, AdapterDiagnostic } from "./contracts";
 
-/**
- * AI Operations Validator - validates AI operations against the canonical model.
- * Ensures all operations are safe, valid, and can be applied without corrupting the model.
- */
-
 export interface AIOperationContext {
   model: ProjectModel;
   userId: string;
@@ -17,6 +12,13 @@ export interface ValidationResult {
   diagnostics: AdapterDiagnostic[];
   warnings: AdapterDiagnostic[];
 }
+
+export type { AIOperation } from "./contracts";
+
+/**
+ * AI Operations Validator - validates AI operations against the canonical model.
+ * Ensures all operations are safe, valid, and can be applied without corrupting the model.
+ */
 
 const VALID_OPERATIONS = new Set([
   "addComponent", "removeComponent", "updateComponent", "moveComponent",

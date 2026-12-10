@@ -26,6 +26,13 @@ export type ProjectVisibility = "private" | "unlisted" | "public";
 export type ProjectSort = "updated" | "created" | "name" | "opened";
 export type ProjectStatusFilter = "draft" | "published" | "archived" | "active" | "all";
 
+/** Variable definition in the project model. */
+export interface ProjectModelVariable {
+  id: string;
+  name: string;
+  type: string;
+}
+
 /** Open-ended property/style map stored on components and screens. */
 export type PropsMap = Record<string, string | number | boolean>;
 
@@ -50,7 +57,7 @@ export interface ProjectModel {
   };
   screens: ProjectModelScreen[];
   navigation: { startScreenId: string };
-  variables: { id: string; name: string; type: string }[];
+  variables: ProjectModelVariable[];
   assets: { id: string; kind: string; name: string }[];
 }
 

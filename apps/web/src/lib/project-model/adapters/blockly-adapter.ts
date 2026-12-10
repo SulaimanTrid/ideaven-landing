@@ -454,14 +454,14 @@ function convertBlocklyBlockToIR(blocklyBlock: BlocklyBlockData): ProjectModelBl
 }
 
 export function convertBlocklyWorkspaceToIR(
-  workspaceJson: Record<string, unknown>,
+  workspaceJson: BlocklyWorkspaceSerialization,
   model: ProjectModel,
   screenId: string
 ): BlocklyToIRResult {
   const diagnostics: ConversionDiagnostic[] = [];
   const unsupportedBlocks: Array<{ blocklyBlockId: string; type: string; reason: string }> = [];
 
-  const workspace = workspaceJson as unknown as BlocklyWorkspaceSerialization;
+  const workspace = workspaceJson;
   if (!workspace?.blocks) {
     diagnostics.push({
       severity: "error",
@@ -691,7 +691,7 @@ function convertIRBlockToBlockly(block: ProjectModelBlock, screenComponents: Pro
 export function convertIRToBlocklyWorkspace(
   model: ProjectModel,
   screenId: string,
-  existingWorkspaceJson?: Record<string, unknown>
+  existingWorkspaceJson?: BlocklyWorkspaceSerialization
 ): IRToBlocklyResult {
   const diagnostics: ConversionDiagnostic[] = [];
   const unsupportedCanonicalBlocks: Array<{ canonicalBlockId: string; type: string; reason: string }> = [];
@@ -795,7 +795,7 @@ export function convertIRToBlocklyWorkspace(
   }
 
   if (existingWorkspaceJson) {
-    const existing = existingWorkspaceJson as unknown as BlocklyWorkspaceSerialization;
+    const existing = existingWorkspaceJson;
     if (existing.blocks) {
       for (const [id, block] of Object.entries(existing.blocks)) {
         if (!blocks[id]) {
@@ -840,11 +840,11 @@ function collectAllComponents(components: ProjectModelComponent[]): ProjectModel
 }
 
 export function mergeBlocklyWorkspaceState(
-  canonicalWorkspace: Record<string, unknown>,
-  existingWorkspace: Record<string, unknown>
-): Record<string, unknown> {
-  const canonical = canonicalWorkspace as unknown as BlocklyWorkspaceSerialization;
-  const existing = existingWorkspace as unknown as BlocklyWorkspaceSerialization;
+  canonicalWorkspace: BlocklyWorkspaceSerialization,
+  existingWorkspace: BlocklyWorkspaceSerialization
+): BlocklyWorkspaceSerialization {
+  const canonical = canonicalWorkspace;
+  const existing = existingWorkspace;
 
   return {
     blocks: { ...existing.blocks, ...canonical.blocks },

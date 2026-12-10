@@ -29,7 +29,7 @@ export interface MigrationOptions {
   projectId: string;
   ownerId: string;
   existingModel?: Partial<ProjectModel>;
-  blocklyWorkspaceJson?: Record<string, unknown>;
+  blocklyWorkspaceJson?: BlocklyWorkspaceSerialization;
   screenId?: string;
   targetSchemaVersion: number;
 }
@@ -77,7 +77,7 @@ function ensureRequiredFields(model: Partial<ProjectModel>, projectId: string): 
   };
 }
 
-export function migrateFromCanonicalIR(model: ProjectModel, screenId: string, existingWorkspaceJson?: Record<string, unknown>): IRToBlocklyResult {
+export function migrateFromCanonicalIR(model: ProjectModel, screenId: string, existingWorkspaceJson?: BlocklyWorkspaceSerialization): IRToBlocklyResult {
   return convertIRToBlocklyWorkspace(model, screenId, existingWorkspaceJson);
 }
 
@@ -131,9 +131,9 @@ function createEmptyModel(projectId: string): ProjectModel {
 }
 
 export function mergeWorkspaces(
-  canonicalWorkspace: Record<string, unknown>,
-  existingWorkspace: Record<string, unknown>
-): Record<string, unknown> {
+  canonicalWorkspace: BlocklyWorkspaceSerialization,
+  existingWorkspace: BlocklyWorkspaceSerialization
+): BlocklyWorkspaceSerialization {
   return mergeBlocklyWorkspaceState(canonicalWorkspace, existingWorkspace);
 }
 

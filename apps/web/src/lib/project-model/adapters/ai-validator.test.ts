@@ -287,10 +287,15 @@ describe("AI Validator - Operation Validation", () => {
     });
 
     it("warns when variable is used in logic", () => {
+      const baseModel = createTestModel();
+      const otherScreen = baseModel.screens[1]!;
+      const homeScreen = baseModel.screens[0]!;
       const modelWithVarUsage: ProjectModel = {
-        ...createTestModel(),
+        ...baseModel,
         screens: [{
-          ...createTestModel().screens[0],
+          id: homeScreen.id,
+          name: homeScreen.name,
+          components: homeScreen.components,
           logic: {
             handlers: [{
               id: "h1",
@@ -304,7 +309,7 @@ describe("AI Validator - Operation Validation", () => {
               }]
             }]
           }
-        }, createTestModel().screens[1]]
+        }, otherScreen]
       };
       const operations: AIOperation[] = [{
         op: "removeVariable",

@@ -41,7 +41,7 @@ export class BlocklyAdapterImpl implements BlocklyAdapter {
     const baseModel = existingModel ?? this.createEmptyModel(projectId, ownerId);
     
     const result: BlocklyToIRResult = convertBlocklyWorkspaceToIR(
-      external as unknown as Record<string, unknown>,
+      external,
       baseModel,
       effectiveScreenId
     );
@@ -113,7 +113,7 @@ export class BlocklyAdapterImpl implements BlocklyAdapter {
 
   screenLogicToCanonical(blocklyWorkspace: BlocklyWorkspaceSerialization, screenId: string, model: ProjectModel): AdapterResult<ProjectModelLogic> {
     const result: BlocklyToIRResult = convertBlocklyWorkspaceToIR(
-      blocklyWorkspace as unknown as Record<string, unknown>,
+      blocklyWorkspace,
       model,
       screenId
     );

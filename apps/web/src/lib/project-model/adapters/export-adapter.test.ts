@@ -61,7 +61,7 @@ function createModelWithLogic(): ProjectModel {
 
 function createModelWithExtensionBlock(): ProjectModel {
   const model = createModelWithLogic();
-  model.screens[0].logic!.handlers[0].body.push({
+  model.screens[0]!.logic!.handlers[0]!.body.push({
     id: "b-ext",
     kind: "statement",
     type: "ext:custom:my-block",
@@ -71,7 +71,7 @@ function createModelWithExtensionBlock(): ProjectModel {
 
 function createModelWithDanglingRef(): ProjectModel {
   const model = createModelWithLogic();
-  model.screens[0].logic!.handlers[0].body.push({
+  model.screens[0]!.logic!.handlers[0]!.body.push({
     id: "b-dangle",
     kind: "statement",
     type: "set-property",
@@ -83,7 +83,7 @@ function createModelWithDanglingRef(): ProjectModel {
 
 function createModelWithUnknownBlock(): ProjectModel {
   const model = createModelWithLogic();
-  model.screens[0].logic!.handlers[0].body.push({
+  model.screens[0]!.logic!.handlers[0]!.body.push({
     id: "b-unknown",
     kind: "statement",
     type: "unknown-block-type",

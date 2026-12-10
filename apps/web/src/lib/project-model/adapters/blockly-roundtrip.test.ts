@@ -152,11 +152,11 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
 
       const irResult = convertBlocklyWorkspaceToIR(workspace, model, "screen-home");
       expect(irResult.logic.handlers).toHaveLength(1);
-      expect(irResult.logic.handlers[0].event).toBe("initialize");
-      expect(irResult.logic.handlers[0].componentId).toBeNull();
+      expect(irResult.logic.handlers[0]!.event).toBe("initialize");
+      expect(irResult.logic.handlers[0]!.componentId).toBeNull();
 
       const backResult = convertIRToBlocklyWorkspace(
-        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { ...s, logic: irResult.logic } : s) },
+        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { id: s.id, name: s.name, components: s.components, logic: irResult.logic } : s) },
         "screen-home"
       );
 
@@ -173,18 +173,18 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
 
       const irResult = convertBlocklyWorkspaceToIR(workspace, model, "screen-home");
       expect(irResult.logic.handlers).toHaveLength(1);
-      expect(irResult.logic.handlers[0].event).toBe("click");
-      expect(irResult.logic.handlers[0].componentId).toBe("comp-btn-1");
+      expect(irResult.logic.handlers[0]!.event).toBe("click");
+      expect(irResult.logic.handlers[0]!.componentId).toBe("comp-btn-1");
 
       const backResult = convertIRToBlocklyWorkspace(
-        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { ...s, logic: irResult.logic } : s) },
+        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { id: s.id, name: s.name, components: s.components, logic: irResult.logic } : s) },
         "screen-home"
       );
 
       const blocks = backResult.workspaceJson.blocks as Record<string, BlocklyBlockData>;
       const eventBlocks = Object.values(blocks).filter(b => b.type === "ideaven_on_click");
       expect(eventBlocks).toHaveLength(1);
-      expect(eventBlocks[0].fields?.COMPONENT).toBe("comp-btn-1");
+      expect(eventBlocks[0]!.fields?.COMPONENT).toBe("comp-btn-1");
     });
 
     it("converts set-property block round-trip", () => {
@@ -201,14 +201,14 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
 
       const irResult = convertBlocklyWorkspaceToIR(workspace, model, "screen-home");
       expect(irResult.logic.handlers).toHaveLength(1);
-      expect(irResult.logic.handlers[0].body).toHaveLength(1);
-      const setPropBlock = irResult.logic.handlers[0].body[0];
+      expect(irResult.logic.handlers[0]!.body).toHaveLength(1);
+      const setPropBlock = irResult.logic.handlers[0]!.body[0]!;
       expect(setPropBlock.type).toBe("set-property");
       expect(setPropBlock.inputs?.componentId).toBe("comp-text-1");
       expect(setPropBlock.inputs?.property).toBe("text");
 
       const backResult = convertIRToBlocklyWorkspace(
-        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { ...s, logic: irResult.logic } : s) },
+        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { id: s.id, name: s.name, components: s.components, logic: irResult.logic } : s) },
         "screen-home"
       );
 
@@ -230,12 +230,12 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
 
       const irResult = convertBlocklyWorkspaceToIR(workspace, model, "screen-home");
       expect(irResult.logic.handlers).toHaveLength(1);
-      expect(irResult.logic.handlers[0].body).toHaveLength(1);
-      const setVarBlock = irResult.logic.handlers[0].body[0];
+      expect(irResult.logic.handlers[0]!.body).toHaveLength(1);
+      const setVarBlock = irResult.logic.handlers[0]!.body[0]!;
       expect(setVarBlock.type).toBe("set-variable");
 
       const backResult = convertIRToBlocklyWorkspace(
-        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { ...s, logic: irResult.logic } : s) },
+        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { id: s.id, name: s.name, components: s.components, logic: irResult.logic } : s) },
         "screen-home"
       );
 
@@ -260,13 +260,13 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
 
       const irResult = convertBlocklyWorkspaceToIR(workspace, model, "screen-home");
       expect(irResult.logic.handlers).toHaveLength(1);
-      expect(irResult.logic.handlers[0].body).toHaveLength(1);
-      const navBlock = irResult.logic.handlers[0].body[0];
+      expect(irResult.logic.handlers[0]!.body).toHaveLength(1);
+      const navBlock = irResult.logic.handlers[0]!.body[0]!;
       expect(navBlock.type).toBe("navigate");
       expect(navBlock.inputs?.screenId).toBe("screen-other");
 
       const backResult = convertIRToBlocklyWorkspace(
-        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { ...s, logic: irResult.logic } : s) },
+        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { id: s.id, name: s.name, components: s.components, logic: irResult.logic } : s) },
         "screen-home"
       );
 
@@ -288,14 +288,14 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
 
       const irResult = convertBlocklyWorkspaceToIR(workspace, model, "screen-home");
       expect(irResult.logic.handlers).toHaveLength(1);
-      expect(irResult.logic.handlers[0].body).toHaveLength(1);
-      const ifBlock = irResult.logic.handlers[0].body[0];
+      expect(irResult.logic.handlers[0]!.body).toHaveLength(1);
+      const ifBlock = irResult.logic.handlers[0]!.body[0]!;
       expect(ifBlock.type).toBe("if");
       expect(ifBlock.children).toBeDefined();
       expect(ifBlock.elseChildren).toBeDefined();
 
       const backResult = convertIRToBlocklyWorkspace(
-        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { ...s, logic: irResult.logic } : s) },
+        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { id: s.id, name: s.name, components: s.components, logic: irResult.logic } : s) },
         "screen-home"
       );
 
@@ -319,7 +319,7 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
       expect(irResult.logic.parked!.length).toBeGreaterThanOrEqual(1);
 
       const backResult = convertIRToBlocklyWorkspace(
-        { ...createMinimalModel(), screens: [{ ...createMinimalModel().screens[0], logic: irResult.logic }] },
+        { ...createMinimalModel(), screens: [{ id: "screen-home", name: "Home", components: [], logic: irResult.logic }] },
         "screen-home"
       );
 
@@ -338,11 +338,11 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
       const model = createModelWithComponents([{ id: "comp-text-1", type: "text", props: {} }]);
       const irResult = convertBlocklyWorkspaceToIR(workspace, model, "screen-home");
 
-      const setPropBlock = irResult.logic.handlers[0].body.find(b => b.type === "set-property");
+      const setPropBlock = irResult.logic.handlers[0]!.body.find(b => b.type === "set-property");
       expect(setPropBlock?.id).toBe(customId);
 
       const backResult = convertIRToBlocklyWorkspace(
-        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { ...s, logic: irResult.logic } : s) },
+        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { id: s.id, name: s.name, components: s.components, logic: irResult.logic } : s) },
         "screen-home"
       );
 
@@ -360,7 +360,7 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
       const irResult = convertBlocklyWorkspaceToIR(workspace, createMinimalModel(), "screen-home");
 
       expect(irResult.unsupportedBlocks.length).toBe(1);
-      expect(irResult.unsupportedBlocks[0].type).toBe("unsupported_custom_block");
+      expect(irResult.unsupportedBlocks[0]!.type).toBe("unsupported_custom_block");
       expect(irResult.diagnostics.some(d => d.code === "UNSUPPORTED_BLOCKS_IN_HANDLER")).toBe(true);
     });
   });
@@ -422,7 +422,7 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
       const result = convertIRToBlocklyWorkspace(model, "screen-home");
 
       expect(result.unsupportedCanonicalBlocks.length).toBe(1);
-      expect(result.unsupportedCanonicalBlocks[0].type).toBe("unknown-canonical-type");
+      expect(result.unsupportedCanonicalBlocks[0]!.type).toBe("unknown-canonical-type");
       expect(result.diagnostics.some(d => d.code === "UNSUPPORTED_CANONICAL_BLOCKS")).toBe(true);
     });
 
@@ -454,7 +454,7 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
 
       const irResult = convertBlocklyWorkspaceToIR(workspace, model, "screen-home");
       expect(irResult.logic.handlers).toHaveLength(1);
-      const ifBlockIR = irResult.logic.handlers[0].body[0];
+      const ifBlockIR = irResult.logic.handlers[0]!.body[0]!;
       expect(ifBlockIR.type).toBe("if");
       expect(ifBlockIR.mutation).toBeDefined();
       expect(ifBlockIR.mutation?.elseif).toBe(1);
@@ -462,14 +462,14 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
 
       // Round-trip back to Blockly
       const backResult = convertIRToBlocklyWorkspace(
-        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { ...s, logic: irResult.logic } : s) },
+        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { id: s.id, name: s.name, components: s.components, logic: irResult.logic } : s) },
         "screen-home"
       );
 
       const blocks = backResult.workspaceJson.blocks as Record<string, BlocklyBlockData>;
       const reconstructedIfBlocks = Object.values(blocks).filter(b => b.type === "controls_if");
       expect(reconstructedIfBlocks.length).toBeGreaterThanOrEqual(1);
-      const reconstructedIf = reconstructedIfBlocks[0];
+      const reconstructedIf = reconstructedIfBlocks[0]!;
       expect(reconstructedIf.mutation).toBeDefined();
       expect(reconstructedIf.mutation?.elseif).toBe(1);
       expect(reconstructedIf.mutation?.else).toBe(1);
@@ -485,12 +485,13 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
         createSetPropertyBlock("block-1", "comp-text-1", "text", "Clicked!"),
       ]);
       // Add extraState to the set-property block
-      workspace.blocks["block-1"].extraState = { customField: "customValue", anotherField: 123 };
-      (workspace.blocks["evt-1"] as BlocklyBlockData).next = { block: workspace.blocks["block-1"] };
+      const sourceSetPropBlock = workspace.blocks["block-1"]!;
+      sourceSetPropBlock.extraState = { customField: "customValue", anotherField: 123 };
+      (workspace.blocks["evt-1"] as BlocklyBlockData).next = { block: sourceSetPropBlock };
 
       const irResult = convertBlocklyWorkspaceToIR(workspace, model, "screen-home");
       expect(irResult.logic.handlers).toHaveLength(1);
-      const setPropBlock = irResult.logic.handlers[0].body[0];
+      const setPropBlock = irResult.logic.handlers[0]!.body[0]!;
       expect(setPropBlock.type).toBe("set-property");
       expect(setPropBlock.extraState).toBeDefined();
       expect(setPropBlock.extraState?.customField).toBe("customValue");
@@ -498,14 +499,14 @@ describe("Blockly Adapter - Round-trip Conversion", () => {
 
       // Round-trip back to Blockly
       const backResult = convertIRToBlocklyWorkspace(
-        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { ...s, logic: irResult.logic } : s) },
+        { ...model, screens: model.screens.map(s => s.id === "screen-home" ? { id: s.id, name: s.name, components: s.components, logic: irResult.logic } : s) },
         "screen-home"
       );
 
       const blocks = backResult.workspaceJson.blocks as Record<string, BlocklyBlockData>;
       const setPropBlocks = Object.values(blocks).filter(b => b.type === "ideaven_set_text");
       expect(setPropBlocks.length).toBeGreaterThanOrEqual(1);
-      const reconstructedSetProp = setPropBlocks[0];
+      const reconstructedSetProp = setPropBlocks[0]!;
       expect(reconstructedSetProp.extraState).toBeDefined();
       expect(reconstructedSetProp.extraState?.customField).toBe("customValue");
       expect(reconstructedSetProp.extraState?.anotherField).toBe(123);
