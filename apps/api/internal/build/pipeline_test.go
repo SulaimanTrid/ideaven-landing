@@ -176,7 +176,8 @@ func TestScenarioCancelled(t *testing.T) {
 func TestScenarioTimeout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Nanosecond)
 	defer cancel()
-	time.Sleep(time.Millisecond)
+	// Wait for the context to be cancelled deterministically.
+	<-ctx.Done()
 	c := &capture{}
 	res := NewPipeline().Run(ctx, blocklyApp(), c)
 	if res.State != StateCancelled {
