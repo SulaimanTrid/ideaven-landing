@@ -5232,9 +5232,11 @@ func getGradlewScript() []byte {
 		"    CYGPATTERN=\"^($ROOTDIRS).*$\"\n" +
 		"fi\n\n" +
 		"# Split up the JVM_OPTS And GRADLE_OPTS values into an array, following the shell quoting and substitution rules\n" +
+		"# Save original Gradle command line arguments\n" +
+		"GRADLE_ARGS=\"$@\"\n" +
 		"eval set -- $DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS\n" +
 		"set -- \"$@\" \"-Dorg.gradle.appname=$APP_BASE_NAME\"\n\n" +
-		"exec \"$JAVACMD\" \"$@\" -classpath \"$CLASSPATH\" org.gradle.wrapper.GradleWrapperMain \"$@\"\n")
+		"exec \"$JAVACMD\" \"$@\" -classpath \"$CLASSPATH\" org.gradle.wrapper.GradleWrapperMain $GRADLE_ARGS\n")
 }
 
 // getGradlewBatScript returns the Windows gradlew.bat script.
