@@ -74,11 +74,20 @@ func TestPublishLifecycleEndToEnd(t *testing.T) {
 	}
 
 	// Editing after publish does not change the public snapshot.
-	edited := fullModel("app", map[string]any{
-		"id": "screen-home", "name": "Home",
-		"components": []any{map[string]any{"id": "c1", "type": "text", "props": map[string]any{"text": "Edited"}}},
-	})
-	call(t, h, http.MethodPut, "/api/projects/"+id+"/model", map[string]any{"model": edited}, cookie)
+	// Fetch current model to get correct revision
+	res, payload = call(t, h, http.MethodGet, "/api/projects/"+id, nil, cookie)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("get before edit: status = %d, payload %v", res.StatusCode, payload)
+	}
+	currentProject := payload["project"].(map[string]any)
+	currentModel := currentProject["model"].(map[string]any)
+	// Update the text component
+	screens := currentModel["screens"].([]any)
+	screen := screens[0].(map[string]any)
+	components := screen["components"].([]any)
+	components[0].(map[string]any)["props"].(map[string]any)["text"] = "Edited"
+	
+	call(t, h, http.MethodPut, "/api/projects/"+id+"/model", map[string]any{"model": currentModel}, cookie)
 	_, pub2 := call(t, h, http.MethodGet, "/api/public/projects/"+slug, nil, nil)
 	publication2, _ := pub2["publication"].(map[string]any)
 	if model2, _ := publication2["model"].(map[string]any); model2 != nil {

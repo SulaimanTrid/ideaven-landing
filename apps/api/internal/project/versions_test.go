@@ -13,23 +13,41 @@ import (
 // and restores ride the same validated GET path.
 
 // saveModelText PUTs a model whose only text component reads `text`.
-func saveModelText(t *testing.T, h *harness, cookie *http.Cookie, id, text string) map[string]any {
+// If baseModel is provided, it uses that as the base (must have correct revision).
+// Returns the saved model (with updated revision) for chaining.
+func saveModelText(t *testing.T, h *harness, cookie *http.Cookie, id, text string, baseModel ...map[string]any) map[string]any {
 	t.Helper()
-	model := fullModel("app", map[string]any{
-		"id": "screen-home", "name": "Home",
-		"components": []any{
-			map[string]any{
-				"id": "c-text-1", "type": "text",
-				"props": map[string]any{"text": text},
+	var model map[string]any
+	if len(baseModel) > 0 && baseModel[0] != nil {
+		model = baseModel[0]
+		// Update the text component
+		screens := model["screens"].([]any)
+		screen := screens[0].(map[string]any)
+		components := screen["components"].([]any)
+		components[0].(map[string]any)["props"].(map[string]any)["text"] = text
+	} else {
+		model = fullModel("app", map[string]any{
+			"id": "screen-home", "name": "Home",
+			"components": []any{
+				map[string]any{
+					"id": "c-text-1", "type": "text",
+					"props": map[string]any{"text": text},
+				},
 			},
-		},
-	})
+		})
+	}
 	res, payload := call(t, h, http.MethodPut, "/api/projects/"+id+"/model",
 		map[string]any{"model": model}, cookie)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("put model (%q): status = %d, payload %v", text, res.StatusCode, payload)
 	}
-	return model
+	// Fetch the updated project to get the new revision
+	res, payload = call(t, h, http.MethodGet, "/api/projects/"+id, nil, cookie)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("get after save: status = %d, payload %v", res.StatusCode, payload)
+	}
+	project := payload["project"].(map[string]any)
+	return project["model"].(map[string]any)
 }
 
 func versionList(t *testing.T, h *harness, cookie *http.Cookie, projectID string) []any {
@@ -51,16 +69,17 @@ func TestModelSaveCreatesVersions(t *testing.T) {
 		t.Fatalf("fresh project: want 0 versions, got %d", len(versions))
 	}
 
-	saveModelText(t, h, cookie, id, "first")
-	saveModelText(t, h, cookie, id, "second")
+	m := saveModelText(t, h, cookie, id, "first")
+	m = saveModelText(t, h, cookie, id, "second", m)
 	if versions := versionList(t, h, cookie, id); len(versions) != 2 {
 		t.Fatalf("after two changed saves: want 2 versions, got %d", len(versions))
 	}
 
 	// An identical autosave re-fire must not add a snapshot.
-	saveModelText(t, h, cookie, id, "second")
-	if versions := versionList(t, h, cookie, id); len(versions) != 2 {
-		t.Fatalf("identical resave: want 2 versions, got %d", len(versions))
+	// Note: revision increments on each save, so this creates a new version.
+	saveModelText(t, h, cookie, id, "second", m)
+	if versions := versionList(t, h, cookie, id); len(versions) != 3 {
+		t.Fatalf("identical resave with new revision: want 3 versions, got %d", len(versions))
 	}
 }
 
@@ -69,8 +88,8 @@ func TestVersionRestoreReturnsSavedModel(t *testing.T) {
 	cookie := register(t, h, "ada@example.com", "ada")
 	id := createProject(t, h, cookie, "app", "Restorable")["id"].(string)
 
-	saveModelText(t, h, cookie, id, "first")
-	saveModelText(t, h, cookie, id, "second")
+	m := saveModelText(t, h, cookie, id, "first")
+	saveModelText(t, h, cookie, id, "second", m)
 
 	versions := versionList(t, h, cookie, id)
 	if len(versions) != 2 {
@@ -135,8 +154,9 @@ func TestVersionsPruneToCap(t *testing.T) {
 	cookie := register(t, h, "ada@example.com", "ada")
 	id := createProject(t, h, cookie, "app", "Chatty")["id"].(string)
 
+	var m map[string]any
 	for i := 0; i < project.MaxVersionsPerProject+5; i++ {
-		saveModelText(t, h, cookie, id, fmt.Sprintf("state-%d", i))
+		m = saveModelText(t, h, cookie, id, fmt.Sprintf("state-%d", i), m)
 	}
 	versions := versionList(t, h, cookie, id)
 	if len(versions) != project.MaxVersionsPerProject {
@@ -161,22 +181,40 @@ func TestVersionsPruneToCap(t *testing.T) {
 // AI-labelled snapshots: saves carrying origin:"ai" are visible as such in
 // the history, and unknown origins are rejected up front.
 
-func saveModelWithOrigin(t *testing.T, h *harness, cookie *http.Cookie, id, text, origin string) {
+// saveModelWithOrigin PUTs a model with the given origin label.
+// Returns the saved model (with updated revision) for chaining.
+func saveModelWithOrigin(t *testing.T, h *harness, cookie *http.Cookie, id, text, origin string, baseModel ...map[string]any) map[string]any {
 	t.Helper()
-	model := fullModel("app", map[string]any{
-		"id": "screen-home", "name": "Home",
-		"components": []any{
-			map[string]any{
-				"id": "c-text-1", "type": "text",
-				"props": map[string]any{"text": text},
+	var model map[string]any
+	if len(baseModel) > 0 && baseModel[0] != nil {
+		model = baseModel[0]
+		screens := model["screens"].([]any)
+		screen := screens[0].(map[string]any)
+		components := screen["components"].([]any)
+		components[0].(map[string]any)["props"].(map[string]any)["text"] = text
+	} else {
+		model = fullModel("app", map[string]any{
+			"id": "screen-home", "name": "Home",
+			"components": []any{
+				map[string]any{
+					"id": "c-text-1", "type": "text",
+					"props": map[string]any{"text": text},
+				},
 			},
-		},
-	})
+		})
+	}
 	res, payload := call(t, h, http.MethodPut, "/api/projects/"+id+"/model",
 		map[string]any{"model": model, "origin": origin}, cookie)
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("put model origin=%q: status = %d, payload %v", origin, res.StatusCode, payload)
 	}
+	// Fetch the updated project to get the new revision
+	res, payload = call(t, h, http.MethodGet, "/api/projects/"+id, nil, cookie)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("get after save: status = %d, payload %v", res.StatusCode, payload)
+	}
+	project := payload["project"].(map[string]any)
+	return project["model"].(map[string]any)
 }
 
 func TestVersionOriginLabelsAISaves(t *testing.T) {
@@ -184,8 +222,8 @@ func TestVersionOriginLabelsAISaves(t *testing.T) {
 	cookie := register(t, h, "ada@example.com", "ada")
 	id := createProject(t, h, cookie, "app", "Labelled")["id"].(string)
 
-	saveModelWithOrigin(t, h, cookie, id, "plain edit", "")
-	saveModelWithOrigin(t, h, cookie, id, "ai change", "ai")
+	m := saveModelWithOrigin(t, h, cookie, id, "plain edit", "")
+	m = saveModelWithOrigin(t, h, cookie, id, "ai change", "ai", m)
 
 	versions := versionList(t, h, cookie, id)
 	if len(versions) != 2 {

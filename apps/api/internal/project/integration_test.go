@@ -17,6 +17,7 @@ import (
 
 	"ideaven/apps/api/internal/asset"
 	"ideaven/apps/api/internal/auth"
+	"ideaven/apps/api/internal/clouddb"
 	"ideaven/apps/api/internal/config"
 	"ideaven/apps/api/internal/database"
 	"ideaven/apps/api/internal/project"
@@ -40,8 +41,8 @@ var testSecret = bytes.Repeat([]byte{0x5a}, 32)
 // silentMailer satisfies auth.Mailer without sending anything.
 type silentMailer struct{}
 
-func (silentMailer) SendEmailVerification(context.Context, string, string) error { return nil }
-func (silentMailer) SendPasswordReset(context.Context, string, string) error     { return nil }
+func (silentMailer) SendEmailVerification(context.Context, string, string, string) error { return nil }
+func (silentMailer) SendPasswordReset(context.Context, string, string, string) error     { return nil }
 
 type harness struct {
 	db      *sql.DB
@@ -128,6 +129,7 @@ func newHarness(t *testing.T) *harness {
 	mux.HandleFunc("POST /api/public/projects/{slug}/remix", projectHandler.Remix)
 	mux.HandleFunc("GET /api/public/stats", projectHandler.PublicStats)
 	mux.HandleFunc("GET /api/templates", projectHandler.ListTemplates)
+	mux.HandleFunc("POST /api/projects/{id}/migrate-workspace", projectHandler.MigrateWorkspace)
 	mux.HandleFunc("GET /api/projects/{id}/export/html", projectHandler.ExportHTML)
 	mux.HandleFunc("GET /api/projects/{id}/export/android", projectHandler.ExportAndroid)
 
@@ -146,6 +148,17 @@ func newHarness(t *testing.T) *harness {
 	assetHandler := asset.NewHandler(assetService, authService.Authenticate, asset.CookieConfig{Name: cfg.Cookie.Name})
 	mux.HandleFunc("POST /api/projects/{id}/assets", assetHandler.Upload)
 	mux.HandleFunc("GET /api/assets/{id}/raw", assetHandler.Raw)
+
+	// BATCH 7.4.7: CloudDB routes (owner-scoped store + realtime feed).
+	clouddbService := clouddb.NewService(db, clouddbAuthorizer{projectService})
+	clouddbHandler := clouddb.NewHandler(clouddbService, authService, cfg.Cookie)
+	mux.HandleFunc("GET /api/projects/{id}/clouddb", clouddbHandler.List)
+	mux.HandleFunc("POST /api/projects/{id}/clouddb", clouddbHandler.Store)
+	mux.HandleFunc("GET /api/projects/{id}/clouddb/events", clouddbHandler.Events)
+	mux.HandleFunc("GET /api/projects/{id}/clouddb/{key}/exists", clouddbHandler.Exists)
+	mux.HandleFunc("GET /api/projects/{id}/clouddb/{key}", clouddbHandler.Get)
+	mux.HandleFunc("PUT /api/projects/{id}/clouddb/{key}", clouddbHandler.Put)
+	mux.HandleFunc("DELETE /api/projects/{id}/clouddb/{key}", clouddbHandler.Delete)
 
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
@@ -593,6 +606,7 @@ func fullModel(projectType string, screens ...map[string]any) map[string]any {
 	}
 	return map[string]any{
 		"schemaVersion": 1,
+		"revision":      1,
 		"type":          projectType,
 		"settings":      map[string]any{"theme": "light"},
 		"screens":       screens,
@@ -782,4 +796,276 @@ func putModel(t *testing.T, h *harness, cookie *http.Cookie, projectID string, m
 	t.Helper()
 	res, _ := call(t, h, http.MethodPut, "/api/projects/"+projectID+"/model", map[string]any{"model": model, "origin": "edit"}, cookie)
 	return res
+}
+
+// TestMigrateWorkspace tests the one-time migration of legacy Blockly workspace
+// to canonical IR logic for multi-screen projects.
+func TestMigrateWorkspace(t *testing.T) {
+	h := newHarness(t)
+	cookie := register(t, h, "migrate@example.com", "migrate")
+
+	// Create a project via API (no legacy workspace initially)
+	project := createProject(t, h, cookie, "app", "Migration Test")
+	projectID := project["id"].(string)
+
+	// Set up a model with two screens and the components referenced in the legacy workspace
+	model := map[string]any{
+		"schemaVersion": 1,
+		"revision":      1,
+		"type":          "app",
+		"settings":      map[string]any{"theme": "light"},
+		"screens": []map[string]any{
+			{"id": "screen-home", "name": "Home", "components": []map[string]any{
+				{"id": "lbl-home", "type": "label", "props": map[string]any{}},
+			}, "logic": map[string]any{}},
+			{"id": "screen-game", "name": "Game", "components": []map[string]any{
+				{"id": "btn-game", "type": "button", "props": map[string]any{}},
+			}, "logic": map[string]any{}},
+		},
+		"navigation": map[string]any{"startScreenId": "screen-home"},
+		"variables": []any{},
+		"assets":    []any{},
+	}
+	res := putModel(t, h, cookie, projectID, model)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("putModel failed: status = %d", res.StatusCode)
+	}
+
+	// Insert a legacy Blockly workspace directly into the database
+	legacyWorkspace := `{"blocks":{"block-1":{"type":"ideaven_on_start","id":"block-1","next":{"block":{"type":"ideaven_set_text","id":"block-2","fields":{"COMPONENT":"lbl-home","PROPERTY":"text"},"inputs":{"VALUE":{"shadow":{"type":"text","id":"shadow-1","fields":{"TEXT":"Home Screen"}}}}}}},"block-2":{"type":"ideaven_set_text","id":"block-2","fields":{"COMPONENT":"lbl-home","PROPERTY":"text"},"inputs":{"VALUE":{"shadow":{"type":"text","id":"shadow-1","fields":{"TEXT":"Home Screen"}}}}},"block-3":{"type":"ideaven_on_click","id":"block-3","fields":{"COMPONENT":"btn-game"},"next":{"block":{"type":"ideaven_navigate","id":"block-4","fields":{"SCREEN":"screen-game"}}}},"block-4":{"type":"ideaven_navigate","id":"block-4","fields":{"SCREEN":"screen-game"}}},"variables":[],"version":1}`
+	_, err := h.db.ExecContext(context.Background(),
+		`UPDATE projects SET blockly_workspace = $1 WHERE id = $2`, legacyWorkspace, projectID)
+	if err != nil {
+		t.Fatalf("failed to set legacy workspace: %v", err)
+	}
+
+	// Verify model has no logic before migration
+	modelBefore := modelOf(t, h, cookie, projectID)
+	screensBefore := modelBefore["screens"].([]any)
+	hasLogicBefore := false
+	for _, s := range screensBefore {
+		screen := s.(map[string]any)
+		if logic, ok := screen["logic"].(map[string]any); ok {
+			if handlers, ok := logic["handlers"].([]any); ok && len(handlers) > 0 {
+				hasLogicBefore = true
+				break
+			}
+		}
+	}
+	if hasLogicBefore {
+		t.Fatal("expected no logic before migration")
+	}
+
+	// Call migration endpoint
+	res, payload := call(t, h, http.MethodPost, "/api/projects/"+projectID+"/migrate-workspace", nil, cookie)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("migrate workspace failed: status = %d, payload = %v", res.StatusCode, payload)
+	}
+
+	// Verify migration response
+	okVal, _ := payload["ok"].(bool)
+	if !okVal {
+		t.Fatalf("migration response ok = false: %v", payload)
+	}
+
+	// Verify model now has logic for both screens
+	modelAfter := modelOf(t, h, cookie, projectID)
+	screensAfter := modelAfter["screens"].([]any)
+
+	homeScreenFound := false
+	gameScreenFound := false
+	for _, s := range screensAfter {
+		screen := s.(map[string]any)
+		if screen["id"] == "screen-home" {
+			homeScreenFound = true
+			logic := screen["logic"].(map[string]any)
+			handlers := logic["handlers"].([]any)
+			if len(handlers) != 1 {
+				t.Errorf("screen-home: expected 1 handler, got %d", len(handlers))
+			} else {
+				handler := handlers[0].(map[string]any)
+				if handler["event"] != "initialize" {
+					t.Errorf("screen-home: expected initialize handler, got %v", handler["event"])
+				}
+			}
+		}
+		if screen["id"] == "screen-game" {
+			gameScreenFound = true
+			logic := screen["logic"].(map[string]any)
+			handlers := logic["handlers"].([]any)
+			if len(handlers) != 1 {
+				t.Errorf("screen-game: expected 1 handler, got %d", len(handlers))
+			} else {
+				handler := handlers[0].(map[string]any)
+				if handler["event"] != "click" {
+					t.Errorf("screen-game: expected click handler, got %v", handler["event"])
+				}
+				if handler["componentId"] != "btn-game" {
+					t.Errorf("screen-game: expected componentId btn-game, got %v", handler["componentId"])
+				}
+			}
+		}
+	}
+	if !homeScreenFound {
+		t.Error("screen-home not found in model after migration")
+	}
+	if !gameScreenFound {
+		t.Error("screen-game not found in model after migration")
+	}
+
+	// Verify version was recorded
+	res, payload = call(t, h, http.MethodGet, "/api/projects/"+projectID+"/versions", nil, cookie)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("get versions failed: status = %d", res.StatusCode)
+	}
+	versions := payload["versions"].([]any)
+	foundMigrationVersion := false
+	for _, v := range versions {
+		version := v.(map[string]any)
+		if version["origin"] == "migration" {
+			foundMigrationVersion = true
+			break
+		}
+	}
+	if !foundMigrationVersion {
+		t.Error("expected migration version to be recorded")
+	}
+
+	// Verify idempotency: calling migration again should succeed and not duplicate logic
+	res, payload = call(t, h, http.MethodPost, "/api/projects/"+projectID+"/migrate-workspace", nil, cookie)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("second migration failed: status = %d, payload = %v", res.StatusCode, payload)
+	}
+
+	// Verify logic is still correct (not duplicated)
+	modelAfter2 := modelOf(t, h, cookie, projectID)
+	screensAfter2 := modelAfter2["screens"].([]any)
+	for _, s := range screensAfter2 {
+		screen := s.(map[string]any)
+		if screen["id"] == "screen-home" {
+			logic := screen["logic"].(map[string]any)
+			handlers := logic["handlers"].([]any)
+			if len(handlers) != 1 {
+				t.Errorf("screen-home after second migration: expected 1 handler, got %d", len(handlers))
+			}
+		}
+		if screen["id"] == "screen-game" {
+			logic := screen["logic"].(map[string]any)
+			handlers := logic["handlers"].([]any)
+			if len(handlers) != 1 {
+				t.Errorf("screen-game after second migration: expected 1 handler, got %d", len(handlers))
+			}
+		}
+	}
+}
+
+// TestMigrateWorkspace_NoLegacyWorkspace tests that migration succeeds silently
+// when there's no legacy workspace to migrate.
+func TestMigrateWorkspace_NoLegacyWorkspace(t *testing.T) {
+	h := newHarness(t)
+	cookie := register(t, h, "nomigrate@example.com", "nomigrate")
+
+	project := createProject(t, h, cookie, "app", "No Legacy Workspace")
+	projectID := project["id"].(string)
+
+	// Don't set any legacy workspace
+
+	res, payload := call(t, h, http.MethodPost, "/api/projects/"+projectID+"/migrate-workspace", nil, cookie)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("migration without legacy workspace failed: status = %d, payload = %v", res.StatusCode, payload)
+	}
+
+	okVal, _ := payload["ok"].(bool)
+	if !okVal {
+		t.Fatalf("migration response ok = false: %v", payload)
+	}
+
+	// Model should be unchanged
+	modelAfter := modelOf(t, h, cookie, projectID)
+	screensAfter := modelAfter["screens"].([]any)
+	for _, s := range screensAfter {
+		screen := s.(map[string]any)
+		if logic, ok := screen["logic"].(map[string]any); ok {
+			if handlers, ok := logic["handlers"].([]any); ok && len(handlers) > 0 {
+				t.Error("expected no logic when no legacy workspace")
+			}
+		}
+	}
+}
+
+// TestMigrateWorkspace_AlreadyMigrated tests that migration is skipped when
+// the model already has canonical logic.
+func TestMigrateWorkspace_AlreadyMigrated(t *testing.T) {
+	h := newHarness(t)
+	cookie := register(t, h, "already@example.com", "already")
+
+	project := createProject(t, h, cookie, "app", "Already Migrated")
+	projectID := project["id"].(string)
+
+	// Fetch current model to get revision
+	currentModel := modelOf(t, h, cookie, projectID)
+	revision := currentModel["revision"]
+	if revision == nil {
+		revision = 0
+	}
+
+	// Set some canonical logic directly via putModel
+	model := map[string]any{
+		"schemaVersion": 1,
+		"revision":      revision,
+		"type":          "app",
+		"settings":      map[string]any{"theme": "light"},
+		"screens": []map[string]any{
+			{"id": "screen-home", "name": "Home", "components": []any{}, "logic": map[string]any{
+				"handlers": []map[string]any{
+					{"id": "h1", "componentId": nil, "event": "initialize", "body": []any{}},
+				},
+				"parked": []any{},
+			}},
+		},
+		"navigation": map[string]any{"startScreenId": "screen-home"},
+		"variables":  []any{},
+		"assets":     []any{},
+	}
+	res := putModel(t, h, cookie, projectID, model)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("putModel failed: status = %d", res.StatusCode)
+	}
+
+	// Also set a legacy workspace (should be ignored)
+	legacyWorkspace := `{"blocks":{"block-1":{"type":"ideaven_on_start","id":"block-1","next":{"block":{"type":"ideaven_set_text","id":"block-2","fields":{"COMPONENT":"lbl-1","PROPERTY":"text"},"inputs":{"VALUE":{"shadow":{"type":"text","id":"shadow-1","fields":{"TEXT":"Should be ignored"}}}}}}},"block-2":{"type":"ideaven_set_text","id":"block-2","fields":{"COMPONENT":"lbl-1","PROPERTY":"text"},"inputs":{"VALUE":{"shadow":{"type":"text","id":"shadow-1","fields":{"TEXT":"Should be ignored"}}}}}},"variables":[],"version":1}`
+	_, err := h.db.ExecContext(context.Background(),
+		`UPDATE projects SET blockly_workspace = $1 WHERE id = $2`, legacyWorkspace, projectID)
+	if err != nil {
+		t.Fatalf("failed to set legacy workspace: %v", err)
+	}
+
+	// Call migration endpoint
+	res, payload := call(t, h, http.MethodPost, "/api/projects/"+projectID+"/migrate-workspace", nil, cookie)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("migration failed: status = %d, payload = %v", res.StatusCode, payload)
+	}
+
+	// Verify existing logic is preserved (not overwritten)
+	modelAfter := modelOf(t, h, cookie, projectID)
+	screensAfter := modelAfter["screens"].([]any)
+	for _, s := range screensAfter {
+		screen := s.(map[string]any)
+		if screen["id"] == "screen-home" {
+			logic := screen["logic"].(map[string]any)
+			handlers := logic["handlers"].([]any)
+			if len(handlers) != 1 {
+				t.Errorf("expected 1 handler (preserved), got %d", len(handlers))
+			}
+			handler := handlers[0].(map[string]any)
+			if handler["event"] != "initialize" {
+				t.Errorf("expected initialize handler, got %v", handler["event"])
+			}
+			// Body should be empty (the original handler had empty body)
+			body := handler["body"].([]any)
+			if len(body) != 0 {
+				t.Errorf("expected empty body, got %d blocks", len(body))
+			}
+		}
+	}
 }

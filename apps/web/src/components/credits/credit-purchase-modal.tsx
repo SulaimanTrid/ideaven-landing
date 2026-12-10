@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -339,14 +339,14 @@ export function CreditPurchaseModal({
         aria-labelledby={titleId}
         aria-describedby={descId}
         tabIndex={-1}
-        className="anim-rise-in relative flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-line bg-panel shadow-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint sm:rounded-2xl"
+        className="anim-rise-in relative flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-line bg-panel shadow-2xl focus-ring-violet sm:rounded-2xl"
       >
         <button
           type="button"
           aria-label={t("credits.close")}
           onClick={onClose}
           disabled={busy}
-          className="absolute top-3.5 right-3.5 z-10 flex h-8 w-8 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+          className="absolute top-3.5 right-3.5 z-10 flex h-8 w-8 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet disabled:opacity-40"
         >
           <IconClose size={16} />
         </button>
@@ -456,7 +456,7 @@ export function CreditPurchaseModal({
                           onClick={() => purchaseAvailable && setSelected(pkg.id)}
                           disabled={!purchaseAvailable}
                           aria-pressed={active}
-                          className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                          className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors focus-ring-violet ${
                             active
                               ? "border-violet bg-violet/10"
                               : "border-line bg-card hover:border-violet/50"
@@ -523,7 +523,7 @@ export function CreditPurchaseModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="h-10 rounded-lg border border-line px-4 text-[13px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-10 rounded-lg border border-line px-4 text-[13px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
               >
                 {t("credits.close")}
               </button>
@@ -534,7 +534,7 @@ export function CreditPurchaseModal({
                   if (onContinue) onContinue();
                   else window.dispatchEvent(new CustomEvent("ideaven:ai-retry"));
                 }}
-                className="h-10 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-10 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
               >
                 {t("credits.continueAI")}
               </button>
@@ -544,14 +544,14 @@ export function CreditPurchaseModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="h-10 rounded-lg border border-line px-4 text-[13px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-10 rounded-lg border border-line px-4 text-[13px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
               >
                 {t("credits.close")}
               </button>
               <button
                 type="button"
                 onClick={retryFromPacks}
-                className="h-10 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-10 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
               >
                 {t("credits.tryAgain")}
               </button>
@@ -561,14 +561,14 @@ export function CreditPurchaseModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="h-10 rounded-lg border border-line px-4 text-[13px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-10 rounded-lg border border-line px-4 text-[13px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
               >
                 {t("credits.close")}
               </button>
               <button
                 type="button"
                 onClick={retryFromPacks}
-                className="h-10 rounded-lg border border-violet/50 bg-violet/10 px-4 text-[13px] font-medium text-violet transition-colors hover:bg-violet/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-10 rounded-lg border border-violet/50 bg-violet/10 px-4 text-[13px] font-medium text-violet transition-colors hover:bg-violet/20 focus-ring-violet"
               >
                 {t("credits.backToPacks")}
               </button>
@@ -579,7 +579,7 @@ export function CreditPurchaseModal({
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Link
                 href="/pricing"
-                className="rounded-lg px-2 py-1.5 text-[12.5px] text-mist transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="rounded-lg px-2 py-1.5 text-[12.5px] text-mist transition-colors hover:text-ink focus-ring-violet"
               >
                 {t("credits.viewPricing")}
               </Link>
@@ -587,7 +587,7 @@ export function CreditPurchaseModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="h-10 rounded-lg border border-line px-4 text-[13px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-10 rounded-lg border border-line px-4 text-[13px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
                 >
                   {t("credits.close")}
                 </button>
@@ -596,7 +596,7 @@ export function CreditPurchaseModal({
                     type="button"
                     onClick={() => void startCheckout()}
                     disabled={!selected}
-                    className="h-10 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:pointer-events-none disabled:opacity-40"
+                    className="h-10 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:pointer-events-none disabled:opacity-40"
                   >
                     {t("credits.buy")}
                   </button>
