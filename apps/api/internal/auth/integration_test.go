@@ -37,12 +37,12 @@ type captureMailer struct {
 	resetLinks        []string
 }
 
-func (m *captureMailer) SendEmailVerification(ctx context.Context, to, link string) error {
+func (m *captureMailer) SendEmailVerification(ctx context.Context, to, link, operationID string) error {
 	m.verificationLinks = append(m.verificationLinks, link)
 	return nil
 }
 
-func (m *captureMailer) SendPasswordReset(ctx context.Context, to, link string) error {
+func (m *captureMailer) SendPasswordReset(ctx context.Context, to, link, operationID string) error {
 	m.resetLinks = append(m.resetLinks, link)
 	return nil
 }
@@ -321,6 +321,69 @@ func login(t *testing.T, h *harness, identifier, password string) (*http.Respons
 	return call(t, h, http.MethodPost, "/api/auth/login", map[string]string{
 		"identifier": identifier, "password": password,
 	}, nil)
+}
+
+func TestEnsureDevAdminCreatesLoginAccount(t *testing.T) {
+	h := newHarness(t)
+	cfg := config.Config{Env: config.EnvDevelopment, DevAdminEnabled: true}
+	existingHash, err := auth.HashPassword("old development password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.Exec(`INSERT INTO users (email, username, password_hash, display_name)
+		VALUES ('admin@ideaven.local', 'admin', $1, 'Admin')`, existingHash); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := auth.EnsureDevAdmin(context.Background(), h.db, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.EnsureDevAdmin(context.Background(), h.db, cfg); err != nil {
+		t.Fatalf("repeated bootstrap: %v", err)
+	}
+
+	res, payload := call(t, h, http.MethodPost, "/api/auth/login", map[string]string{
+		"identifier": "admin",
+		"password":   "admin",
+	}, nil)
+	if res.StatusCode != http.StatusOK || userOf(payload)["username"] != "admin" {
+		t.Fatalf("development admin login status=%d payload=%v", res.StatusCode, payload)
+	}
+}
+
+// The dev admin rejects a wrong password, is a single row after repeated
+// seeding, and carries no elevated role (same permission set as any user).
+func TestEnsureDevAdminWrongPasswordAndNoDuplicate(t *testing.T) {
+	h := newHarness(t)
+	cfg := config.Config{Env: config.EnvDevelopment, DevAdminEnabled: true}
+	if err := auth.EnsureDevAdmin(context.Background(), h.db, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.EnsureDevAdmin(context.Background(), h.db, cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	var count int
+	if err := h.db.QueryRow(`SELECT count(*) FROM users WHERE lower(username) = 'admin'`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Fatalf("expected exactly one admin user, got %d", count)
+	}
+
+	wrong, wrongPayload := login(t, h, "admin", "not the password")
+	if wrong.StatusCode != http.StatusUnauthorized || errorCode(wrongPayload) != "INVALID_CREDENTIALS" {
+		t.Fatalf("wrong admin password: status=%d code=%s", wrong.StatusCode, errorCode(wrongPayload))
+	}
+}
+
+// Production must refuse to seed the development admin even if asked.
+func TestEnsureDevAdminRefusesProduction(t *testing.T) {
+	h := newHarness(t)
+	cfg := config.Config{Env: config.EnvProduction, DevAdminEnabled: true}
+	if err := auth.EnsureDevAdmin(context.Background(), h.db, cfg); err == nil {
+		t.Fatal("expected production to refuse development admin seeding")
+	}
 }
 
 func TestLoginWithEmailAndPassword(t *testing.T) {

@@ -44,7 +44,7 @@ export function LocalizedAuthShell({
     ),
     forgot: (
       <>
-        Remembered it after all?{" "}
+        {t("auth.forgotFooter")}{" "}
         <Link href="/login" className="font-medium text-violet underline-offset-4 hover:underline">
           {t("auth.backToLogin")}
         </Link>

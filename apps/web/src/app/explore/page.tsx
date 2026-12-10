@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -36,17 +36,19 @@ export default function ExplorePage() {
       <h1 className="mt-2 text-3xl font-semibold text-ink">Built with Ideaven</h1>
       <p className="mt-2 max-w-xl text-[15px] leading-7 text-fog">
         Real projects published by their creators. Every card opens the live
-        app — click around, it actually runs.
+        app: click around, it actually runs.
       </p>
 
-      <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+      {/* TASK 69 §8: the search gets real breathing room — the filter chips
+          wrap BELOW it instead of squeezing it into a sliver. */}
+      <div className="mt-8 flex flex-col gap-3">
         <input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search projects and creators…"
           aria-label="Search projects"
-          className="h-10 flex-1 rounded-lg border border-line bg-card px-3 text-[13px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="h-10 w-full max-w-xl rounded-lg border border-line bg-card px-3 text-[13px] text-ink placeholder:text-mist focus-ring-violet"
         />
         <div className="flex flex-wrap gap-1 rounded-lg border border-line bg-canvas p-1" role="group" aria-label="Project type">
           {(["all", ...PROJECT_TYPES] as const).map((t) => (
@@ -92,7 +94,7 @@ export default function ExplorePage() {
             <li key={publication.slug}>
               <Link
                 href={`/p/${publication.slug}`}
-                className="group flex h-full flex-col rounded-2xl border border-line bg-card p-5 transition-colors hover:border-violet/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="group flex h-full flex-col rounded-2xl border border-line bg-card p-5 transition-colors hover:border-violet/50 focus-ring-violet"
               >
                 <ProjectThumb
                   slug={publication.slug}
@@ -123,7 +125,7 @@ export default function ExplorePage() {
                 <p className="mt-1 line-clamp-2 text-[13px] leading-5 text-fog">
                   {publication.description || "No description."}
                 </p>
-                <span className="mt-auto pt-4 text-[12px] font-medium text-violet">Open live ↗</span>
+                <span className="mt-auto pt-4 text-[12px] font-medium text-violet">Open live →</span>
               </Link>
             </li>
           ))}

@@ -47,7 +47,7 @@ function validateManifest(raw: string): Validation {
   const events = Array.isArray(m.events) ? m.events : [];
   const components = Array.isArray(m.components) ? m.components : [];
   if (blocks.length === 0 && methods.length === 0 && components.length === 0) {
-    errors.push(`The manifest declares nothing to import — add "blocks", "methods", or "components".`);
+    errors.push(`The manifest declares nothing to import. Add "blocks", "methods", or "components".`);
   }
   const seenTypes = new Set<string>();
   for (const block of blocks) {
@@ -71,12 +71,12 @@ function validateManifest(raw: string): Validation {
   const deps = Array.isArray(m.dependencies) ? m.dependencies : [];
   if (deps.length > 0) {
     warnings.push(
-      `${deps.length} declared${deps.length === 1 ? " dependency" : " dependencies"} are informational — the runtime does not resolve packages yet, so make sure the pieces it needs are installed.`,
+      `${deps.length} declared${deps.length === 1 ? " dependency" : " dependencies"} are informational. The runtime does not resolve packages yet, so make sure the pieces it needs are installed.`,
     );
   }
   if (components.length > 0) {
     warnings.push(
-      `${components.length} declared${components.length === 1 ? " component" : " components"}: component runtimes are not available in the canvas yet — the extension's blocks work in Blocks mode today.`,
+      `${components.length} declared${components.length === 1 ? " component" : " components"}: component runtimes are not available in the canvas yet. The extension's blocks work in Blocks mode today.`,
     );
   }
 
@@ -135,7 +135,7 @@ export function ImportExtensionDialog({ onClose, onImported }: { onClose: () => 
         try {
           const result = await extensionApi.create({
             name: suffix ? `${name}${suffix}` : name,
-            summary: `Imported ${fileName ?? "manifest"} — ${manifest.blocks?.length ?? 0} block${manifest.blocks?.length === 1 ? "" : "s"}`,
+            summary: `Imported ${fileName ?? "manifest"}: ${manifest.blocks?.length ?? 0} block${manifest.blocks?.length === 1 ? "" : "s"}`,
             kind: (manifest.blocks?.length ?? 0) > 0 ? "blocks" : "component",
             manifest,
           });
@@ -159,7 +159,7 @@ export function ImportExtensionDialog({ onClose, onImported }: { onClose: () => 
       await extensionApi.install(extension.id);
       onImported(name);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Installation failed — the extension was not imported.");
+      setError(err instanceof ApiError ? err.message : "Installation failed. The extension was not imported.");
     } finally {
       setBusy(false);
     }
@@ -179,23 +179,23 @@ export function ImportExtensionDialog({ onClose, onImported }: { onClose: () => 
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-[15px] font-semibold text-ink">Import Extension</h2>
-            <p className="mt-0.5 text-[12px] leading-5 text-fog">
-              Pick an extension manifest (JSON, format 1). It is validated
-              before anything is installed — nothing is registered on failure.
-            </p>
+<p className="mt-0.5 text-[12px] leading-5 text-fog">
+Pick an extension manifest (JSON, format 1). It is validated
+before anything is installed. Nothing is registered on failure.
+</p>
           </div>
           <button
             type="button"
             aria-label="Close import dialog"
             onClick={onClose}
-            className="rounded-md p-1 text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-mint"
+            className="rounded-md p-1 text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
           >
             <IconClose size={14} />
           </button>
         </div>
 
         <div className="mt-4 flex flex-col gap-3">
-          <label className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-dashed border-line bg-panel px-4 py-5 text-center transition-colors hover:border-violet/50 focus-visible:outline-2 focus-visible:outline-mint">
+          <label className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border border-dashed border-line bg-panel px-4 py-5 text-center transition-colors hover:border-violet/50 focus-ring-violet">
             <input
               ref={fileRef}
               type="file"
@@ -206,9 +206,9 @@ export function ImportExtensionDialog({ onClose, onImported }: { onClose: () => 
             <span className="text-[13px] font-medium text-ink">
               {fileName ?? "Choose a manifest .json file"}
             </span>
-            <span className="text-[11px] text-mist">
-              {fileName ? "Loaded — inspect below" : "or paste the manifest contents below"}
-            </span>
+<span className="text-[11px] text-mist">
+{fileName ? "Loaded. Inspect below" : "or paste the manifest contents below"}
+</span>
           </label>
 
           <textarea
@@ -217,7 +217,7 @@ export function ImportExtensionDialog({ onClose, onImported }: { onClose: () => 
             placeholder='{ "format": 1, "name": "My extension", "blocks": [ … ] }'
             aria-label="Manifest JSON"
             spellCheck={false}
-            className="h-40 w-full resize-y rounded-xl border border-line bg-panel p-3 font-mono text-[11.5px] leading-5 text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-mint"
+            className="h-40 w-full resize-y rounded-xl border border-line bg-panel p-3 font-mono text-[11.5px] leading-5 text-ink placeholder:text-mist focus-ring-violet"
           />
 
           {validation ? (
@@ -227,7 +227,7 @@ export function ImportExtensionDialog({ onClose, onImported }: { onClose: () => 
               }`}
             >
               {validation.ok ? (
-                <p className="font-medium text-ink">✓ Manifest is valid — ready to install</p>
+                <p className="font-medium text-ink">✓ Manifest is valid. Ready to install</p>
               ) : (
                 <p className="font-medium text-rose">Manifest validation failed</p>
               )}
@@ -238,7 +238,7 @@ export function ImportExtensionDialog({ onClose, onImported }: { onClose: () => 
               </ul>
               {validation.ok ? (
                 <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-fog">
-                  <dt>Name</dt><dd className="text-ink">{validation.manifest?.name ?? "—"}</dd>
+                  <dt>Name</dt><dd className="text-ink">{validation.manifest?.name ?? "Unnamed"}</dd>
                   <dt>Blocks</dt><dd className="text-ink">{validation.manifest?.blocks?.length ?? 0}</dd>
                   <dt>Methods</dt><dd className="text-ink">{validation.manifest?.methods?.length ?? 0}</dd>
                   <dt>Events</dt><dd className="text-ink">{validation.manifest?.events?.length ?? 0}</dd>
@@ -262,7 +262,7 @@ export function ImportExtensionDialog({ onClose, onImported }: { onClose: () => 
             <button
               type="button"
               onClick={onClose}
-              className="h-9 rounded-lg border border-line px-3 text-[13px] text-fog transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-mint"
+              className="h-9 rounded-lg border border-line px-3 text-[13px] text-fog transition-colors hover:text-ink focus-ring-violet"
             >
               Cancel
             </button>
@@ -270,7 +270,7 @@ export function ImportExtensionDialog({ onClose, onImported }: { onClose: () => 
               type="button"
               disabled={!validation?.ok || busy}
               onClick={() => void install()}
-              className="h-9 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-mint disabled:opacity-50"
+              className="h-9 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:opacity-50"
             >
               {busy ? phase ?? "Installing…" : "Install extension"}
             </button>

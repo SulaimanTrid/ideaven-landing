@@ -1,11 +1,11 @@
-"use client";
+﻿"use client";
 
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { cn } from "@ideaven/ui";
 import { IconEye } from "@/components/visuals/icons";
 
 const inputBase =
-  "h-11 w-full rounded-lg border bg-panel px-3.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint";
+  "h-11 w-full rounded-lg border bg-panel px-3.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-ring-violet";
 
 /**
  * Accessible label + control + message trio used by every auth form.
@@ -89,7 +89,7 @@ export function PasswordInput(props: InputProps) {
         onClick={() => setVisible((value) => !value)}
         aria-label={visible ? "Hide password" : "Show password"}
         aria-pressed={visible}
-        className="absolute top-0 right-0 flex h-11 w-11 items-center justify-center rounded-r-lg text-mist transition-colors hover:text-fog focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="absolute top-0 right-0 flex h-11 w-11 items-center justify-center rounded-r-lg text-mist transition-colors hover:text-fog focus-ring-violet"
       >
         <IconEye size={17} className={visible ? "text-mint" : undefined} />
       </button>

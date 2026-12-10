@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useMemo, useState } from "react";
 import { CATEGORY_COLORS, CATEGORY_LABELS } from "@/lib/project-model/blocks";
@@ -115,7 +115,7 @@ function HandlersPanel() {
           aria-label="Add handler"
           title="Add handler"
           onClick={() => setAdding((v) => !v)}
-          className="flex h-6 w-6 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="flex h-6 w-6 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
         >
           <IconPlus size={14} />
         </button>
@@ -154,7 +154,7 @@ function HandlersPanel() {
                 <button
                   type="button"
                   onClick={() => selectHandler(handler.id)}
-                  className={`min-w-0 flex-1 truncate text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                  className={`min-w-0 flex-1 truncate text-left focus-ring-violet ${
                     handler.componentId !== null && !component ? "text-rose" : ""
                   }`}
                 >
@@ -168,7 +168,7 @@ function HandlersPanel() {
                   aria-label="Delete handler"
                   title="Delete handler"
                   onClick={() => actions.removeHandler(handler.id)}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist opacity-0 transition-opacity hover:text-rose focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint group-hover:opacity-100"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist opacity-0 transition-opacity hover:text-rose focus-visible:opacity-100 focus-ring-violet group-hover:opacity-100"
                 >
                   <IconClose size={12} />
                 </button>
@@ -187,7 +187,7 @@ function HandlersPanel() {
               setTargetId(e.target.value);
               setEvent("");
             }}
-            className="h-8 w-full rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-8 w-full rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-ring-violet"
           >
             <option value="">Screen events</option>
             {components
@@ -202,7 +202,7 @@ function HandlersPanel() {
             aria-label="Event"
             value={event}
             onChange={(e) => setEvent(e.target.value)}
-            className="h-8 w-full rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-8 w-full rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-ring-violet"
           >
             <option value="">choose event…</option>
             {availableEvents.map((name) => (
@@ -216,7 +216,7 @@ function HandlersPanel() {
               type="button"
               onClick={submit}
               disabled={event === ""}
-              className="h-8 flex-1 rounded-md bg-violet-deep text-[12px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-50"
+              className="h-8 flex-1 rounded-md bg-violet-deep text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:opacity-50"
             >
               Add handler
             </button>
@@ -224,7 +224,7 @@ function HandlersPanel() {
               type="button"
               aria-label="Cancel adding handler"
               onClick={() => setAdding(false)}
-              className="h-8 rounded-md border border-line px-2 text-[12px] text-fog transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="h-8 rounded-md border border-line px-2 text-[12px] text-fog transition-colors hover:text-ink focus-ring-violet"
             >
               Cancel
             </button>
@@ -340,7 +340,7 @@ export function BlockPalette({ extensionTick = 0 }: { extensionTick?: number }) 
         aria-label="Search blocks"
         data-block-search
         onKeyDown={(event) => event.stopPropagation()}
-        className="h-8 w-full rounded-md border border-line bg-panel px-2 text-[12px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="h-8 w-full rounded-md border border-line bg-panel px-2 text-[12px] text-ink placeholder:text-mist focus-ring-violet"
       />
 
       {variableMatches.length > 0 ? (
@@ -415,7 +415,7 @@ export function BlockPalette({ extensionTick = 0 }: { extensionTick?: number }) 
           ))}
           {[...groups.byExtension.entries()].map(([name, defs]) => (
             <div key={name} className="flex flex-col gap-1.5">
-              <p className="px-1 text-[11px] font-medium text-violet">⬡ {name}</p>
+              <p className="px-1 text-[11px] font-medium text-violet">â¬¡ {name}</p>
               {defs.map((def) => (
                 <PaletteStatement
                   key={def.type}
@@ -462,7 +462,7 @@ export function BlockPalette({ extensionTick = 0 }: { extensionTick?: number }) 
               <PaletteReporter
                 key={def.type}
                 blockType={def.type}
-                label={translatedBlockLabel(def, t as unknown as (key: string) => string).replace(/\{(\w+)\}/g, "＿")}
+                label={translatedBlockLabel(def, t as unknown as (key: string) => string).replace(/\{(\w+)\}/g, "ï¼¿")}
                 onDragStart={(event) => startReporterDrag(event, def.type)}
               />
             ))}
@@ -520,7 +520,7 @@ function PaletteStatement({
       <span className="shrink-0">
         <BlockIcon type={blockType} />
       </span>
-      <span className="min-w-0">{label.replace(/\{(\w+)\}/g, "＿")}</span>
+      <span className="min-w-0">{label.replace(/\{(\w+)\}/g, "ï¼¿")}</span>
     </button>
   );
 }
@@ -579,7 +579,7 @@ function VariablesPanel() {
                 aria-label={`Delete variable ${variable.name}`}
                 title="Delete variable"
                 onClick={() => actions.removeVariable(variable.id)}
-                className="flex h-5 w-5 items-center justify-center rounded text-mist hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="flex h-5 w-5 items-center justify-center rounded text-mist hover:text-rose focus-ring-violet"
               >
                 <IconClose size={11} />
               </button>
@@ -599,11 +599,11 @@ function VariablesPanel() {
           onChange={(event) => setName(event.target.value)}
           placeholder="New variable name"
           aria-label="New variable name"
-          className="h-8 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[12px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="h-8 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[12px] text-ink placeholder:text-mist focus-ring-violet"
         />
         <button
           type="submit"
-          className="h-8 rounded-md border border-line px-2 text-[12px] text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="h-8 rounded-md border border-line px-2 text-[12px] text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
         >
           Add
         </button>

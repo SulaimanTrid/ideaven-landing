@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 
+	"ideaven/apps/api/internal/auth"
 	"ideaven/apps/api/internal/config"
 	"ideaven/apps/api/internal/database"
 	"ideaven/apps/api/internal/server"
@@ -37,6 +38,14 @@ func main() {
 	if err := database.Migrate(db); err != nil {
 		fmt.Fprintln(os.Stderr, "api:", err)
 		os.Exit(1)
+	}
+
+	if cfg.DevAdminEnabled {
+		if err := auth.EnsureDevAdmin(context.Background(), db, cfg); err != nil {
+			fmt.Fprintln(os.Stderr, "api:", err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stdout, "api: development test account is ready (username: admin)")
 	}
 
 	if err := server.Run(cfg, db); err != nil {

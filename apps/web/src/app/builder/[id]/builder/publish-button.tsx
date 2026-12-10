@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n/i18n";
@@ -91,7 +91,7 @@ export function PublishButton() {
         // TASK 61 §21: publish is distinct from save/export — the tooltip
         // says exactly what it does (public snapshot at /p/<slug>).
         title="Publish — snapshot this project to a public page (/p/<slug>)"
-        className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+        className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-colors focus-ring-violet ${
           published
             ? "border-mint/40 bg-mint/10 text-mint hover:bg-mint/20"
             : "border-sky/40 bg-sky/10 text-sky hover:bg-sky/20"
@@ -119,7 +119,7 @@ export function PublishButton() {
                     href={publicPath}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-3 flex h-8 items-center justify-center rounded-lg bg-violet-deep text-[12px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                    className="mt-3 flex h-8 items-center justify-center rounded-lg bg-violet-deep text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
                   >
                     Open public page ↗
                   </a>
@@ -141,7 +141,7 @@ export function PublishButton() {
                   type="button"
                   onClick={() => void publish()}
                   disabled={busy}
-                  className="h-8 flex-1 rounded-lg border border-line px-3 text-[12px] text-fog transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+                  className="h-8 flex-1 rounded-lg border border-line px-3 text-[12px] text-fog transition-colors hover:text-ink focus-ring-violet disabled:opacity-40"
                 >
                   {busy ? "…" : "Republish latest"}
                 </button>
@@ -149,7 +149,7 @@ export function PublishButton() {
                   type="button"
                   onClick={() => void unpublish()}
                   disabled={busy}
-                  className="h-8 rounded-lg border border-rose/40 px-3 text-[12px] text-rose transition-colors hover:bg-rose/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+                  className="h-8 rounded-lg border border-rose/40 px-3 text-[12px] text-rose transition-colors hover:bg-rose/10 focus-ring-violet disabled:opacity-40"
                 >
                   Unpublish
                 </button>
@@ -172,7 +172,7 @@ export function PublishButton() {
                     }`}
                   >
                     <p className="font-medium text-ink">
-                      {errors.length > 0 ? "Validation found problems" : "✓ Validation passed"}
+                      {errors.length > 0 ? "Validation found problems" : "âœ“ Validation passed"}
                     </p>
                     <ul className="mt-1 flex flex-col gap-1">
                       {errors.map((i) => (
@@ -194,7 +194,7 @@ export function PublishButton() {
                 type="button"
                 onClick={() => void publish()}
                 disabled={busy || validateModel(model).some((i) => i.severity === "error")}
-                className="mt-3 h-8 w-full rounded-lg bg-violet-deep text-[12px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+                className="mt-3 h-8 w-full rounded-lg bg-violet-deep text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:opacity-40"
               >
                 {busy ? "Publishing…" : "Publish to the web"}
               </button>

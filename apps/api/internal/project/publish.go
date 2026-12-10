@@ -23,6 +23,7 @@ import (
 // Publication is the publicly served shape: project identity, the author's
 // public identity, and the snapshotted model document.
 type Publication struct {
+	ProjectID   string
 	Slug        string
 	Name        string
 	Description string
@@ -111,13 +112,13 @@ func (s *Store) UnpublishProject(ctx context.Context, ownerID, projectID string)
 // page immediately.
 func (s *Store) PublicationBySlug(ctx context.Context, slug string) (*Publication, error) {
 	row := s.db.QueryRowContext(ctx, `
-		SELECT p.slug, p.name, p.description, p.type, u.username, u.display_name, pub.model, pub.published_at
+		SELECT p.id, p.slug, p.name, p.description, p.type, u.username, u.display_name, pub.model, pub.published_at
 		FROM projects p
 		JOIN publications pub ON pub.project_id = p.id
 		JOIN users u ON u.id = p.owner_id
 		WHERE p.slug = $1 AND p.status = $2`, slug, StatusPublished)
 	var pub Publication
-	err := row.Scan(&pub.Slug, &pub.Name, &pub.Description, &pub.Type, &pub.Author, &pub.AuthorName, &pub.Model, &pub.PublishedAt)
+	err := row.Scan(&pub.ProjectID, &pub.Slug, &pub.Name, &pub.Description, &pub.Type, &pub.Author, &pub.AuthorName, &pub.Model, &pub.PublishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -412,6 +413,7 @@ func (h *Handler) PublicProject(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"publication": map[string]any{
+			"projectId":   pub.ProjectID,
 			"slug":        pub.Slug,
 			"name":        pub.Name,
 			"description": pub.Description,

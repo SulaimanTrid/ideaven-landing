@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -16,7 +16,7 @@ import { ApiError } from "@/types/auth";
 
 /**
  * Create a community post: a question (help me build this) or a discussion
- * (show & tell). Attaching one of your published projects is real — the
+ * (show & tell). Attaching one of your published projects is real: the
  * server verifies the project is yours-and-published before accepting it.
  */
 export default function AskPage() {
@@ -131,7 +131,7 @@ function AskForm() {
                   setKind(value);
                   setChannel(value === "question" ? "help" : "showcase");
                 }}
-                className={`rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                className={`rounded-xl border p-3 text-left transition-colors focus-ring-violet ${
                   kind === value
                     ? "border-violet/60 bg-violet/10"
                     : "border-line bg-panel hover:border-violet/40"
@@ -227,13 +227,9 @@ function AskForm() {
             ))}
           </select>
           {user && published.length === 0 ? (
-            <p className="mt-1 text-[11px] leading-4 text-mist">
-              {t("community.nothingPublished").split("—")[0]} —{" "}
-              <Link href="/dashboard/templates" className="text-violet hover:underline">
-                build and publish a project
-              </Link>{" "}
-              to attach it here.
-            </p>
+<p className="mt-1 text-[11px] leading-4 text-mist">
+{t("community.nothingPublished")}. <Link href="/dashboard/templates" className="text-violet hover:underline">build and publish a project</Link> to attach it here.
+</p>
           ) : null}
         </div>
 
@@ -246,7 +242,7 @@ function AskForm() {
           <button
             type="submit"
             disabled={busy}
-            className="inline-flex h-10 items-center rounded-lg bg-violet-deep px-5 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+            className="inline-flex h-10 items-center rounded-lg bg-violet-deep px-5 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:opacity-40"
           >
             {busy ? t("community.posting") : kind === "question" ? t("community.postQuestion") : t("community.postDiscussion")}
           </button>

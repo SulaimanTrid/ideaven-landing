@@ -740,7 +740,7 @@ export function SceneEditor({
               aria-label={label}
               title={label}
               onClick={() => alignSelection(mode)}
-              className="flex h-6 w-6 items-center justify-center rounded-md text-[12px] text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+              className="flex h-6 w-6 items-center justify-center rounded-md text-[12px] text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
             >
               {glyph}
             </button>
@@ -752,7 +752,7 @@ export function SceneEditor({
             aria-label="Duplicate selection"
             title="Duplicate selection (one undo step)"
             onClick={() => actions.duplicateComponentsMany([...multiIds])}
-            className="flex h-6 items-center rounded-md px-1.5 text-[11px] text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+            className="flex h-6 items-center rounded-md px-1.5 text-[11px] text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
           >
             ⧉
           </button>
@@ -765,7 +765,7 @@ export function SceneEditor({
               actions.removeComponentsMany([...multiIds]);
               setMultiIds(new Set());
             }}
-            className="flex h-6 items-center rounded-md px-1.5 text-[11px] text-rose transition-colors hover:bg-rose/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+            className="flex h-6 items-center rounded-md px-1.5 text-[11px] text-rose transition-colors hover:bg-rose/10 focus-ring-violet"
           >
             ✕
           </button>

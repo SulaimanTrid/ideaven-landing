@@ -11,10 +11,10 @@ type Step = {
 };
 
 const STEPS: Step[] = [
-  { name: "Imagine", note: "Sketch the idea", color: "#3d4356", width: 122, textClassName: "text-ink" },
+  { name: "Imagine", note: "Sketch the idea", color: "var(--color-ink)", width: 122, textClassName: "text-ink" },
   { name: "Blocks", note: "Snap logic together", color: "var(--color-amber)", width: 112 },
   { name: "Experiment", note: "Try, break, redo", color: "var(--color-sky)", width: 146 },
-  { name: "Low-code", note: "Mix blocks & code", color: "var(--color-rose)", width: 134 },
+  { name: "Mix blocks & code", note: "Combine visual and code", color: "var(--color-rose)", width: 134 },
   { name: "TypeScript", note: "Full control", color: "var(--color-violet)", width: 136 },
   { name: "Create", note: "Ship something real", color: "var(--color-mint)", width: 112 },
 ];
@@ -49,57 +49,21 @@ export function Journey() {
           />
         </Reveal>
 
-        {/* Desktop: rising staircase of connected blocks */}
-        <Reveal delay={100} className="mt-16 hidden md:block">
-          <div className="relative h-[248px]">
-            <svg
-              aria-hidden="true"
-              className="absolute inset-0 h-full w-full"
-              viewBox="0 0 100 100"
-              preserveAspectRatio="none"
-            >
-              <path
-                d="M8.3 88 L25 72.5 L41.7 56.7 L58.3 40.8 L75 25 L91.7 9.2"
-                fill="none"
-                stroke="var(--color-mist)"
-                strokeOpacity="0.45"
-                strokeWidth="1"
-                strokeDasharray="3 4"
-                vectorEffect="non-scaling-stroke"
-              />
-              <circle cx="8.3" cy="88" r="1" fill="var(--color-mist)" />
-            </svg>
-
-            <ol className="relative grid h-full grid-cols-6 items-end gap-2">
-              {STEPS.map((step, index) => (
-                <li
-                  key={step.name}
-                  className="flex flex-col items-center justify-end gap-2.5"
-                  style={{ marginBottom: index * 34 }}
-                >
-                  <span className="font-mono text-[10px] tracking-[0.2em] text-mist">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <StepChip step={step} />
-                  <span className="whitespace-nowrap text-[11.5px] text-mist">
-                    {step.note}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </div>
-        </Reveal>
-
-        {/* Mobile / tablet: vertical steps */}
-        <Reveal delay={100} className="mt-12 md:hidden">
-          <ol className="flex flex-col gap-4">
+        <Reveal delay={100} className="mt-16">
+          <ol className="flex flex-col gap-4 md:grid md:grid-cols-6 md:gap-2 md:items-end">
             {STEPS.map((step, index) => (
-              <li key={step.name} className="flex items-center gap-4">
-                <span className="w-6 shrink-0 font-mono text-[10px] tracking-[0.2em] text-mist">
+              <li
+                key={step.name}
+                className="flex flex-col items-center justify-end gap-2.5 md:justify-end"
+                style={{ marginBottom: index * 34 }}
+              >
+                <span className="font-mono text-[10px] tracking-[0.2em] text-mist">
                   {String(index + 1).padStart(2, "0")}
                 </span>
                 <StepChip step={step} />
-                <span className="text-[12px] text-mist">{step.note}</span>
+                <span className="whitespace-nowrap text-[11.5px] text-mist text-center">
+                  {step.note}
+                </span>
               </li>
             ))}
           </ol>

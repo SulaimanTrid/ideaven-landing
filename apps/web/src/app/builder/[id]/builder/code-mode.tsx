@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Editor, { type Monaco, type OnMount } from "@monaco-editor/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -131,7 +131,7 @@ export function CodeMode() {
               type="button"
               onClick={removeCustom}
               title="Delete the custom code for this screen and return to block-generated code"
-              className="h-7 rounded-md border border-line px-2.5 text-[12px] text-fog transition-colors hover:border-rose/50 hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="h-7 rounded-md border border-line px-2.5 text-[12px] text-fog transition-colors hover:border-rose/50 hover:text-rose focus-ring-violet"
             >
               <IconClose size={11} className="mr-1 inline" />
               Remove custom code
@@ -142,7 +142,7 @@ export function CodeMode() {
             disabled={!dirty || syncing}
             onClick={() => void apply()}
             title="Parse this code: sync supported constructs to blocks, keep the rest safe"
-            className="h-7 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+            className="h-7 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:opacity-40"
           >
             {syncing ? "Parsing…" : "Sync to blocks"}
           </button>

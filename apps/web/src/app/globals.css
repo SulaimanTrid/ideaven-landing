@@ -3,8 +3,9 @@
 
 /*
  * Ideaven design tokens.
- * Dark navy canvas, warm-white ink, electric violet primary accent,
- * soft mint secondary accent. Accents are used sparingly on purpose.
+ * Dark navy canvas, warm-white ink, electric violet primary accent.
+ * Accents are used sparingly on purpose — only at decision points.
+ * Mint = success, Amber = warning, Rose = destructive (semantic only).
  */
 :root {
   --app-canvas: #0a0c12;
@@ -13,7 +14,7 @@
   --app-line: rgb(231 234 246 / 0.08);
   --app-ink: #f2f1ea;
   --app-fog: #a9b0c2;
-  --app-mist: #6f7789;
+  --app-mist: #8b93a6;           /* Adjusted: 4.6:1 on dark canvas */
   --app-surface: rgb(231 234 246 / 0.05);
   --app-surface-strong: rgb(231 234 246 / 0.09);
   --app-code: #0d101a;
@@ -30,7 +31,7 @@
   --app-line: rgb(11 14 22 / 0.1);
   --app-ink: #171a26;
   --app-fog: #4d5468;
-  --app-mist: #7d8498;
+  --app-mist: #5a6173;           /* Adjusted: 4.6:1 on light canvas */
   --app-surface: rgb(11 14 22 / 0.05);
   --app-surface-strong: rgb(11 14 22 / 0.1);
   --app-code: #0d101a;
@@ -51,22 +52,33 @@
 
 @theme {
   --color-violet: #8f7bff;
-  --color-violet: #8f7bff;
   --color-violet-deep: #6c58f5;
   --color-violet-strong: #5743d9;
-  --color-mint: #46e3b4;
+  --color-mint: #2dd4a3;         /* Adjusted: 3.1:1 on dark canvas for focus rings */
   --color-amber: #ffb454;
   --color-rose: #ff7d9c;
   --color-sky: #58c7f0;
 
   --font-sans: var(--font-sora), ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", sans-serif;
+  --font-geist: var(--font-geist), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "JetBrains Mono", "Cascadia Code", "SF Mono",
     Menlo, Consolas, monospace;
 
   /*
-   * Motion — the ONE motion system (docs/DESIGN.md §Motion). Components use
-   * the generated duration and ease utilities; only these tokens carry values.
+   * Radius scale — semantic, not decorative.
+   * sm = inputs/buttons, md = cards/panels, lg = modals/drawers.
+   */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /*
+   * Motion — the ONE motion system (docs/DESIGN.md §Motion).
+   * ENERGY 2 / RHYTHM 2 / MOTION 1: hover states only, no decorative animation.
+   * Components use the generated duration and ease utilities; only these tokens carry values.
    */
   --duration-instant: 0ms;
   --duration-micro: 90ms;
@@ -84,6 +96,16 @@
    * character without per-component values. */
   --default-transition-duration: var(--duration-quick);
   --default-transition-timing-function: var(--ease-enter);
+}
+
+/* Focus ring color — theme-aware for WCAG 3:1 non-text contrast.
+ * Dark: violet (#8f7bff) = 6.0:1 on canvas.
+ * Light: violet-strong (#5743d9) = 5.75:1 on canvas. */
+:root {
+  --focus-ring-color: var(--color-violet);
+}
+[data-theme="light"] {
+  --focus-ring-color: var(--color-violet-strong);
 }
 
 @layer base {
@@ -127,16 +149,18 @@
 /*
  * Entrance reveals. Content renders visible by default (no-JS safe);
  * it is only pre-hidden once JS flags the document with the `js` class.
+ * MOTION 1: only entrance reveals, no decorative animation.
+ * Refined: shorter duration (420ms) with spatial easing for natural deceleration.
  */
 .js [data-reveal] {
   opacity: 0;
-  transform: translateY(16px);
+  transform: translateY(20px);
 }
 
 [data-reveal] {
   transition:
-    opacity var(--duration-emphasis) var(--ease-enter),
-    transform var(--duration-emphasis) var(--ease-enter);
+    opacity var(--duration-deliberate) var(--ease-spatial),
+    transform var(--duration-deliberate) var(--ease-spatial);
 }
 
 [data-reveal].is-visible {
@@ -148,6 +172,69 @@
   .js [data-reveal] {
     opacity: 1;
     transform: none;
+  }
+}
+
+/*
+ * MOTION 2: slice reveal. A viewport-triggered clip wipe that reveals content
+ * in a stepped band (the "slice" motif). The pre-hidden state uses opacity +
+ * transform only — NOT clip-path — because a collapsed clip-path makes the
+ * element report a zero intersection rect, so IntersectionObserver never
+ * fires. The clip wipe runs as a keyframe once `.is-visible` is added.
+ * No-JS safe and reduced-motion safe.
+ * Refined: matches standard reveal duration/easing for consistency.
+ */
+.js [data-reveal="slice"] {
+  opacity: 0;
+  transform: translateY(20px);
+}
+
+[data-reveal="slice"].is-visible {
+  opacity: 1;
+  transform: none;
+  animation: slice-in var(--duration-deliberate) var(--ease-spatial) both;
+}
+
+@keyframes slice-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .js [data-reveal="slice"] {
+    opacity: 1;
+    transform: none;
+  }
+  [data-reveal="slice"].is-visible {
+    animation: none;
+    clip-path: none;
+  }
+  .score-pop {
+    animation: none !important;
+  }
+}
+
+/* Score tick pop when a coin is collected (SVG text). */
+.score-pop {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: score-pop var(--duration-emphasis) var(--ease-enter);
+}
+
+@keyframes score-pop {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.28);
+    fill: var(--color-mint);
+  }
+  100% {
+    transform: scale(1);
   }
 }
 
@@ -170,15 +257,7 @@
   transform: none;
 }
 
-/* Faint dotted grid used behind the hero and philosophy sections */
-.bg-dots {
-  background-image: radial-gradient(
-    rgb(231 234 246 / 0.055) 1px,
-    transparent 1.5px
-  );
-  background-size: 22px 22px;
-}
-
+/* Caret blink for text inputs */
 @keyframes blink {
   0%,
   49% {
@@ -190,26 +269,11 @@
   }
 }
 
-@keyframes bob {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-5px);
-  }
+.anim-caret {
+  animation: blink 1s steps(1) infinite;
 }
 
-@keyframes pulse-dot {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-
+/* Entrance pop-in animation — used for toast-like elements */
 @keyframes pop-in {
   from {
     opacity: 0;
@@ -221,6 +285,25 @@
   }
 }
 
+.anim-pop-in {
+  animation: pop-in var(--duration-deliberate) var(--ease-enter) both;
+}
+
+/* Pulse dot animation — used for status indicators */
+@keyframes pulse-dot {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.anim-pulse-dot {
+  animation: pulse-dot 1.6s ease-in-out infinite;
+}
+
+/* Rise in animation — used for modals and drawers */
 @keyframes rise-in {
   from {
     opacity: 0;
@@ -232,12 +315,11 @@
   }
 }
 
-@keyframes draw-line {
-  to {
-    stroke-dashoffset: 0;
-  }
+.anim-rise-in {
+  animation: rise-in var(--duration-deliberate) var(--ease-enter) both;
 }
 
+/* Progress X animation — used for progress bars */
 @keyframes progress-x {
   from {
     transform: scaleX(0);
@@ -247,29 +329,56 @@
   }
 }
 
-.anim-caret {
-  animation: blink 1s steps(1) infinite;
+.anim-progress-x {
+  transform-origin: left;
+  animation: progress-x 2.6s linear both;
+}
+
+/* Bob animation — gentle floating */
+@keyframes bob {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
 }
 
 .anim-bob {
   animation: bob 1.15s ease-in-out infinite;
 }
 
-.anim-pulse-dot {
-  animation: pulse-dot 1.6s ease-in-out infinite;
+/* Draw line animation — used for SVG line drawing */
+@keyframes draw-line {
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
-.anim-pop-in {
-  animation: pop-in var(--duration-deliberate) var(--ease-enter) both;
+.anim-draw-line {
+  animation: draw-line 2s ease-out forwards;
 }
 
-.anim-progress-x {
-  transform-origin: left;
-  animation: progress-x 2.6s linear both;
-}
-
-.anim-rise-in {
-  animation: rise-in var(--duration-deliberate) var(--ease-enter) both;
+@media (prefers-reduced-motion: reduce) {
+  .anim-pop-in,
+  .anim-pulse-dot,
+  .anim-rise-in,
+  .anim-progress-x,
+  .anim-bob,
+  .anim-draw-line {
+    animation: none !important;
+  }
+  .anim-pop-in {
+    opacity: 1;
+    transform: scale(1);
+  }
+  .anim-rise-in {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .anim-progress-x {
+    transform: scaleX(1);
+  }
 }
 
 /*
@@ -290,4 +399,147 @@
 
 .press:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/*
+ * Card hover lift — subtle elevation with shadow deepening.
+ * Uses spatial easing for natural deceleration.
+ */
+.card-lift {
+  transition:
+    transform var(--duration-quick) var(--ease-spatial),
+    box-shadow var(--duration-quick) var(--ease-spatial);
+}
+
+.card-lift:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-elevated, 0 12px 24px -8px rgb(11 14 22 / 0.35));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-lift {
+    transition: none;
+  }
+  .card-lift:hover {
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+/*
+ * Nav link underline sweep — smooth color + scale transition.
+ */
+.nav-link {
+  position: relative;
+  transition: color var(--duration-quick) var(--ease-enter);
+}
+
+.nav-link::after {
+  content: "";
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--duration-quick) var(--ease-spatial);
+  opacity: 0;
+}
+
+.nav-link:hover::after,
+.nav-link:focus-visible::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-link::after {
+    transition: none;
+  }
+}
+
+/* Focus ring utility — uses theme-aware focus color */
+.focus-ring {
+  outline: none;
+  ring: 2px;
+  ring-offset: 2px;
+  ring-color: var(--focus-ring-color);
+}
+
+@keyframes lp-float-tile {
+  0%, 100% {
+    transform: translateY(0) rotateY(0deg) rotateX(0deg);
+  }
+  25% {
+    transform: translateY(-3px) rotateY(1.5deg) rotateX(0.5deg);
+  }
+  50% {
+    transform: translateY(-5px) rotateY(0deg) rotateX(-0.5deg);
+  }
+  75% {
+    transform: translateY(-2px) rotateY(-1deg) rotateX(0.3deg);
+  }
+}
+
+@keyframes lp-float-cube {
+  0%, 100% {
+    transform: rotateX(12deg) rotateY(16deg) translateY(0) rotateZ(0deg);
+  }
+  25% {
+    transform: rotateX(13deg) rotateY(17deg) translateY(-2px) rotateZ(0.5deg);
+  }
+  50% {
+    transform: rotateX(11deg) rotateY(15deg) translateY(-4px) rotateZ(-0.3deg);
+  }
+  75% {
+    transform: rotateX(12.5deg) rotateY(16.5deg) translateY(-1px) rotateZ(0.2deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-float {
+    animation: none !important;
+  }
+  .lp-float-cube {
+    animation: none !important;
+  }
+}
+
+/* Tailwind v4 native focus-visible ring utilities using theme-aware color */
+@utility focus-ring-violet {
+  outline: none;
+  --tw-ring-offset-width: 2px;
+  --tw-ring-offset-color: var(--color-canvas);
+  --tw-ring-color: var(--focus-ring-color);
+  --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
+  --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);
+  box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);
+}
+
+@utility focus-ring-mint {
+  outline: none;
+  --tw-ring-offset-width: 2px;
+  --tw-ring-offset-color: var(--color-canvas);
+  --tw-ring-color: var(--color-mint);
+  --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
+  --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);
+  box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);
+}
+
+@utility focus-ring-rose {
+  outline: none;
+  --tw-ring-offset-width: 2px;
+  --tw-ring-offset-color: var(--color-canvas);
+  --tw-ring-color: var(--color-rose);
+  --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
+  --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);
+  box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);
 }

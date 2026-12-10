@@ -135,7 +135,7 @@ export function Showcase() {
 
         <Reveal delay={120}>
           <p className="mt-10 text-center text-[13px] text-mist">
-            These examples ship with Ideaven — real community projects will
+            These examples ship with Ideaven: real community projects will
             replace them later without changing the component.
           </p>
         </Reveal>

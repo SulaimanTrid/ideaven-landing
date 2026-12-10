@@ -10,8 +10,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -47,6 +47,14 @@ type Handler struct {
 	// purchaseAvailable reports whether credit purchase is live, so the
 	// insufficient-credit response can tell the client whether to offer packs.
 	purchaseAvailable func() bool
+	// Batch 7.5.0 routing: when hasRouter is true the command path resolves a
+	// tier, selects the tier's configured model, meters tokens/cost, and
+	// enforces the daily budget. switcher may be nil (provider cannot switch
+	// models — the base provider's model is used).
+	router    RouterConfig
+	hasRouter bool
+	switcher  ModelSwitcher
+	sem       chan struct{}
 }
 
 // HandlerOption customizes the AI handler.
@@ -61,9 +69,31 @@ func WithPurchaseAvailability(fn func() bool) HandlerOption {
 	}
 }
 
+// WithRouter enables multi-model routing with the given config. The provider
+// passed to NewHandler is inspected for ModelSwitcher capability.
+func WithRouter(cfg RouterConfig) HandlerOption {
+	return func(h *Handler) {
+		h.router = cfg
+		h.hasRouter = true
+		if h.switcher == nil {
+			if sw, ok := h.provider.(ModelSwitcher); ok {
+				h.switcher = sw
+			}
+		}
+		n := cfg.MaxConcurrent
+		if n <= 0 {
+			n = 4
+		}
+		h.sem = make(chan struct{}, n)
+	}
+}
+
 // NewHandler builds the AI handler. provider may be nil (AI not configured).
 func NewHandler(provider Provider, auth AuthenticateFunc, db *sql.DB, cookie CookieConfig, opts ...HandlerOption) *Handler {
 	h := &Handler{provider: provider, auth: auth, usage: &usageStore{db: db}, db: db, cookie: cookie, dedupe: newCommandDeduper()}
+	if sw, ok := provider.(ModelSwitcher); ok {
+		h.switcher = sw
+	}
 	for _, opt := range opts {
 		opt(h)
 	}
@@ -109,8 +139,9 @@ func (s *usageStore) record(ctx context.Context, userID, projectID, provider, mo
 		pid = &projectID
 	}
 	if _, err := s.db.ExecContext(ctx, q, userID, pid, provider, model, promptChars, outputChars, ok); err != nil {
-		// Usage logging must never break the request path.
-		fmt.Println("ai: usage log failed:", err.Error())
+		// Usage logging must never break the request path. Log via slog (never
+		// to stdout) and never include prompt/context contents.
+		slog.Warn("ai: usage log failed", "error", err)
 	}
 }
 
@@ -119,6 +150,10 @@ type commandRequest struct {
 	ProjectID string        `json:"projectId"`
 	Prompt    string        `json:"prompt"`
 	Context   []ContextItem `json:"context"`
+	// Tier is the client's model-tier hint ("auto" | "economy" | "standard" |
+	// "advanced" | "expert"). The backend validates and enforces it — a client
+	// can never bypass access limits by supplying an arbitrary model ID.
+	Tier string `json:"tier"`
 }
 
 // ContextItem is one compact piece of project context the client extracts.
@@ -159,6 +194,8 @@ const maxAIBody = 512 << 10
 type commandResponse struct {
 	Explanation string      `json:"explanation"`
 	Operations  []Operation `json:"operations"`
+	// Meta is the safe routing/usage summary (tier, actual model, tokens, cost).
+	Meta routeMeta `json:"meta,omitempty"`
 }
 
 // Command handles POST /api/ai/command.
@@ -234,21 +271,18 @@ func (h *Handler) Command(w http.ResponseWriter, r *http.Request) {
 	// prompt, and context payload) inside the dedupe window replays the
 	// original validated response — no second provider call, no double
 	// credit burn, no divergent plans for one intent.
-	fingerprint := commandDeduperKey(current.ID, body.ProjectID, prompt, string(jsonEncodeItems(body.Context)))
+	fingerprint := commandDeduperKey(current.ID, body.ProjectID, body.Tier, prompt, string(jsonEncodeItems(body.Context)))
 	if cached, ok := h.dedupe.lookup(fingerprint); ok {
 		httpx.WriteJSON(w, http.StatusOK, cached)
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), h.requestTimeout())
 	defer cancel()
 
-	output, completeErr := h.provider.Complete(ctx, systemPrompt, userMessage)
-	h.usage.record(r.Context(), current.ID, body.ProjectID, h.provider.Name(), h.provider.Model(),
-		len(userMessage), len(output), completeErr == nil)
+	output, meta, completeErr := h.complete(ctx, current.ID, body, userMessage)
 	if completeErr != nil {
-		httpx.WriteError(w, httpx.Errorf(http.StatusBadGateway, "AI_PROVIDER_ERROR",
-			"The AI provider could not complete the request. Try again shortly."))
+		httpx.WriteError(w, completeErr)
 		return
 	}
 
@@ -259,8 +293,159 @@ func (h *Handler) Command(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.dedupe.remember(fingerprint, response)
-	httpx.WriteJSON(w, http.StatusOK, response)
+	// Attach safe routing/usage metadata (never the key, never prompt contents).
+	responseOut := commandResponse{
+		Explanation: response.Explanation,
+		Operations:  response.Operations,
+		Meta:        meta,
+	}
+
+	h.dedupe.remember(fingerprint, responseOut)
+	httpx.WriteJSON(w, http.StatusOK, responseOut)
+}
+
+// routeMeta is the SAFE per-request routing + usage summary returned to the
+// client. It carries no secrets and no prompt/context contents.
+type routeMeta struct {
+	Tier         string  `json:"tier"`
+	Model        string  `json:"model"`
+	Provider     string  `json:"provider"`
+	InputTokens  int     `json:"inputTokens"`
+	OutputTokens int     `json:"outputTokens"`
+	ReasoningTokens int  `json:"reasoningTokens"`
+	CostUSD      float64 `json:"costUsd"`
+	CostKnown    bool    `json:"costKnown"`
+}
+
+// requestTimeout returns the configured provider timeout (default 90s).
+func (h *Handler) requestTimeout() time.Duration {
+	if h.hasRouter && h.router.RequestTimeout > 0 {
+		return h.router.RequestTimeout
+	}
+	return 90 * time.Second
+}
+
+// complete runs the provider (routed when configured), records detailed usage,
+// and returns the output text plus safe metadata. Provider failures become
+// structured httpx errors; permanent (auth/validation) errors are never
+// retried and never trigger a fallback.
+func (h *Handler) complete(ctx context.Context, userID string, body *commandRequest, userMessage string) (string, routeMeta, *httpx.Error) {
+	if !h.hasRouter {
+		output, err := h.provider.Complete(ctx, systemPrompt, userMessage)
+		h.usage.record(ctx, userID, body.ProjectID, h.provider.Name(), h.provider.Model(),
+			len(userMessage), len(output), err == nil)
+		if err != nil {
+			return "", routeMeta{}, httpx.Errorf(http.StatusBadGateway, "AI_PROVIDER_ERROR",
+				"The AI provider could not complete the request. Try again shortly.")
+		}
+		return output, routeMeta{Tier: string(TierStandard), Model: h.provider.Model(), Provider: h.provider.Name()}, nil
+	}
+
+	// Resolve + enforce the tier (Auto → classified; Expert gated).
+	tier, tierErr := h.router.ResolveTier(Tier(body.Tier), body.Prompt, len(body.Context), len(userMessage))
+	if tierErr != nil {
+		return "", routeMeta{}, httpx.Errorf(tierErr.Status, "AI_TIER_REJECTED", tierErr.Message)
+	}
+
+	// Budget guard (global + per-user daily USD).
+	if decision := h.usage.checkBudget(ctx, userID, h.router); !decision.Allowed {
+		return "", routeMeta{}, httpx.Errorf(http.StatusTooManyRequests, "AI_BUDGET_EXHAUSTED", decision.Reason)
+	}
+
+	// Concurrency cap.
+	if h.sem != nil {
+		select {
+		case h.sem <- struct{}{}:
+			defer func() { <-h.sem }()
+		case <-ctx.Done():
+			return "", routeMeta{}, httpx.Errorf(http.StatusRequestTimeout, "AI_TIMEOUT", "The AI request timed out.")
+		}
+	}
+
+	model := h.router.ModelFor(tier)
+	if model == "" {
+		model = h.provider.Model()
+	}
+	dp := h.detailedFor(model)
+
+	result, err := dp.CompleteDetailed(ctx, systemPrompt, userMessage, h.router.MaxOutputTokens)
+
+	// Availability fallback: ONLY on a model-unavailable error, ONLY to an
+	// explicitly-configured same-tier fallback, and only once. Never escalates
+	// to a pricier tier and never retries auth/validation errors.
+	if err != nil {
+		if fb := h.fallbackModel(tier, err); fb != "" {
+			model = fb
+			dp = h.detailedFor(fb)
+			result, err = dp.CompleteDetailed(ctx, systemPrompt, userMessage, h.router.MaxOutputTokens)
+		}
+	}
+
+	status := "ok"
+	if err != nil {
+		status = "error"
+	}
+	h.usage.recordDetailed(ctx, userID, body.ProjectID, dp.Name(), model, string(tier), result.RequestID, status,
+		len(userMessage), len(result.Text), result.Usage.PromptTokens, result.Usage.CompletionTokens,
+		result.Usage.ReasoningTokens, result.Usage.CostUSD, result.Usage.CostKnown, err == nil)
+	if err != nil {
+		msg := "The AI provider could not complete the request. Try again shortly."
+		if pe, ok := err.(*ProviderError); ok && pe.Kind == "auth" {
+			msg = "The AI provider rejected its credentials. The server operator must check the API key."
+		}
+		return "", routeMeta{}, httpx.Errorf(http.StatusBadGateway, "AI_PROVIDER_ERROR", msg)
+	}
+
+	meta := routeMeta{
+		Tier:            string(tier),
+		Model:           result.Model,
+		Provider:        dp.Name(),
+		InputTokens:     result.Usage.PromptTokens,
+		OutputTokens:    result.Usage.CompletionTokens,
+		ReasoningTokens: result.Usage.ReasoningTokens,
+		CostUSD:         result.Usage.CostUSD,
+		CostKnown:       result.Usage.CostKnown,
+	}
+	if meta.Model == "" {
+		meta.Model = model
+	}
+	return result.Text, meta, nil
+}
+
+// detailedFor returns a DetailedProvider bound to a model ID when the provider
+// can switch models; otherwise the base provider (if it is detailed); or a
+// thin adapter that degrades to Complete.
+func (h *Handler) detailedFor(model string) DetailedProvider {
+	if h.switcher != nil {
+		return h.switcher.ForModel(model)
+	}
+	if dp, ok := h.provider.(DetailedProvider); ok {
+		return dp
+	}
+	return &simpleDetailed{Provider: h.provider}
+}
+
+// fallbackModel returns the first configured same-tier fallback model to try
+// after a model-unavailable error, or "" when none applies.
+func (h *Handler) fallbackModel(tier Tier, err error) string {
+	pe, ok := err.(*ProviderError)
+	if !ok || pe.Kind != "model_unavailable" {
+		return ""
+	}
+	for _, id := range h.router.FallbacksFor(tier) {
+		if id != "" {
+			return id
+		}
+	}
+	return ""
+}
+
+// simpleDetailed adapts a plain Provider to DetailedProvider (no usage/cost).
+type simpleDetailed struct{ Provider }
+
+func (s *simpleDetailed) CompleteDetailed(ctx context.Context, system, user string, _ int) (Result, error) {
+	text, err := s.Provider.Complete(ctx, system, user)
+	return Result{Text: text, Model: s.Provider.Model()}, err
 }
 
 // jsonEncodeItems serializes context items deterministically for the

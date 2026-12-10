@@ -1,29 +1,34 @@
+"use client";
+
 import Link from "next/link";
 import { Container, Logo } from "@ideaven/ui";
+import { useI18n } from "@/lib/i18n/i18n";
+import type { TranslationKey } from "@/lib/i18n/dictionaries";
 
 const LINK_GROUPS = [
   {
     title: "Product",
-    links: [
-      { label: "Start Building", href: "/start" },
-      { label: "Learn", href: "/learn" },
-      { label: "Explore", href: "/explore" },
-      { label: "Community", href: "/community" },
-      { label: "Pricing", href: "/pricing" },
+    links: (t: (key: TranslationKey) => string) => [
+      { label: t("landing.startBuilding"), href: "/start" },
+      { label: t("nav.learn"), href: "/learn" },
+      { label: t("nav.explore"), href: "/explore" },
+      { label: t("nav.community"), href: "/community" },
+      { label: t("nav.pricing"), href: "/pricing" },
     ],
   },
   {
     title: "Project",
-    links: [
-      { label: "Documentation", href: "/docs" },
+    links: (t: (key: TranslationKey) => string) => [
+      { label: t("nav.docs"), href: "/docs" },
       { label: "Made with Ideaven", href: "/explore" },
+      { label: t("nav.feedback"), href: "/feedback" },
     ],
   },
   {
     title: "Legal",
-    links: [
-      { label: "Privacy", href: "/privacy" },
-      { label: "Terms", href: "/terms" },
+    links: (t: (key: TranslationKey) => string) => [
+      { label: t("nav.privacy"), href: "/privacy" },
+      { label: t("nav.terms"), href: "/terms" },
     ],
   },
 ] as const;
@@ -31,6 +36,7 @@ const LINK_GROUPS = [
 const SOCIALS = ["GitHub", "X", "YouTube"] as const;
 
 export function SiteFooter() {
+  const { t } = useI18n();
   return (
     <footer className="border-t border-line bg-panel/60">
       <Container className="py-12 md:py-14">
@@ -52,7 +58,7 @@ export function SiteFooter() {
                   {group.title}
                 </p>
                 <ul className="mt-3 flex flex-col gap-2">
-                  {group.links.map((link) => (
+                  {group.links(t).map((link) => (
                     <li key={link.label}>
                       <Link
                         href={link.href}

@@ -21,7 +21,7 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
             onClick={() => setLocale(code)}
             aria-pressed={active}
             title={LOCALE_LABELS[code]}
-            className={`rounded-md px-2 py-1 text-[11.5px] font-medium uppercase transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mint ${
+            className={`rounded-md px-2 py-1 text-[11.5px] font-medium uppercase transition-colors focus-ring-violet ${
               active ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
             }`}
           >

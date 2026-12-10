@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -40,7 +40,7 @@ export function RemixButton({ slug }: { slug: string }) {
         type="button"
         onClick={() => void remix()}
         disabled={busy}
-        className="flex h-10 items-center gap-2 rounded-lg border border-violet/50 bg-violet/10 px-5 text-[13px] font-medium text-violet transition-colors hover:bg-violet/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+        className="flex h-10 items-center gap-2 rounded-lg border border-violet/50 bg-violet/10 px-5 text-[13px] font-medium text-violet transition-colors hover:bg-violet/20 focus-ring-violet disabled:opacity-40"
       >
         <IconSparkle size={15} />
         {busy ? "Remixing…" : user ? "Remix into my account" : "Sign in to remix"}

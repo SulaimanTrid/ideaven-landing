@@ -39,6 +39,8 @@ export interface ComponentDef {
   type: string;
   label: string;
   category: ComponentCategory;
+  /** Short, actionable description shown in the palette tooltip. */
+  description?: string;
   /** Containers accept children on the canvas. */
   container: boolean;
   /** True when the component can hold text content used by tree labels. */
@@ -187,6 +189,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "row", label: "Row", category: "layout", container: true,
+    description: "Horizontal flex container for side-by-side layout.",
     glyph: glyph("M3 12h18M7 7.5v9M12 7.5v9M17 7.5v9"),
     defaultProps: {},
     defaultStyles: { background: "#ffffff", padding: 16, radius: 12, gap: 12 },
@@ -195,6 +198,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "container", label: "Container", category: "layout", container: true,
+    description: "Vertical flex container with background for grouping content.",
     glyph: glyph("M4.5 4.5h15v15h-15z"),
     defaultProps: {},
     defaultStyles: { background: "#f4f5f8", padding: 16, radius: 12, gap: 12 },
@@ -203,6 +207,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "card", label: "Card", category: "layout", container: true,
+    description: "Elevated container with border for distinct content sections.",
     glyph: glyph("M5 8.5 8.5 5h10a.5.5 0 0 1 .5.5v13a.5.5 0 0 1-.5.5h-13a.5.5 0 0 1-.5-.5V8.5ZM8.5 5v3.5H5"),
     defaultProps: {},
     defaultStyles: { background: "#ffffff", padding: 16, radius: 16, borderWidth: 1, borderColor: "#e3e6ee", gap: 8 },
@@ -229,6 +234,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   // User interface
   {
     type: "text", label: "Text", category: "ui", container: false, textKey: "text",
+    description: "Paragraph or heading text with typography controls.",
     glyph: glyph("M5 6.5V5h14v1.5M12 5v14M9.5 19h5"),
     defaultProps: { text: "New text" },
     defaultStyles: { color: "#0b0e16", fontSize: 15, fontWeight: "400", textAlign: "left" },
@@ -237,6 +243,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "button", label: "Button", category: "ui", container: false, textKey: "label",
+    description: "Interactive button with click handler for actions.",
     glyph: glyph("M4 8.5A2.5 2.5 0 0 1 6.5 6h11A2.5 2.5 0 0 1 20 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 15.5v-7ZM8.5 12h7"),
     defaultProps: { label: "Button" },
     defaultStyles: { background: "#5743d9", color: "#ffffff", fontSize: 15, fontWeight: "600", padding: 12, radius: 10, borderWidth: 0 },
@@ -245,6 +252,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "icon", label: "Icon", category: "ui", container: false,
+    description: "Scalable vector icon from the built-in library.",
     glyph: glyph("M12 4.5 14.2 9.4 19.5 10.1 15.7 13.8 16.7 19.1 12 16.5 7.3 19.1 8.3 13.8 4.5 10.1 9.8 9.4 12 4.5Z"),
     defaultProps: { name: "star" },
     defaultStyles: { color: "#0b0e16", fontSize: 24 },
@@ -257,6 +265,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "image", label: "Image", category: "ui", container: false,
+    description: "Display an image from a URL with fit and sizing options.",
     glyph: glyph("M4.5 5.5h15v13h-15zM4.5 14.5 9 10l4 4 2.5-2.5 4 4"),
     defaultProps: { src: "", alt: "" },
     defaultStyles: { width: 200, height: 140, radius: 12, fit: "cover" },
@@ -267,6 +276,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   // Input
   {
     type: "text-input", label: "Text Input", category: "ui", container: false,
+    description: "Single-line text field for user input.",
     glyph: glyph("M4 8.5A2.5 2.5 0 0 1 6.5 6h11A2.5 2.5 0 0 1 20 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 15.5v-7ZM7.5 9.5h6"),
     defaultProps: { placeholder: "Enter text", value: "" },
     defaultStyles: { background: "#ffffff", color: "#0b0e16", borderColor: "#c9cede", radius: 10, padding: 12 },
@@ -275,6 +285,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "password-input", label: "Password Input", category: "ui", container: false,
+    description: "Masked single-line text field for sensitive input.",
     glyph: glyph("M4 8.5A2.5 2.5 0 0 1 6.5 6h11A2.5 2.5 0 0 1 20 8.5v7a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 15.5v-7ZM9 12h.01M12 12h.01M15 12h.01"),
     defaultProps: { placeholder: "Enter password", value: "" },
     defaultStyles: { background: "#ffffff", color: "#0b0e16", borderColor: "#c9cede", radius: 10, padding: 12 },
@@ -283,6 +294,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "checkbox", label: "Checkbox", category: "ui", container: false,
+    description: "Toggle option with label for binary choices.",
     glyph: glyph("M5 7.5A2.5 2.5 0 0 1 7.5 5h9A2.5 2.5 0 0 1 19 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5v-9ZM9 12l2.2 2.2L15.5 10"),
     defaultProps: { label: "Check me", checked: false },
     defaultStyles: { color: "#0b0e16", fontSize: 15 },
@@ -291,6 +303,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "switch", label: "Switch", category: "ui", container: false,
+    description: "Animated toggle for on/off settings.",
     glyph: glyph("M8.5 7.5h7a4.5 4.5 0 0 1 0 9h-7a4.5 4.5 0 0 1 0-9ZM8.5 12h.01"),
     defaultProps: { label: "Enable", on: false },
     defaultStyles: { color: "#5743d9", fontSize: 15 },
@@ -300,6 +313,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
 
   {
     type: "listview", label: "ListView", category: "ui", container: false,
+    description: "Vertical list of selectable items from a text block.",
     glyph: glyph("M4.5 5.5h15M4.5 10h15M4.5 14.5h15M4.5 19h15"),
     defaultProps: {
       items: "First item\nSecond item\nThird item",
@@ -311,6 +325,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "notifier", label: "Notifier", category: "ui", container: false,
+    description: "Show transient toast/snackbar messages to the user.",
     glyph: glyph("M12 4.5a5 5 0 0 1 5 5v3l1.5 3h-13l1.5-3v-3a5 5 0 0 1 5-5ZM10 18.5a2 2 0 0 0 4 0"),
     defaultProps: {},
     defaultStyles: {},
@@ -321,6 +336,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   // Layout: scrollable + tabular arrangements
   {
     type: "h-scroll", label: "Horizontal Scroll", category: "layout", container: true,
+    description: "Horizontally scrollable container for carousels and galleries.",
     glyph: glyph("M4 9.5h13m0 0-3-3m3 3-3 3M20 15H7m0 0 3-3m-3 3 3 3"),
     defaultProps: {},
     defaultStyles: { background: "#f4f5f8", padding: 12, gap: 8, radius: 10 },
@@ -329,6 +345,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "v-scroll", label: "Vertical Scroll", category: "layout", container: true,
+    description: "Vertically scrollable container for long content.",
     glyph: glyph("M9.5 4v13m0 0-3-3m3 3 3-3M15 20V7m0 0-3 3m3-3 3 3"),
     defaultProps: {},
     defaultStyles: { background: "#f4f5f8", padding: 12, gap: 8, radius: 10 },
@@ -337,6 +354,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "table", label: "Table Arrangement", category: "layout", container: true,
+    description: "Grid container with configurable columns for tabular layouts.",
     glyph: glyph("M4.5 4.5h15v15h-15zM4.5 9.5h15M4.5 14.5h15M9.5 4.5v15M14.5 4.5v15"),
     defaultProps: { columns: 2 },
     defaultStyles: { background: "#f4f5f8", padding: 12, gap: 8, radius: 10 },
@@ -347,6 +365,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   // Storage & database
   {
     type: "tinydb", label: "TinyDB", category: "storage", container: false,
+    description: "Local key-value store for persisting data on device.",
     glyph: glyph("M4.5 6.5h15v4h-15zM4.5 13.5h15v4h-15zM7 8.5h.01M7 15.5h.01"),
     defaultProps: { namespace: "default" },
     defaultStyles: {},
@@ -355,38 +374,36 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "clouddb", label: "CloudDB", category: "storage", container: false,
+    description: "Cloud-backed key-value store with real-time sync (owner-scoped, PostgreSQL).",
     glyph: glyph("M7 17.5a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.7-1.2A3.8 3.8 0 0 1 17 16.9z"),
-    defaultProps: {},
+    defaultProps: { namespace: "default", lastError: "", lastValue: "" },
     defaultStyles: {},
-    propFields: [],
+    propFields: [f.text("namespace", "Namespace", "default"), f.text("lastError", "Last error (read-only)", ""), f.text("lastValue", "Last value (read-only)", "")],
     styleFields: [],
-    designed:
-      "CloudDB needs a hosted Redis/Mongo endpoint plus credentials. The architecture (CloudDB store/get blocks with signed connection settings) is defined; the runtime arrives with the backend-connect phase. The preview stays honest meanwhile.",
   },
   {
     type: "file", label: "File", category: "storage", container: false,
+    description: "Select a file (button in Preview), read text or binary data, and download files through the browser's native file APIs.",
     glyph: glyph("M7 4.5h7l4 4v11h-11zM14 4.5v4h4"),
-    defaultProps: {},
+    defaultProps: { lastError: "", fileName: "", fileSize: 0, fileType: "", fileText: "", fileData: "" },
     defaultStyles: {},
-    propFields: [],
+    propFields: [f.text("fileName", "Last file (read-only)", ""), f.text("lastError", "Last error (read-only)", "")],
     styleFields: [],
-    designed:
-      "File access needs a per-device sandbox the browser preview cannot touch honestly. The block surface (read/write/append) is designed and ships with the native export phase.",
   },
   {
     type: "webdb", label: "WebDB", category: "storage", container: false,
+    description: "Remote structured data via your own authenticated REST endpoint (no SQL, no embedded secrets).",
     glyph: glyph("M12 4.5a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM4.5 12h15M12 4.5c-4 4.5-4 10.5 0 15M12 4.5c4 4.5 4 10.5 0 15"),
-    defaultProps: {},
+    defaultProps: { url: "", method: "GET", lastError: "", lastResult: "" },
     defaultStyles: {},
-    propFields: [],
+    propFields: [f.text("url", "Endpoint URL", "https://…"), f.text("method", "Method", "GET"), f.text("lastError", "Last error (read-only)", ""), f.text("lastResult", "Last result (read-only)", "")],
     styleFields: [],
-    designed:
-      "WebDB stores rows on a hosted service you control (append/replace with your endpoint URL). Architecture defined; the preview shows connection state instead of faking data.",
   },
 
   // Connectivity
   {
     type: "web", label: "Web", category: "connectivity", container: false,
+    description: "Make HTTP requests to REST APIs and handle responses.",
     glyph: glyph("M12 4.5a8 8 0 1 0 0 16 8 8 0 0 0 0-16ZM4.5 12h15M12 4.5c-4 4.5-4 10.5 0 15M12 4.5c4 4.5 4 10.5 0 15"),
     defaultProps: { url: "https://api.example.com/data", response: "" },
     defaultStyles: {},
@@ -395,38 +412,40 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "activity-starter", label: "Activity Starter", category: "connectivity", container: false,
+    description: "Launch other Android apps by intent action or class.",
     glyph: glyph("M5 12h13m0 0-4-4m4 4-4 4M6 5.5H4.5v13H6"),
     defaultProps: {},
     defaultStyles: {},
     propFields: [],
     styleFields: [],
     designed:
-      "Activity Starter launches other Android apps by action/class — meaningless inside a browser preview. It activates in the Android export (real intent wiring), on the export roadmap.",
+      "Activity Starter launches other Android apps by action/class. Meaningless inside a browser preview. It activates in the Android export (real intent wiring), on the export roadmap.",
   },
   {
     type: "bluetooth-client", label: "Bluetooth Client", category: "connectivity", container: false,
+    description: "Connect to BLE devices (Web Bluetooth) and read/write characteristics. Requires a secure context and a user click.",
     glyph: glyph("M8 7.5 16 16.5l-4 3.5V4.5l4 3.5-8 9"),
-    defaultProps: {},
+    defaultProps: { deviceName: "", connected: false, lastError: "" },
     defaultStyles: {},
-    propFields: [],
+    propFields: [f.text("deviceName", "Device (read-only)", ""), f.text("lastError", "Last error (read-only)", "")],
     styleFields: [],
-    designed:
-      "Bluetooth needs a device adapter the browser sandbox cannot reach (Web Bluetooth covers only a subset). Connect flow is designed; ships with the native export phase — no faked scanning.",
   },
   {
     type: "bluetooth-server", label: "Bluetooth Server", category: "connectivity", container: false,
+    description: "Accept BLE connections from other devices (peripheral role).",
     glyph: glyph("M8 7.5 16 16.5l-4 3.5V4.5l4 3.5-8 9M4.5 12h.01"),
-    defaultProps: {},
+    defaultProps: { advertising: false, lastError: "" },
     defaultStyles: {},
-    propFields: [],
+    propFields: [f.text("lastError", "Last error (read-only)", "")],
     styleFields: [],
     designed:
-      "Bluetooth Server listens for paired devices — same native-adapter requirement as the client. Designed; ships with the native export phase.",
+      "Bluetooth Server (GATT peripheral) is NOT available in the browser sandbox — Web Bluetooth is client-only. The component is integrated with a native-adapter contract (BluetoothServerAdapter) and reports this limitation honestly; it never fakes a peripheral. It activates only in a native runtime that implements the adapter.",
   },
 
   // Sensors
   {
     type: "clock", label: "Clock", category: "sensors", container: false,
+    description: "Timer and date/time formatting with periodic events.",
     glyph: glyph("M12 4.5a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15ZM12 8v4.5l3 1.5"),
     defaultProps: { interval: 1000, enabled: false, pattern: "HH:mm:ss" },
     defaultStyles: {},
@@ -435,6 +454,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "location-sensor", label: "Location Sensor", category: "sensors", container: false,
+    description: "Access device GPS for latitude, longitude, and location events.",
     glyph: glyph("M12 20s6-5.1 6-10a6 6 0 1 0-12 0c0 4.9 6 10 6 10ZM13.5 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z"),
     defaultProps: { latitude: 0, longitude: 0, available: false },
     defaultStyles: {},
@@ -443,6 +463,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "accelerometer-sensor", label: "Accelerometer", category: "sensors", container: false,
+    description: "Read device acceleration on X, Y, Z axes and detect shake.",
     glyph: glyph("M12 3.5v6m0 0 3-3m-3 3-3-3M5 13.5a7 7 0 0 0 14 0M12 13v7"),
     defaultProps: { x: 0, y: 0, z: 0, available: false },
     defaultStyles: {},
@@ -453,6 +474,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   // Media & animation
   {
     type: "text-to-speech", label: "Text to Speech", category: "media", container: false,
+    description: "Speak text aloud with configurable voice and rate.",
     glyph: glyph("M4 9.5v5h3l4.5 4v-13l-4.5 4H4zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"),
     defaultProps: { language: "en-US" },
     defaultStyles: {},
@@ -461,6 +483,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "canvas", label: "Canvas", category: "media", container: false,
+    description: "Free-form drawing surface for custom graphics.",
     glyph: glyph("M4.5 4.5h15v15h-15zM8 15.5l3-4 2.5 3 2-2.5 2.5 3.5"),
     defaultProps: { background: "#ffffff", lastX: 0, lastY: 0 },
     defaultStyles: { height: 220 },
@@ -469,6 +492,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "sound", label: "Sound", category: "media", container: false,
+    description: "Play short sound effects with optional looping.",
     glyph: glyph("M9 18.5V6l9-2v12.5M9 18.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm9-2a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z"),
     defaultProps: { source: "", looping: false },
     defaultStyles: {},
@@ -476,17 +500,22 @@ export const COMPONENT_DEFS: ComponentDef[] = [
     styleFields: [],
   },
   {
-    type: "player", label: "Player", category: "media", container: false,
+    type: "mediaplayer", label: "Player", category: "media", container: false,
+    description: "Long-form audio/video playback with real transport controls.",
     glyph: glyph("M8.2 5.6v12.8a.7.7 0 0 0 1.06.6l10.3-6.4a.7.7 0 0 0 0-1.2L9.26 5a.7.7 0 0 0-1.06.6ZM4.5 5.5v13"),
-    defaultProps: { source: "" },
+    defaultProps: { source: "", volume: 100, muted: false, loop: false },
     defaultStyles: {},
-    propFields: [],
+    propFields: [
+      f.text("source", "Source (asset name or URL)", "https://…"),
+      f.number("volume", "Volume (%)", 0, 100),
+      f.boolean("muted", "Muted"),
+      f.boolean("loop", "Loop"),
+    ],
     styleFields: [],
-    designed:
-      "Player (long-form audio/video with transport controls) is designed on the audio-asset pipeline and ships with the native media phase. Sound blocks (play/stop) already work today.",
   },
   {
     type: "image-sprite", label: "ImageSprite", category: "media", container: false,
+    description: "Positioned, collidable image entity for 2D scenes.",
     glyph: glyph("M12 4.5c3 0 5.5 2.2 5.5 5 0 1.9-1.2 3.4-2.5 4.3V16h-6v-2.2C7.7 12.9 6.5 11.4 6.5 9.5c0-2.8 2.5-5 5.5-5ZM10 19.5h4"),
     defaultProps: { picture: "", x: 10, y: 10 },
     defaultStyles: {},
@@ -526,6 +555,7 @@ const entityFields = (extra: FieldDef[] = []): FieldDef[] => [
 COMPONENT_DEFS.push(
   {
     type: "player", label: "Player", category: "game", container: false,
+    description: "Controllable character entity with movement and collision.",
     glyph: glyph("M12 3a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm-6 18a6 6 0 0 1 12 0"),
     defaultProps: { name: "Player", x: 24, y: 560, width: 36, height: 36, color: "#46e3b4", visible: true, collider: true, layer: "player" },
     defaultStyles: {},
@@ -534,6 +564,7 @@ COMPONENT_DEFS.push(
   },
   {
     type: "platform", label: "Platform", category: "game", container: false,
+    description: "Static solid surface for player to stand on.",
     glyph: glyph("M3 9h18M5 9v9m14-9v9M3 5h18v4H3z"),
     defaultProps: { name: "Platform", x: 24, y: 640, width: 160, height: 20, color: "#2a3348", visible: true, collider: true, layer: "solid" },
     defaultStyles: {},
@@ -542,6 +573,7 @@ COMPONENT_DEFS.push(
   },
   {
     type: "coin", label: "Coin", category: "game", container: false,
+    description: "Collectible item that triggers pickup events.",
     glyph: glyph("M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 3v10M9.5 9h5"),
     defaultProps: { name: "Coin", x: 120, y: 520, width: 28, height: 28, color: "#ffb454", visible: true, collider: true, trigger: true, layer: "pickup" },
     defaultStyles: {},
@@ -550,6 +582,7 @@ COMPONENT_DEFS.push(
   },
   {
     type: "enemy", label: "Enemy", category: "game", container: false,
+    description: "Hazard entity that damages player on contact.",
     glyph: glyph("M5 5h14v12H5zM9 10h.01M15 10h.01M9 14h6"),
     defaultProps: { name: "Enemy", x: 220, y: 560, width: 32, height: 32, color: "#ff7d9c", visible: true, collider: true, trigger: true, layer: "hazard" },
     defaultStyles: {},
@@ -558,6 +591,7 @@ COMPONENT_DEFS.push(
   },
   {
     type: "trigger", label: "Trigger Zone", category: "game", container: false,
+    description: "Invisible zone that fires events when entered.",
     glyph: glyph("M4 4h16v16H4zm5 5h6v6H9z"),
     defaultProps: { name: "Trigger Zone", x: 260, y: 480, width: 100, height: 80, color: "#8f7bff", visible: true, collider: true, trigger: true, layer: "zone" },
     defaultStyles: {},
@@ -566,6 +600,7 @@ COMPONENT_DEFS.push(
   },
   {
     type: "tilemap", label: "Tilemap", category: "game", container: false,
+    description: "Grid-based level with auto-tiling for terrain.",
     glyph: glyph("M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18"),
     defaultProps: { name: "Tilemap", x: 0, y: 620, width: 390, height: 224, cellSize: 32, cols: 12, rows: 7, tiles: "0,6:1;1,6:1;2,6:1;3,6:1", palette: "1:#2a3348;2:#8f7bff;3:#46e3b4;4:#f0b429", color: "#2a3348", visible: true, collider: true, layer: "solid", autoTile: true },
     defaultStyles: {},
@@ -582,6 +617,7 @@ COMPONENT_DEFS.push(
   },
   {
     type: "sprite", label: "Sprite", category: "game", container: false,
+    description: "Generic game entity with texture, pivot, and flip controls.",
     glyph: glyph("M4 5h16v14H4zM8 15l3-4 2.5 3L16 11l4 6"),
     // TASK 62 §10/§11: pivot (0..1 anchor within the sprite) and flips are
     // canonical props — the inspector exposes presets + flips, and the ONE
@@ -603,6 +639,7 @@ COMPONENT_DEFS.push(
     // preview, published pages, and the export — one configuration, every
     // surface. Runtime camera POSITION is never written back to the model.
     type: "camera", label: "Camera", category: "game", container: false,
+    description: "Runtime viewport that follows targets with smoothing and shake.",
     glyph: glyph("M4 8.5h3.2l1.3-2h6.9l1.3 2H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm8 8.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"),
     defaultProps: {
       name: "Camera", x: 0, y: 0, width: 390, height: 844,
@@ -638,6 +675,7 @@ COMPONENT_DEFS.push(
     // from the transform, no rotation/second transform. The runtime composites
     // its illumination over the world; the design canvas draws a gizmo.
     type: "light", label: "Light", category: "game", container: false,
+    description: "Point light source with color, intensity, and radius for 2D scenes.",
     glyph: glyph("M12 2a7 7 0 0 1 4 12.7c-.8.6-1 1.6-1 2.3v1h-6v-1c0-.7-.2-1.7-1-2.3A7 7 0 0 1 12 2ZM10 20h4v1a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-1Z"),
     defaultProps: {
       name: "Light", x: 150, y: 300, width: 48, height: 48,
@@ -660,6 +698,7 @@ COMPONENT_DEFS.push(
     // SYSTEM 18: the particle emitter is configuration — position from the
     // transform, simulated by the bounded runtime particle system.
     type: "emitter", label: "Particle Emitter", category: "game", container: false,
+    description: "Emit particles with configurable rate, lifetime, and physics.",
     glyph: glyph("M12 3v4M5.6 5.6l2.8 2.8M18.4 5.6l-2.8 2.8M4 13h4M16 13h4M12 10a2 2 0 0 1 2 2v6h-4v-6a2 2 0 0 1 2-2ZM9 21h6"),
     defaultProps: {
       name: "Particles", x: 150, y: 420, width: 48, height: 48,
@@ -691,7 +730,7 @@ COMPONENT_DEFS.push(
       f.text("texture", "Texture (asset:<id> or URL)"),
     ],
     styleFields: [],
-  },
+},
   {
     // TASK 51: 3D foundation — primitives with canonical scalar transforms
     // (px/py/pz, rx/ry/rz degrees, sx/sy/sz). Rendered by the 3D viewport in
@@ -699,6 +738,7 @@ COMPONENT_DEFS.push(
     // canonical material baseColor (TASK 55) — roughness/metalness are not
     // implemented by the flat-fill rasterizer and are never shown as UI.
     type: "cube3d", label: "Cube", category: "3d", container: false,
+    description: "3D cube primitive with transform and material color.",
     glyph: glyph("M4 8l8-4 8 4v8l-8 4-8-4V8Zm8 12V12m8-4-8 4m-8-4 8 4"),
     defaultProps: {
       name: "Cube", px: 0, py: 0.5, pz: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
@@ -710,6 +750,7 @@ COMPONENT_DEFS.push(
   },
   {
     type: "sphere3d", label: "Sphere", category: "3d", container: false,
+    description: "3D sphere primitive with transform and material color.",
     glyph: glyph("M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm0 2.5a5.5 5.5 0 0 0 0 11 5.5 5.5 0 0 0 0-11Z"),
     defaultProps: {
       name: "Sphere", px: 2, py: 0.5, pz: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
@@ -721,6 +762,7 @@ COMPONENT_DEFS.push(
   },
   {
     type: "plane3d", label: "Plane", category: "3d", container: false,
+    description: "3D plane primitive for floors and walls.",
     glyph: glyph("M3 17l9-10 9 10H3Z"),
     defaultProps: {
       name: "Plane", px: 0, py: -0.5, pz: 0, rx: 0, ry: 0, rz: 0, sx: 8, sy: 1, sz: 8,
@@ -732,6 +774,7 @@ COMPONENT_DEFS.push(
   },
   {
     type: "camera3d", label: "Camera", category: "3d", container: false,
+    description: "3D camera with FOV, near/far planes, and active toggle.",
     glyph: glyph("M4 8.5h3.2l1.3-2h6.9l1.3 2H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm8 8.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"),
     defaultProps: {
       name: "Camera", px: 0, py: 2, pz: 5, rx: -20, ry: 0, rz: 0,
@@ -780,6 +823,21 @@ COMPONENT_DEFS.push(
     ],
     styleFields: [],
   },
+  {
+    type: "model3d", label: "Model", category: "3d", container: false,
+    glyph: glyph("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 18a5 5 0 0 0-10 0M12 2a7 7 0 0 1 7 7c0 2.8-1.7 5.2-4 6-2.3-.8-4-3.2-4-6a7 7 0 0 1 7-7Z"),
+    defaultProps: {
+      name: "Model", px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
+      color: "#58c7f0", visible: true,
+      src: "",
+      animations3d: "",
+      animation3d: "",
+      animator3d: "",
+    },
+    defaultStyles: {},
+    propFields: [...transform3dFields(), f.boolean("visible", "Visible"), f.text("src", "Model (asset:<id> or .glb URL)"), f.text("animations3d", "Animations (id~name~track~speed~loop;…)"), f.text("animation3d", "Active animation id"), f.text("animator3d", "State machine (D:default;S:id~name~clip~speed;P:name~type~initial;T:from~to~order~exitTime~conds;…)")],
+    styleFields: [],
+  },
 );
 
 /** Component types that behave as scene entities (TASK 08). The camera is a
@@ -789,7 +847,7 @@ COMPONENT_DEFS.push(
  * stage-selectable configuration, not physical objects. */
 export const ENTITY_TYPES: ReadonlySet<string> = new Set([
   "player", "platform", "coin", "enemy", "trigger", "sprite", "tilemap", "camera", "light", "emitter",
-  "cube3d", "sphere3d", "plane3d", "camera3d", "light3d",
+  "cube3d", "sphere3d", "plane3d", "camera3d", "light3d", "model3d",
 ]);
 
 /**
@@ -816,6 +874,21 @@ export function translatedEventLabel(event: string, t: (key: string) => string):
 export function translatedCategoryLabel(category: string, t: (key: string) => string): string {
   const translated = t(`block.category.${category}`);
   return translated === `block.category.${category}` ? (CATEGORY_LABELS as Record<string, string>)[category] ?? category : translated;
+}
+
+/** Translated component label; falls back to the English def.label. */
+export function translatedComponentLabel(def: { type: string; label: string }, t: (key: string) => string): string {
+  const translated = t(`component.${def.type}`);
+  return translated === `component.${def.type}` ? def.label : translated;
+}
+
+/** Translated component description; falls back to the English def.description. */
+export function translatedComponentDescription(
+  def: { type: string; description?: string },
+  t: (key: string) => string,
+): string {
+  const translated = t(`component.desc.${def.type}`);
+  return translated === `component.desc.${def.type}` ? def.description ?? "" : translated;
 }
 
 /** Label for any event name, including dynamic scene touch events. */

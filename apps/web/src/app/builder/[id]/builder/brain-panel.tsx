@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { projectApi } from "@/lib/api";
@@ -94,7 +94,7 @@ export function BrainPanel() {
                   }}
                   placeholder={field.placeholder}
                   aria-label={field.label}
-                  className="mt-0.5 h-9 w-full rounded-md border border-line bg-panel px-2 text-[12.5px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="mt-0.5 h-9 w-full rounded-md border border-line bg-panel px-2 text-[12.5px] text-ink placeholder:text-mist focus-ring-violet"
                 />
               </label>
             ))}
@@ -103,7 +103,7 @@ export function BrainPanel() {
             <button
               type="submit"
               disabled={saving}
-              className="h-9 rounded-md bg-violet-deep px-4 text-[12.5px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-50"
+              className="h-9 rounded-md bg-violet-deep px-4 text-[12.5px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:opacity-50"
             >
               {saving ? "Saving…" : "Save intent"}
             </button>

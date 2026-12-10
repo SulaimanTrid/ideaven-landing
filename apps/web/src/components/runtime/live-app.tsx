@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createRuntime, screenOf, type ScreenRuntime } from "@/lib/project-model/runtime";
@@ -8,6 +8,7 @@ import { Viewport3D } from "@/components/runtime/viewport-3d";
 import { RuntimeBoundary } from "@/components/runtime/runtime-error-boundary";
 import { ViewportFrame } from "@/components/builder/viewport";
 import { isSceneScreen } from "@/lib/project-model/scene";
+import { useI18n } from "@/lib/i18n/i18n";
 import type { ProjectModel, PropsMap } from "@/types/project";
 
 /**
@@ -17,7 +18,8 @@ import type { ProjectModel, PropsMap } from "@/types/project";
  * real game loop as the editor preview. One undo of scope versus the
  * editor: the visitor sees the phone frame and a restart, nothing else.
  */
-export function LiveApp({ model }: { model: ProjectModel }) {
+export function LiveApp({ model, projectId }: { model: ProjectModel; projectId?: string }) {
+  const { locale } = useI18n();
   const [screenId, setScreenId] = useState(
     model.navigation.startScreenId || model.screens[0]?.id || "",
   );
@@ -45,6 +47,8 @@ export function LiveApp({ model }: { model: ProjectModel }) {
         onNavigate: (id) => setScreenId(id),
         onUpdate: () => setTick((t) => t + 1),
         canvases: canvasesRef.current,
+        projectId,
+        locale,
       });
     } catch (err) {
       // TASK 66 §36: a published runtime that cannot start shows the actual
@@ -57,7 +61,7 @@ export function LiveApp({ model }: { model: ProjectModel }) {
     setScreenId(startScreen);
     setRunId((r) => r + 1);
     setTick((t) => t + 1);
-  }, [model, showToast]);
+  }, [model, showToast, projectId, locale]);
 
   useEffect(() => {
     start();
@@ -91,9 +95,9 @@ export function LiveApp({ model }: { model: ProjectModel }) {
           type="button"
           onClick={start}
           title="Restart the run with fresh state"
-          className="h-7 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="h-7 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
         >
-          ⟳ Restart
+          âŸ³ Restart
         </button>
       </div>
 
@@ -125,6 +129,7 @@ export function LiveApp({ model }: { model: ProjectModel }) {
             mode="runtime"
             runtimeEmit={emit}
             getProps={(id) => runtimeRef.current?.getComponentProps(id)}
+            getPhysicsCommands={() => runtimeRef.current?.physicsCommands ?? []}
           />
         ) : isScene && screen ? (
           <SceneStage

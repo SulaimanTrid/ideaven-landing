@@ -304,7 +304,7 @@ export function CommandPalette() {
                     onMouseEnter={() => setActive(index)}
                     onClick={command.run}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mint",
+                      "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors focus-ring-violet",
                       index === active ? "bg-surface-strong text-ink" : "text-fog",
                     )}
                   >

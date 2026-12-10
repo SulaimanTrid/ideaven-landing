@@ -12,10 +12,10 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { slug } = await params;
-  const lesson = lessonBySlug(slug);
-  if (!lesson) return { title: "Lesson not found — Ideaven" };
-  return { title: `${lesson.title} — Learn — Ideaven`, description: lesson.summary };
+const { slug } = await params;
+const lesson = lessonBySlug(slug);
+if (!lesson) return { title: "Lesson not found" };
+return { title: `${lesson.title} | Learn`, description: lesson.summary };
 }
 
 export default async function LessonPage({ params }: PageProps) {

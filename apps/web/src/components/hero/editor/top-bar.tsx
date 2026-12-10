@@ -1,5 +1,5 @@
 import { cn } from "@ideaven/ui";
-import { IconBolt, IconPause, IconRun, IconSparkle, IconStop } from "@/components/visuals/icons";
+import { IconBolt, IconPause, IconRun, IconSparkle, IconStop, IconGamepad, IconCode } from "@/components/visuals/icons";
 import type { EngineStatus } from "./types";
 
 function controlButtonClasses(disabled: boolean) {
@@ -11,20 +11,20 @@ function controlButtonClasses(disabled: boolean) {
 
 type TopBarProps = {
   status: EngineStatus;
-  /** Live coin score from the running preview — real state, really rendered. */
   score: number;
   onRun: () => void;
   onPause: () => void;
   onStop: () => void;
+  previewMode?: "game" | "app";
+  onPreviewModeChange?: (mode: "game" | "app") => void;
 };
 
-/** Editor chrome: project identity plus Run / Pause / Stop / AI controls. */
-export function TopBar({ status, score, onRun, onPause, onStop }: TopBarProps) {
+export function TopBar({ status, score, onRun, onPause, onStop, previewMode = "game", onPreviewModeChange }: TopBarProps) {
   return (
     <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-panel/80 px-3">
       <span className="flex min-w-0 items-center gap-2 rounded-md border border-line bg-surface px-2.5 py-1 font-mono text-[11px] text-fog">
         <IconBolt size={11} className="shrink-0 text-amber" />
-        <span className="truncate">coin-run.scene</span>
+        <span className="truncate">{previewMode === "game" ? "coin-run.scene" : "app-main.screen"}</span>
         <span aria-hidden="true" className="h-3.5 w-px bg-line" />
         <span className="shrink-0 tabular-nums text-amber" aria-label={`Score ${score}`}>
           SCORE {String(score).padStart(2, "0")}
@@ -65,11 +65,46 @@ export function TopBar({ status, score, onRun, onPause, onStop }: TopBarProps) {
 
         <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
 
+        {onPreviewModeChange && (
+          <div className="flex items-center gap-1" role="group" aria-label="Preview mode">
+            <button
+              type="button"
+              onClick={() => onPreviewModeChange("game")}
+              aria-pressed={previewMode === "game"}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 font-mono text-[11px] tracking-[0.08em] uppercase transition-colors",
+                previewMode === "game"
+                  ? "border-violet/40 bg-violet/10 text-violet"
+                  : "border-line bg-surface text-fog hover:border-white/25 hover:text-ink"
+              )}
+              title="Game Engine"
+            >
+              <IconGamepad size={12} />
+            </button>
+            <button
+              type="button"
+              onClick={() => onPreviewModeChange("app")}
+              aria-pressed={previewMode === "app"}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 font-mono text-[11px] tracking-[0.08em] uppercase transition-colors",
+                previewMode === "app"
+                  ? "border-violet/40 bg-violet/10 text-violet"
+                  : "border-line bg-surface text-fog hover:border-white/25 hover:text-ink"
+              )}
+              title="App Builder"
+            >
+              <IconCode size={12} />
+            </button>
+          </div>
+        )}
+
+        <span aria-hidden="true" className="mx-1 h-5 w-px bg-line" />
+
         <button
           type="button"
           className="inline-flex h-7 items-center gap-1.5 rounded-md border border-violet/40 bg-violet/10 px-2.5 font-mono text-[11px] tracking-[0.08em] text-violet uppercase transition-colors hover:bg-violet/20"
           aria-label="Ask Ideaven AI (concept)"
-          title="Contextual AI — concept"
+          title="Contextual AI: concept"
         >
           <IconSparkle size={12} />
           AI

@@ -8,6 +8,7 @@ import { authApi } from "@/lib/api";
 import { FormAlert, SubmitButton } from "@/components/auth/form-alert";
 import { FormField, TextInput } from "@/components/auth/form-field";
 import { ApiError } from "@/types/auth";
+import { useI18n } from "@/lib/i18n/i18n";
 
 type Phase = "verifying" | "success" | { failed: string };
 
@@ -15,6 +16,7 @@ export function VerifyEmailContent() {
   const params = useSearchParams();
   const token = params.get("token") ?? "";
   const { refresh, user } = useAuth();
+  const { t } = useI18n();
 
   const [phase, setPhase] = useState<Phase>(token ? "verifying" : { failed: "TOKEN_INVALID" });
   const [resendEmail, setResendEmail] = useState("");
@@ -53,7 +55,7 @@ export function VerifyEmailContent() {
   if (phase === "verifying") {
     return (
       <p className="text-center text-sm text-fog" role="status">
-        Verifying your email…
+        {t("auth.verifying")}
       </p>
     );
   }
@@ -61,12 +63,12 @@ export function VerifyEmailContent() {
   if (phase === "success") {
     return (
       <div className="flex flex-col gap-4">
-        <FormAlert tone="success">Your email is verified. Welcome to Ideaven!</FormAlert>
+        <FormAlert tone="success">{t("auth.verified")}</FormAlert>
         <Link
           href={user ? "/dashboard" : "/login"}
           className="text-center text-sm font-medium text-violet underline-offset-4 hover:underline"
         >
-          {user ? "Go to your dashboard" : "Sign in"}
+          {user ? t("auth.goToDashboard") : t("auth.signIn")}
         </Link>
       </div>
     );
@@ -76,18 +78,18 @@ export function VerifyEmailContent() {
   return (
     <div className="flex flex-col gap-5">
       <FormAlert tone="error">
-        {failedCode === "TOKEN_EXPIRED"
-          ? "This verification link has expired. Request a new one below."
-          : "This verification link is not valid — it may have been used already. Request a new one below."}
+{failedCode === "TOKEN_EXPIRED"
+? t("auth.verifyLinkExpired")
+: t("auth.verifyLinkInvalid")}
       </FormAlert>
 
       {resendSent ? (
         <FormAlert tone="success">
-          If that address needs verification, a new link is on its way.
+          {t("auth.newLinkSent")}
         </FormAlert>
       ) : (
         <form onSubmit={onResend} className="flex flex-col gap-3">
-          <FormField label="Send a new link to">
+          <FormField label={t("auth.sendNewLinkTo")}>
             {({ id, describedBy, invalid }) => (
               <TextInput
                 id={id}
@@ -99,12 +101,12 @@ export function VerifyEmailContent() {
                 onChange={(e) => setResendEmail(e.target.value)}
                 describedBy={describedBy}
                 invalid={invalid}
-                placeholder="you@example.com"
+                placeholder={t("auth.emailPlaceholder")}
               />
             )}
           </FormField>
-          <SubmitButton pending={resendPending} pendingLabel="Sending…">
-            Resend verification link
+          <SubmitButton pending={resendPending} pendingLabel={t("auth.resend")}>
+            {t("auth.resendVerificationLink")}
           </SubmitButton>
         </form>
       )}

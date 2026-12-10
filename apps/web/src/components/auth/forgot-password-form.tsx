@@ -21,7 +21,7 @@ export function ForgotPasswordForm() {
     event.preventDefault();
     const trimmed = email.trim();
     if (!trimmed || !EMAIL_RE.test(trimmed)) {
-      setFieldError("Enter a valid email address.");
+      setFieldError(t("auth.validEmail"));
       return;
     }
     setPending(true);
@@ -43,11 +43,10 @@ export function ForgotPasswordForm() {
     return (
       <div className="flex flex-col gap-4">
         <FormAlert tone="success">
-          If an account exists for {email.trim()}, a reset link is on its way. Check your inbox (and
-          spam folder).
+          {t("auth.resetSent")} {email.trim()}. {t("auth.resetCheckInbox")}
         </FormAlert>
         <p className="text-center text-[13px] leading-6 text-mist">
-          The link is valid for 1 hour and can be used once.
+          {t("auth.resetValidFor")}
         </p>
       </div>
     );
@@ -76,7 +75,7 @@ export function ForgotPasswordForm() {
       </FormField>
 
       <SubmitButton pending={pending} pendingLabel="Sending reset link…">
-        Send reset link
+        {t("auth.sendResetLink")}
       </SubmitButton>
     </form>
   );

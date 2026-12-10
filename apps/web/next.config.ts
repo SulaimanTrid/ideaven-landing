@@ -45,6 +45,15 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  // Development-only: proxy /api/* to the local Go API so the browser talks
+  // to a single origin and the SameSite=Lax session cookie is first-party.
+  // In production the API is served same-origin by the deployment, so no
+  // rewrite is emitted. Override the target with IDEAVEN_API_PROXY_TARGET.
+  async rewrites() {
+    if (process.env.NODE_ENV !== "development") return [];
+    const target = process.env.IDEAVEN_API_PROXY_TARGET || "http://127.0.0.1:8090";
+    return [{ source: "/api/:path*", destination: `${target}/api/:path*` }];
+  },
 };
 
 export default nextConfig;

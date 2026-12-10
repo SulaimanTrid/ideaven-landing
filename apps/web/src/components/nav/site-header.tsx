@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n/i18n";
@@ -137,7 +137,7 @@ export function SiteHeader() {
                   aria-controls="user-menu"
                   aria-label="Account menu"
                   onClick={() => setMenuOpen((value) => !value)}
-                  className="flex items-center gap-2 rounded-lg p-1 pr-2 transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="flex items-center gap-2 rounded-lg p-1 pr-2 transition-colors hover:bg-surface focus-ring-violet"
                 >
                   <Avatar
                     displayName={user?.displayName ?? "?"}
@@ -204,7 +204,7 @@ export function SiteHeader() {
                 Log in
               </ButtonLink>
               <ButtonLink size="sm" href="/start">
-                Start Building
+                {t("landing.startBuilding")}
               </ButtonLink>
             </>
           )}
@@ -274,7 +274,7 @@ export function SiteHeader() {
                   Log in
                 </ButtonLink>
                 <ButtonLink href="/start" onClick={() => setOpen(false)}>
-                  Start Building
+                  {t("landing.startBuilding")}
                 </ButtonLink>
               </>
             )}

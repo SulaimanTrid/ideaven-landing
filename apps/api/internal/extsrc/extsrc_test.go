@@ -116,3 +116,44 @@ func TestAnalyzeNonJavaTextPasses(t *testing.T) {
 		t.Fatalf("file name = %q, want source.txt", name)
 	}
 }
+
+// A JavaScript/TypeScript extension that starts with `import` must NOT be
+// misclassified as Java (which would demand a package declaration). This is
+// the root cause of valid JS/TS extensions failing to compile.
+func TestAnalyzeJSImportNotMisclassifiedAsJava(t *testing.T) {
+	source := `import { defineExtension } from "@ideaven/sdk";
+
+export default defineExtension({
+  name: "My JS Extension",
+  blocks: [],
+});
+`
+	if LooksLikeJava(source) {
+		t.Fatal("a JS module starting with import must not look like Java")
+	}
+	if name := FileNameFor(source); name != "source.txt" {
+		t.Fatalf("file name = %q, want source.txt", name)
+	}
+	if problems := AnalyzeAuto(source); len(problems) != 0 {
+		t.Fatalf("valid JS/TS extension must compile clean, got %v", problems)
+	}
+}
+
+// AnalyzeAuto still applies Java rules to real Java sources.
+func TestAnalyzeAutoDetectsJava(t *testing.T) {
+	source := "package com.example.x;\npublic class X { void run() {} }\n"
+	if !LooksLikeJava(source) {
+		t.Fatal("Java source with package must look like Java")
+	}
+	if problems := AnalyzeAuto(source); len(problems) != 0 {
+		t.Fatalf("valid Java must compile clean, got %v", problems)
+	}
+}
+
+// AnalyzeAuto reports a genuine syntax error (unbalanced delimiter) in JS.
+func TestAnalyzeAutoReportsJSSyntaxError(t *testing.T) {
+	source := "const x = [1, 2, 3;\n"
+	if problems := AnalyzeAuto(source); len(problems) == 0 {
+		t.Fatal("unbalanced JS must be reported")
+	}
+}

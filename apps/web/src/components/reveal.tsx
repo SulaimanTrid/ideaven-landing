@@ -10,11 +10,14 @@ import { useEffect, useRef, type ReactNode } from "react";
 export function Reveal({
   children,
   delay = 0,
+  variant = "fade",
   className,
 }: {
   children: ReactNode;
   /** Stagger delay in milliseconds. */
   delay?: number;
+  /** "fade" (default rise+fade) or "slice" (viewport clip wipe). */
+  variant?: "fade" | "slice";
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -44,7 +47,7 @@ export function Reveal({
   return (
     <div
       ref={ref}
-      data-reveal=""
+      data-reveal={variant === "slice" ? "slice" : ""}
       className={className}
       style={delay ? { transitionDelay: `${delay}ms` } : undefined}
     >

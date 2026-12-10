@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -40,7 +40,7 @@ export function CompactRemixButton({ slug, next }: { slug: string; next?: string
         type="button"
         onClick={() => void remix()}
         disabled={busy}
-        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-panel px-3 text-[12px] font-medium text-fog transition-colors hover:border-violet/50 hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-panel px-3 text-[12px] font-medium text-fog transition-colors hover:border-violet/50 hover:text-violet focus-ring-violet disabled:opacity-40"
       >
         <IconSparkle size={13} />
         {busy ? "Remixing…" : "Remix"}

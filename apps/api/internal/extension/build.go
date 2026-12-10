@@ -1039,7 +1039,7 @@ func verifyStoredAIX(aix []byte, slug, version string) error {
 		if err != nil {
 			return err
 		}
-		if problems := extsrc.Analyze(string(source)); len(problems) > 0 {
+		if problems := extsrc.AnalyzeAuto(string(source)); len(problems) > 0 {
 			return fmt.Errorf("packaged source does not pass structural compile: %s", problems[0].Message)
 		}
 	}

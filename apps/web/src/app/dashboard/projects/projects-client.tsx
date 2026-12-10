@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { importProjectPackage } from "@/lib/api";
 import { useRouter } from "next/navigation";
@@ -8,8 +8,10 @@ import { Modal } from "@/components/dashboard/modal";
 import { ProjectCard } from "@/components/dashboard/project-card";
 import { projectApi } from "@/lib/api";
 import { useProjects } from "@/lib/use-projects";
+import { useI18n } from "@/lib/i18n/i18n";
 import { ApiError } from "@/types/auth";
 import type { ProjectSort, ProjectStatusFilter, ProjectSummary } from "@/types/project";
+import type { TranslationKey } from "@/lib/i18n/dictionaries";
 import { IconPlus, IconSearch, IconTrash } from "@/components/visuals/icons";
 
 /**
@@ -17,20 +19,21 @@ import { IconPlus, IconSearch, IconTrash } from "@/components/visuals/icons";
  * user's own projects, with rename / duplicate / archive / delete actions.
  */
 
-const SORT_OPTIONS: { value: ProjectSort; label: string }[] = [
-  { value: "updated", label: "Recently updated" },
-  { value: "created", label: "Recently created" },
-  { value: "opened", label: "Recently opened" },
-  { value: "name", label: "Alphabetical" },
+const SORT_OPTIONS: { value: ProjectSort; label: TranslationKey }[] = [
+  { value: "updated", label: "dash.sortRecentlyUpdated" },
+  { value: "created", label: "dash.sortRecentlyCreated" },
+  { value: "opened", label: "dash.sortRecentlyOpened" },
+  { value: "name", label: "dash.sortAlphabetical" },
 ];
 
-const STATUS_TABS: { value: ProjectStatusFilter; label: string }[] = [
-  { value: "active", label: "Active" },
-  { value: "archived", label: "Archived" },
-  { value: "all", label: "All" },
+const STATUS_TABS: { value: ProjectStatusFilter; label: TranslationKey }[] = [
+  { value: "active", label: "dash.active" },
+  { value: "archived", label: "dash.archived" },
+  { value: "all", label: "dash.all" },
 ];
 
 export function ProjectsClient() {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<ProjectSort>("updated");
   const [status, setStatus] = useState<ProjectStatusFilter>("active");
@@ -56,7 +59,7 @@ export function ProjectsClient() {
       await projectApi.duplicate(project.id);
       await reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Could not duplicate the project.");
+      setActionError(err instanceof ApiError ? err.message : t("dash.errDuplicate"));
     } finally {
       setBusyId(null);
     }
@@ -69,7 +72,7 @@ export function ProjectsClient() {
       await projectApi.update(project.id, { status: next });
       await reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Could not update the project.");
+      setActionError(err instanceof ApiError ? err.message : t("dash.errUpdate"));
     } finally {
       setBusyId(null);
     }
@@ -85,16 +88,15 @@ export function ProjectsClient() {
       />
 
       <div className="relative">
-        <Chip tone="violet">Projects</Chip>
+        <Chip tone="violet">{t("dash.projects")}</Chip>
 
         <div className="mt-5 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <h1 className="text-balance text-4xl font-semibold tracking-tight sm:text-5xl">
-              Your projects.
+              {t("dash.projectsTitlePage")}
             </h1>
             <p className="mt-3 text-pretty text-lg leading-8 text-fog">
-              Every idea you have started — {total === 1 ? "1 project" : `${total} projects`} in
-              your library.
+              {t("dash.projectsSubStart")} {total === 1 ? "1 project" : `${total} projects`} {t("dash.projectsSubEnd")}
             </p>
           </div>
           <div className="flex shrink-0 flex-col gap-2 self-start md:flex-row md:self-auto">
@@ -105,7 +107,7 @@ export function ProjectsClient() {
               className="shrink-0"
             >
               <IconPlus size={16} />
-              Create Project
+              {t("dash.createProjectBtnPage")}
             </ButtonLink>
           </div>
         </div>
@@ -121,9 +123,9 @@ export function ProjectsClient() {
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search your projects…"
+              placeholder={t("dash.searchPlaceholder")}
               aria-label="Search projects"
-              className="h-10 w-full rounded-lg border border-line bg-panel pr-3.5 pl-10 text-sm text-ink transition-colors placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="h-10 w-full rounded-lg border border-line bg-panel pr-3.5 pl-10 text-sm text-ink transition-colors placeholder:text-mist focus-ring-violet"
             />
           </div>
 
@@ -140,25 +142,25 @@ export function ProjectsClient() {
                   role="tab"
                   aria-selected={status === tab.value}
                   onClick={() => setStatus(tab.value)}
-                  className={`rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                  className={`rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors focus-ring-violet ${
                     status === tab.value ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                   }`}
                 >
-                  {tab.label}
+                  {t(tab.label)}
                 </button>
               ))}
             </div>
 
             <label className="flex items-center gap-2 text-[13px] text-mist">
-              Sort
+              {t("dash.sortLabel")}
               <select
                 value={sort}
                 onChange={(event) => setSort(event.target.value as ProjectSort)}
-                className="h-9 rounded-lg border border-line bg-panel px-2.5 text-[13px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-9 rounded-lg border border-line bg-panel px-2.5 text-[13px] text-ink focus-ring-violet"
               >
                 {SORT_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
-                    {option.label}
+                    {t(option.label)}
                   </option>
                 ))}
               </select>
@@ -190,31 +192,33 @@ export function ProjectsClient() {
           </div>
         ) : error ? (
           <div className="mt-8 flex flex-col items-center rounded-2xl border border-dashed border-line bg-card/50 px-6 py-16 text-center">
-            <p className="text-lg font-medium">Something went wrong.</p>
+            <p className="text-lg font-medium">{t("dash.errorTitle")}</p>
             <p className="mt-1 max-w-md text-fog">{error}</p>
             <Button variant="secondary" className="mt-6" onClick={() => void reload()}>
-              Try again
+              {t("dash.errorRetry")}
             </Button>
           </div>
         ) : projects.length === 0 ? (
           query ? (
             <div className="mt-8 flex flex-col items-center rounded-2xl border border-dashed border-line bg-card/50 px-6 py-16 text-center">
-              <p className="text-lg font-medium">No matches for “{query}”.</p>
-              <p className="mt-1 text-fog">Try a different search, or clear it to see everything.</p>
+              <p className="text-lg font-medium">
+                {t("dash.noMatchesStart")} “{query}” {t("dash.noMatchesEnd")}
+              </p>
+              <p className="mt-1 text-fog">{t("dash.noMatchesHelp")}</p>
               <Button variant="secondary" className="mt-6" onClick={() => setQuery("")}>
-                Clear search
+                {t("dash.clearSearch")}
               </Button>
             </div>
           ) : (
             <div className="mt-8 flex flex-col items-center rounded-2xl border border-dashed border-line bg-card/50 px-6 py-16 text-center">
               <p className="text-lg font-medium">
-                {status === "archived" ? "Nothing archived." : "No projects yet."}
+                {status === "archived" ? t("dash.nothingArchived") : t("dash.emptyTitle")}
               </p>
-              <p className="mt-1 text-fog">Your next idea could start here.</p>
+              <p className="mt-1 text-fog">{t("dash.emptySub")}</p>
               {status !== "archived" ? (
                 <ButtonLink href="/dashboard/projects/new" className="mt-6">
                   <IconPlus size={16} />
-                  Create your first project
+                  {t("dash.createFirst")}
                 </ButtonLink>
               ) : null}
             </div>
@@ -257,6 +261,7 @@ function RenameDialog({
   onClose: () => void;
   onSaved: () => Promise<void>;
 }) {
+  const { t } = useI18n();
   const seeded = useRef<string | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -293,7 +298,7 @@ function RenameDialog({
         if (fieldMessage) setFieldError(fieldMessage);
         else setError(err.message);
       } else {
-        setError("Could not save the project. Try again.");
+        setError(t("dash.errSave"));
       }
     } finally {
       setSaving(false);
@@ -304,8 +309,8 @@ function RenameDialog({
     <Modal
       open
       onClose={onClose}
-      title="Rename project"
-      description="Give this project a name you will recognize later."
+      title={t("dash.renameTitle")}
+      description={t("dash.renameDesc")}
     >
       <form
         onSubmit={(event) => {
@@ -316,7 +321,7 @@ function RenameDialog({
       >
         <div className="flex flex-col gap-1.5">
           <label htmlFor="rename-name" className="text-sm font-medium text-ink">
-            Name
+            {t("dash.renameName")}
           </label>
           <input
             id="rename-name"
@@ -326,7 +331,7 @@ function RenameDialog({
             autoFocus
             aria-invalid={Boolean(fieldError) || undefined}
             aria-describedby={fieldError ? "rename-name-error" : undefined}
-            className="h-11 w-full rounded-lg border border-line bg-panel px-3.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-11 w-full rounded-lg border border-line bg-panel px-3.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-ring-violet"
           />
           {fieldError ? (
             <p id="rename-name-error" role="alert" className="text-[13px] text-rose">
@@ -337,7 +342,7 @@ function RenameDialog({
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor="rename-description" className="text-sm font-medium text-ink">
-            Description <span className="font-normal text-mist">(optional)</span>
+            {t("dash.renameDescription")} <span className="font-normal text-mist">{t("dash.renameOptional")}</span>
           </label>
           <textarea
             id="rename-description"
@@ -345,7 +350,7 @@ function RenameDialog({
             onChange={(event) => setDescription(event.target.value)}
             maxLength={280}
             rows={3}
-            className="w-full rounded-lg border border-line bg-panel px-3.5 py-2.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="w-full rounded-lg border border-line bg-panel px-3.5 py-2.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-ring-violet"
           />
         </div>
 
@@ -357,10 +362,10 @@ function RenameDialog({
 
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
+            {t("dash.renameCancel")}
           </Button>
           <Button type="submit" disabled={saving || name.trim() === ""}>
-            {saving ? "Saving…" : "Save"}
+            {saving ? t("dash.renameSaving") : t("dash.renameSave")}
           </Button>
         </div>
       </form>
@@ -378,6 +383,7 @@ function DeleteDialog({
   onClose: () => void;
   onDeleted: () => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -392,7 +398,7 @@ function DeleteDialog({
       onClose();
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Could not delete the project. Try again.",
+        err instanceof ApiError ? err.message : t("dash.errDelete"),
       );
       setDeleting(false);
     }
@@ -402,8 +408,8 @@ function DeleteDialog({
     <Modal
       open
       onClose={onClose}
-      title={`Delete “${project.name}”?`}
-      description="This permanently removes the project and everything in it. This cannot be undone."
+      title={`${t("dash.deleteTitleStart")} “${project.name}” ${t("dash.deleteTitleEnd")}`}
+      description={t("dash.deleteDesc")}
     >
       <div className="flex flex-col gap-4">
         {error ? (
@@ -413,7 +419,7 @@ function DeleteDialog({
         ) : null}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose} disabled={deleting}>
-            Keep project
+            {t("dash.deleteKeep")}
           </Button>
           <Button
             onClick={() => void remove()}
@@ -421,7 +427,7 @@ function DeleteDialog({
             className="bg-rose text-white shadow-none hover:bg-rose/85 active:bg-rose/70"
           >
             <IconTrash size={15} />
-            {deleting ? "Deleting…" : "Delete forever"}
+            {deleting ? t("dash.deleteDeleting") : t("dash.deleteForever")}
           </Button>
         </div>
       </div>
@@ -431,6 +437,7 @@ function DeleteDialog({
 
 function ImportPackageButton() {
   const router = useRouter();
+  const { t } = useI18n();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -442,7 +449,7 @@ function ImportPackageButton() {
       const { project } = await importProjectPackage(file);
       router.push(`/builder/${project.id}`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "The import failed. Try again shortly.");
+      setError(err instanceof ApiError ? err.message : t("dash.errImport"));
       setBusy(false);
     }
   };
@@ -464,10 +471,10 @@ function ImportPackageButton() {
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={busy}
-        aria-label="Import a project package"
-        className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-card px-4 text-[14px] font-medium text-fog transition-colors hover:border-violet/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+        aria-label={t("dash.importPackageAria")}
+        className="inline-flex h-10 items-center gap-2 rounded-lg border border-line bg-card px-4 text-[14px] font-medium text-fog transition-colors hover:border-violet/50 hover:text-ink focus-ring-violet disabled:opacity-40"
       >
-        {busy ? "Importing…" : "Import package"}
+        {busy ? t("dash.importing") : t("dash.importPackage")}
       </button>
       {error ? <span className="text-[11.5px] text-rose">{error}</span> : null}
     </span>

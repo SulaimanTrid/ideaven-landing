@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -47,7 +47,7 @@ export function DashboardContent() {
       />
 
       <div className="relative">
-        <Chip tone="violet">{t("dash.projects") === "Proyek" ? "Ruang Kerja" : "Workspace"}</Chip>
+        <Chip tone="violet">{t("dash.workspace")}</Chip>
 
         <div className="mt-5 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
@@ -55,7 +55,7 @@ export function DashboardContent() {
               {t("dash.welcome")}
             </h1>
             <p className="mt-3 text-pretty text-lg leading-8 text-fog">
-              Good to see you, {user.displayName}. {t("dash.welcomeSub")}
+              {t("dash.goodToSeeYou")} {user.displayName}. {t("dash.welcomeSub")}
             </p>
           </div>
           <ButtonLink
@@ -73,9 +73,11 @@ export function DashboardContent() {
             <p className="text-[13px] leading-5 text-amber">
               {t("dash.verifyBanner")}
             </p>
-            {resendState === "sent" ? (
-              <span className="text-[13px] text-amber/80">New link sent — check your inbox.</span>
-            ) : (
+              {resendState === "sent" ? (
+                <span className="text-[13px] text-amber/80">
+                  {t("dash.newLinkSent")}
+                </span>
+              ) : (
               <Button
                 variant="secondary"
                 size="sm"
@@ -99,7 +101,7 @@ export function DashboardContent() {
             {hasProjects ? (
               <Link
                 href="/dashboard/projects"
-                className="shrink-0 text-[13px] text-mist underline-offset-4 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="shrink-0 text-[13px] text-mist underline-offset-4 transition-colors hover:text-ink hover:underline focus-ring-violet"
               >
                 {t("dash.viewAll")}
               </Link>
@@ -122,7 +124,7 @@ export function DashboardContent() {
             <div className="mt-6 flex flex-col items-start rounded-2xl border border-dashed border-line bg-card/50 px-6 py-8">
               <p className="text-sm text-fog">{recent.error}</p>
               <Button variant="secondary" size="sm" className="mt-4" onClick={() => void recent.reload()}>
-                Try again
+                {t("dash.errorRetry")}
               </Button>
             </div>
           ) : hasProjects ? (
@@ -148,7 +150,7 @@ export function DashboardContent() {
               </div>
 
               <p className="mt-8 text-lg font-medium">{t("dash.emptyTitle")}</p>
-              <p className="mt-1 text-fog">Your next idea could start here.</p>
+              <p className="mt-1 text-fog">{t("dash.emptySub")}</p>
               {/* TASK 65 §35: the three creation entries — all route through
                   the ONE canonical hub (preselected via ?type=). */}
               <div className="mt-6 flex flex-wrap items-center justify-center gap-2">

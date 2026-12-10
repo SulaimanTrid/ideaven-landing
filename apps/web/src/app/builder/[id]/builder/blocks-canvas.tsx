@@ -1701,7 +1701,7 @@ function Minimap({
       data-ui
       data-dz="ignore"
       ref={mapRef}
-      title="Minimap — click to navigate"
+      title="Minimap: click to navigate"
       onPointerDown={(event) => {
         event.stopPropagation();
         jump(event);

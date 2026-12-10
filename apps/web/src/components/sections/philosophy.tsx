@@ -24,10 +24,6 @@ export function Philosophy() {
       aria-labelledby="philosophy-title"
       className="relative overflow-hidden border-b border-line py-28 sm:py-36"
     >
-      <div
-        aria-hidden="true"
-        className="bg-dots absolute inset-0 [mask-image:radial-gradient(60%_50%_at_50%_50%,black,transparent)]"
-      />
       <Container className="relative text-center">
         <Reveal>
           <p className="font-mono text-[11px] tracking-[0.3em] text-mist uppercase">

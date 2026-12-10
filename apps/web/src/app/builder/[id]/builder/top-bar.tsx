@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -150,7 +150,7 @@ export function BuilderTopBar({
           href="/dashboard/projects"
           aria-label="Back to projects"
           title="Back to projects"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M14.5 5.5 8 12l6.5 6.5" />
@@ -168,11 +168,11 @@ export function BuilderTopBar({
           aria-expanded={envMenuOpen}
           aria-haspopup="menu"
           title="Switch creation environment — creates a NEW project, never changes this one"
-          className="hidden shrink-0 items-center gap-1.5 rounded-md border border-violet/40 bg-violet/10 px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] text-violet transition-colors hover:bg-violet/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint md:flex"
+          className="hidden shrink-0 items-center gap-1.5 rounded-md border border-violet/40 bg-violet/10 px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] text-violet transition-colors hover:bg-violet/20 focus-ring-violet md:flex"
         >
           {engineIdentityLabel(project.type)}
           <span aria-hidden="true" style={{ transform: envMenuOpen ? "rotate(-90deg)" : undefined }}>
-            ▾
+            â–¾
           </span>
         </button>
         {envMenuOpen ? (
@@ -196,7 +196,7 @@ export function BuilderTopBar({
                     setEnvMenuOpen(false);
                     setPendingEnv(t);
                   }}
-                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-2 text-left text-[13px] transition-colors focus-ring-violet ${
                     current ? "text-mist" : "text-fog hover:bg-surface hover:text-ink"
                   }`}
                 >
@@ -255,7 +255,7 @@ export function BuilderTopBar({
         className="flex min-w-0 flex-1 items-center justify-start overflow-x-auto rounded-lg border border-line bg-canvas p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         <div className="flex items-center">
-        {(["design", "blocks", "code", "preview", "insights"] as const).map((m, index) => {
+        {(["design", "blocks", "code", "preview"] as const).map((m, index) => {
           const label = tTop(`builder.${m}` as Parameters<typeof tTop>[0]);
           const active = mode === m;
           return (
@@ -266,7 +266,7 @@ export function BuilderTopBar({
               onClick={() => setMode(m)}
               aria-current={active ? "page" : undefined}
               title={`${label} (Alt+${index + 1})`}
-              className={`relative shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+              className={`relative shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors focus-ring-violet ${
                 active ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
               }`}
             >
@@ -295,7 +295,7 @@ export function BuilderTopBar({
             aria-haspopup="menu"
             aria-expanded={moreOpen}
             onClick={() => setMoreOpen((v) => !v)}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true">
               <path d="M4 7h16M4 12h16M4 17h16" />
@@ -373,7 +373,7 @@ export function BuilderTopBar({
                     setMoreOpen(false);
                     item.run();
                   }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[13px] text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:pointer-events-none disabled:opacity-40"
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[13px] text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet disabled:pointer-events-none disabled:opacity-40"
                 >
                   {item.icon}
                   {item.label}
@@ -393,7 +393,7 @@ export function BuilderTopBar({
             type="button"
             onClick={onToggleAssets}
             aria-pressed={assetsOpen}
-            className="flex h-9 items-center gap-1.5 rounded-lg border border-mint/40 bg-mint/10 px-3 text-[13px] font-medium text-mint transition-colors hover:bg-mint/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="flex h-9 items-center gap-1.5 rounded-lg border border-mint/40 bg-mint/10 px-3 text-[13px] font-medium text-mint transition-colors hover:bg-mint/20 focus-ring-violet"
           >
             <IconImage size={14} />
             <span className="hidden sm:inline">{tTop("builder.assets")}</span>
@@ -402,7 +402,7 @@ export function BuilderTopBar({
             type="button"
             onClick={onToggleHistory}
             aria-pressed={historyOpen}
-            className="flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] font-medium text-fog transition-colors hover:bg-surface-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] font-medium text-fog transition-colors hover:bg-surface-strong hover:text-ink focus-ring-violet"
           >
             <IconHistory size={14} />
             <span className="hidden sm:inline">{tTop("builder.history")}</span>
@@ -416,7 +416,7 @@ export function BuilderTopBar({
               creditsEmpty ? tTop("credits.emptyAriaLabel") : tTop("builder.askAI")
             }
             title={creditsEmpty ? tTop("credits.emptyShort") : tTop("builder.askAI")}
-            className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+            className={`flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition-colors focus-ring-violet ${
               creditsEmpty
                 ? "border-rose/40 bg-rose/10 text-rose hover:bg-rose/20"
                 : "border-violet/40 bg-violet/10 text-violet hover:bg-violet/20"
@@ -530,7 +530,7 @@ export function BuilderTopBar({
                 type="button"
                 onClick={() => setPendingEnv(null)}
                 disabled={creatingEnv}
-                className="h-9 rounded-lg border border-line px-3 text-[13px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-60"
+                className="h-9 rounded-lg border border-line px-3 text-[13px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet disabled:opacity-60"
               >
                 Cancel
               </button>
@@ -538,7 +538,7 @@ export function BuilderTopBar({
                 type="button"
                 onClick={() => void createInEnvironment(pendingEnv)}
                 disabled={creatingEnv}
-                className="h-9 rounded-lg bg-violet-deep px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-60"
+                className="h-9 rounded-lg bg-violet-deep px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:opacity-60"
               >
                 {creatingEnv
                   ? "Creating…"
@@ -569,7 +569,7 @@ function IconButton({
       title={label}
       onClick={onClick}
       disabled={disabled}
-      className="flex h-9 w-9 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:pointer-events-none disabled:opacity-40"
+      className="flex h-9 w-9 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet disabled:pointer-events-none disabled:opacity-40"
     >
       {children}
     </button>
@@ -595,7 +595,7 @@ function SaveStatus({
         <button
           type="button"
           onClick={onSave}
-          className="h-9 rounded-lg border border-rose/40 px-3 text-[13px] font-medium text-rose transition-colors hover:bg-rose/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="h-9 rounded-lg border border-rose/40 px-3 text-[13px] font-medium text-rose transition-colors hover:bg-rose/10 focus-ring-violet"
         >
           Retry save
         </button>
@@ -625,7 +625,7 @@ function SaveStatus({
         disabled={state !== "dirty"}
         aria-label={t("builder.save")}
         title="Save — persist the current project"
-        className="h-9 rounded-lg bg-violet-deep px-3 text-[13px] font-medium text-white shadow-[0_10px_30px_-10px] shadow-violet/50 transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:pointer-events-none disabled:opacity-40 md:px-3.5 md:disabled:opacity-60"
+        className="h-9 rounded-lg bg-violet-deep px-3 text-[13px] font-medium text-white shadow-[0_10px_30px_-10px] shadow-violet/50 transition-colors hover:bg-violet focus-ring-violet disabled:pointer-events-none disabled:opacity-40 md:px-3.5 md:disabled:opacity-60"
       >
         {/* TASK 61 §18: icon-only below sm — Save stays visible and distinct
             at 390px without pushing Export out of the header. */}
@@ -653,7 +653,7 @@ function ThemeMenuButton({ onDone }: { onDone: () => void }) {
         onDone();
       }}
       title={`Switch to ${next} theme`}
-      className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[13px] text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+      className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-[13px] text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
     >
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />

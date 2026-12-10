@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useBuilder } from "./builder-context";
 import { useBlocksDnd } from "./blocks-dnd";
@@ -39,7 +39,7 @@ export function MiniButton({
         event.stopPropagation();
         onClick();
       }}
-      className={`flex h-5 w-5 items-center justify-center rounded border border-line bg-panel text-[11px] leading-none text-mist transition-colors hover:bg-surface-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+      className={`flex h-5 w-5 items-center justify-center rounded border border-line bg-panel text-[11px] leading-none text-mist transition-colors hover:bg-surface-strong focus-ring-violet ${
         danger ? "hover:text-rose" : "hover:text-ink"
       }`}
     >
@@ -278,7 +278,7 @@ export function SlotChip({
               : "border-black/35 bg-[rgb(10_12_18_/_0.14)]"
         } ${isOwnDrag ? "opacity-40" : ""}`}
       >
-        <span className="text-mist">＿</span>
+        <span className="text-mist">ï¼¿</span>
       </span>
     );
   }
@@ -332,7 +332,7 @@ export function SlotChip({
           event.stopPropagation();
           actions.setSlot(handlerId, block.id, slotKey, null);
         }}
-        className="flex h-5 w-5 items-center justify-center rounded text-mist transition-colors hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="flex h-5 w-5 items-center justify-center rounded text-mist transition-colors hover:text-rose focus-ring-violet"
       >
         <IconClose size={11} />
       </button>

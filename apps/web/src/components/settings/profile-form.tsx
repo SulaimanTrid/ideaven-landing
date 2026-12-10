@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/auth/auth-provider";
@@ -113,7 +113,7 @@ export function ProfileForm() {
             aria-describedby={describedBy}
             aria-invalid={invalid || undefined}
             placeholder="Tell the community what you build."
-            className="w-full resize-y rounded-lg border border-line bg-panel px-3.5 py-2.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="w-full resize-y rounded-lg border border-line bg-panel px-3.5 py-2.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-ring-violet"
           />
         )}
       </FormField>

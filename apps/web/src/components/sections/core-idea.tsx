@@ -34,7 +34,7 @@ function ModeCard({
   children: React.ReactNode;
 }) {
   return (
-    <article className="flex flex-col overflow-hidden rounded-2xl border border-line bg-card transition-colors hover:border-white/15">
+    <article className="flex flex-col overflow-hidden rounded-2xl border border-line bg-card transition-colors hover:border-violet/20">
       <div className="flex items-center justify-between gap-3 border-b border-line px-6 py-4">
         <div>
           <h3 className="text-base font-semibold tracking-tight text-ink">
@@ -65,7 +65,7 @@ export function CoreIdea() {
             title={
               <span id="core-idea-title">One idea. Many ways to build.</span>
             }
-            lead="Every Ideaven project speaks two languages. Choose the one that fits you — or switch between them as you grow."
+            lead="Every Ideaven project speaks two languages. Choose the one that fits you: or switch between them as you grow."
           />
         </Reveal>
 
@@ -74,7 +74,7 @@ export function CoreIdea() {
             <ModeCard
               title="Blocks"
               tagline="Drag. Connect. Experiment."
-              caption="coin.script — visual"
+              caption="coin.script: visual"
               chip={<Chip tone="amber">Visual</Chip>}
             >
               <CollisionScriptBlocks />
@@ -85,7 +85,7 @@ export function CoreIdea() {
             <ModeCard
               title="Code"
               tagline="Write real TypeScript."
-              caption="player.scene.ts — typescript"
+              caption="player.scene.ts: typescript"
               chip={<Chip tone="sky">TypeScript</Chip>}
             >
               <div className="w-full max-w-xs rounded-xl border border-line bg-panel/80 p-4">

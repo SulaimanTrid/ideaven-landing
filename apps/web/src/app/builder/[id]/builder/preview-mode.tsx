@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { imageUrl } from "@/lib/api";
@@ -31,7 +31,7 @@ const ZOOMS = ["fit", 0.25, 0.5, 0.75, 1] as const;
 
 export function PreviewMode() {
   const { model, project, actions, setMode } = useBuilder();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const saved = model.settings.preview;
   const [device, setDevice] = useState<ViewportDevice>(saved?.device ?? "phone");
   const [orientation, setOrientation] = useState<ViewportOrientation>(saved?.orientation ?? "portrait");
@@ -83,6 +83,7 @@ export function PreviewMode() {
         onMessage: showToast,
         onNavigate: (id) => setScreenId(id),
         projectId: project.id,
+        locale,
         onUpdate: () => setTick((t) => t + 1),
         canvases: canvasesRef.current,
         onTrace: pushTrace,
@@ -103,7 +104,7 @@ export function PreviewMode() {
     setScreenId(startScreen);
     setRunId((r) => r + 1);
     setTick((t) => t + 1);
-  }, [model, showToast, project.id, pushTrace]);
+  }, [model, showToast, project.id, pushTrace, locale]);
 
   // Start on entry and restart whenever the model changes — the preview
   // always reflects what Design and Blocks just saved to the model.
@@ -173,7 +174,7 @@ export function PreviewMode() {
                 persistViewport({ device: d.id });
               }}
               aria-pressed={device === d.id}
-              className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+              className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors focus-ring-violet ${
                 device === d.id ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
               }`}
             >
@@ -190,9 +191,9 @@ export function PreviewMode() {
               }}
               aria-pressed={orientation === "landscape"}
               title={t("viewport.orientation")}
-              className="rounded-md border border-line px-2 py-1 text-[12px] font-medium text-fog transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="rounded-md border border-line px-2 py-1 text-[12px] font-medium text-fog transition-colors hover:text-ink focus-ring-violet"
             >
-              {orientation === "portrait" ? `▯ ${t("viewport.portrait")}` : `▭ ${t("viewport.landscape")}`}
+              {orientation === "portrait" ? `â–¯ ${t("viewport.portrait")}` : `â–­ ${t("viewport.landscape")}`}
             </button>
           ) : null}
           {!isScene ? (
@@ -205,11 +206,11 @@ export function PreviewMode() {
               }}
               aria-pressed={safeArea}
               title={t("viewport.safeAreaTitle")}
-              className={`rounded-md border px-2 py-1 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+              className={`rounded-md border px-2 py-1 text-[12px] font-medium transition-colors focus-ring-violet ${
                 safeArea ? "border-violet/60 bg-violet/10 text-violet" : "border-line text-mist hover:text-fog"
               }`}
             >
-              ⌗ {t("viewport.safeArea")}
+              âŒ— {t("viewport.safeArea")}
             </button>
           ) : null}
         </div>
@@ -220,7 +221,7 @@ export function PreviewMode() {
             title="Navigate (simulates navigate blocks)"
             value={screenId}
             onChange={(event) => jumpToScreen(event.target.value)}
-            className="h-7 rounded-md border border-line bg-panel px-1.5 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-7 rounded-md border border-line bg-panel px-1.5 text-[12px] text-ink focus-ring-violet"
           >
             {model.screens.map((s) => (
               <option key={s.id} value={s.id}>
@@ -256,7 +257,7 @@ export function PreviewMode() {
                 }}
                 className="h-7 w-16 rounded-md border border-line bg-panel px-1 text-center text-ink"
               />
-              ×
+              Ã—
               <input
                 type="number"
                 min={200}
@@ -276,9 +277,9 @@ export function PreviewMode() {
             type="button"
             onClick={start}
             title="Reset — restart the run with fresh state"
-            className="h-7 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-7 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
           >
-            ⟳ {t("builder.restartRun")}
+            âŸ³ {t("builder.restartRun")}
           </button>
           {/* TASK 62 §30: explicit STOP — leaves play mode; authored state was
               never touched (runtime state is transient). */}
@@ -287,9 +288,9 @@ export function PreviewMode() {
             data-preview-stop="true"
             onClick={() => setMode("design")}
             title="Stop — leave play mode and return to authoring"
-            className="h-7 rounded-md border border-rose/40 px-3 text-[12px] font-medium text-rose transition-colors hover:bg-rose/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-7 rounded-md border border-rose/40 px-3 text-[12px] font-medium text-rose transition-colors hover:bg-rose/10 focus-ring-violet"
           >
-            ■ Stop
+            â–  Stop
           </button>
         </div>
       </div>
@@ -302,7 +303,7 @@ export function PreviewMode() {
             type="button"
             aria-pressed={zoom === z}
             onClick={() => setZoom(z)}
-            className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+            className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
               zoom === z ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
             }`}
           >
@@ -350,6 +351,7 @@ export function PreviewMode() {
                 mode="runtime"
                 runtimeEmit={emit}
                 getProps={(id) => runtimeRef.current?.getComponentProps(id)}
+                getPhysicsCommands={() => runtimeRef.current?.physicsCommands ?? []}
               />
             ) : isScene && screen ? (
               <SceneStage
@@ -401,9 +403,9 @@ export function PreviewMode() {
           type="button"
           onClick={() => setTraceOpen((open) => !open)}
           aria-expanded={traceOpen}
-          className="flex h-8 w-full items-center gap-2 px-4 text-left font-mono text-[10.5px] uppercase tracking-[0.14em] text-mist transition-colors hover:text-fog focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="flex h-8 w-full items-center gap-2 px-4 text-left font-mono text-[10.5px] uppercase tracking-[0.14em] text-mist transition-colors hover:text-fog focus-ring-violet"
         >
-          <span aria-hidden>{traceOpen ? "▾" : "▸"}</span> {t("builder.runtimeTrace")}
+          <span aria-hidden>{traceOpen ? "â–¾" : "â–¸"}</span> {t("builder.runtimeTrace")}
           <span className="rounded-full border border-line px-1.5 text-[10px] text-mist">{trace.length}</span>
           <span className="ml-auto font-sans text-[10.5px] normal-case tracking-normal text-mist">
             collisions & handler dispatch, live

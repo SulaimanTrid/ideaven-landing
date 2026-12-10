@@ -10,13 +10,13 @@ export function AiSection() {
           <SectionHeader
             index="05"
             kicker="Contextual AI"
-            title={<span id="ai-title">AI that understands what you&rsquo;re building.</span>}
+            title={<span id="ai-title">AI that understands what you're building.</span>}
             lead="Ideaven's future AI assistant won't just answer questions. It will understand the project you're working on and help you change it."
           />
         </Reveal>
         <AiDemo />
         <p className="mt-6 text-center text-[13px] text-mist">
-          Product concept — Ideaven&rsquo;s contextual AI is a future feature.
+          Product concept: Ideaven's contextual AI is a future feature.
         </p>
       </Container>
     </section>

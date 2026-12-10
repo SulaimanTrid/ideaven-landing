@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { useBuilder } from "./builder-context";
@@ -37,7 +37,7 @@ export function ScreensPanel() {
           aria-label="Add screen"
           title="Add screen"
           onClick={() => setAdding(true)}
-          className="flex h-6 w-6 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="flex h-6 w-6 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
         >
           <IconPlus size={14} />
         </button>
@@ -60,7 +60,7 @@ export function ScreensPanel() {
                   }}
                   autoFocus
                   aria-label="Screen name"
-                  className="h-8 w-full rounded-md border border-violet/60 bg-panel px-2 text-[13px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-8 w-full rounded-md border border-violet/60 bg-panel px-2 text-[13px] text-ink focus-ring-violet"
                 />
               ) : (
                 <div
@@ -72,7 +72,7 @@ export function ScreensPanel() {
                     type="button"
                     onClick={() => actions.selectScreen(screen.id)}
                     aria-current={active ? "true" : undefined}
-                    className="min-w-0 flex-1 truncate text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                    className="min-w-0 flex-1 truncate text-left focus-ring-violet"
                   >
                     {screen.name}
                     {isStart ? (
@@ -90,7 +90,7 @@ export function ScreensPanel() {
                         setRenamingId(screen.id);
                         setRenameValue(screen.name);
                       }}
-                      className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                      className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-ring-violet"
                     >
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true">
                         <path d="M4.5 19.5l.9-3.6L16.4 4.9a2 2 0 0 1 2.8 2.8L8.1 18.6l-3.6.9Z" />
@@ -102,9 +102,9 @@ export function ScreensPanel() {
                       aria-label={`Duplicate ${screen.name}`}
                       title="Duplicate scene"
                       onClick={() => actions.duplicateScreen(screen.id)}
-                      className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                      className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-ring-violet"
                     >
-                      ⧉
+                      â§‰
                     </button>
                     {/* TASK 62 §5: reorder — the start designation travels with
                         the screen id, never its position. */}
@@ -116,7 +116,7 @@ export function ScreensPanel() {
                           title="Move scene earlier"
                           disabled={screen.id === model.screens[0]?.id}
                           onClick={() => actions.moveScreen(screen.id, -1)}
-                          className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:pointer-events-none disabled:opacity-30"
+                          className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-ring-violet disabled:pointer-events-none disabled:opacity-30"
                         >
                           ↑
                         </button>
@@ -126,7 +126,7 @@ export function ScreensPanel() {
                           title="Move scene later"
                           disabled={screen.id === model.screens[model.screens.length - 1]?.id}
                           onClick={() => actions.moveScreen(screen.id, 1)}
-                          className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:pointer-events-none disabled:opacity-30"
+                          className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-ring-violet disabled:pointer-events-none disabled:opacity-30"
                         >
                           ↓
                         </button>
@@ -138,7 +138,7 @@ export function ScreensPanel() {
                         aria-label={`Set ${screen.name} as start screen`}
                         title="Set as start screen"
                         onClick={() => actions.setStartScreen(screen.id)}
-                        className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-mint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                        className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-mint focus-ring-violet"
                       >
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                           <path d="M8.2 5.6v12.8a.7.7 0 0 0 1.06.6l10.3-6.4a.7.7 0 0 0 0-1.2L9.26 5a.7.7 0 0 0-1.06.6Z" />
@@ -151,7 +151,7 @@ export function ScreensPanel() {
                         aria-label={`Delete ${screen.name}`}
                         title="Delete screen"
                         onClick={() => actions.deleteScreen(screen.id)}
-                        className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                        className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-rose focus-ring-violet"
                       >
                         <IconClose size={13} />
                       </button>
@@ -178,11 +178,11 @@ export function ScreensPanel() {
             placeholder="Screen name"
             aria-label="New screen name"
             autoFocus
-            className="h-8 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[13px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-8 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[13px] text-ink placeholder:text-mist focus-ring-violet"
           />
           <button
             type="submit"
-            className="h-8 rounded-md bg-violet-deep px-2.5 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-8 rounded-md bg-violet-deep px-2.5 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
           >
             Add
           </button>
@@ -190,7 +190,7 @@ export function ScreensPanel() {
             type="button"
             aria-label="Cancel adding screen"
             onClick={() => setAdding(false)}
-            className="h-8 rounded-md border border-line px-2 text-[12px] text-fog transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-8 rounded-md border border-line px-2 text-[12px] text-fog transition-colors hover:text-ink focus-ring-violet"
           >
             Cancel
           </button>

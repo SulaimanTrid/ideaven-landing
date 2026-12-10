@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -46,9 +46,9 @@ export function PostDetail({ post, replies }: { post: CommunityPost; replies: Co
   const [notice, setNotice] = useState<string | null>(null);
   const [reportTarget, setReportTarget] = useState<{ kind: "post" | "reply"; id: string } | null>(null);
 
-  // The server render fetches anonymously (no cookies server-side), so the
-  // viewer's own state — author? voted? — must be refreshed from the client
-  // once the session is known. Until then the UI shows the anonymous truth.
+// The server render fetches anonymously (no cookies server-side), so the
+// viewer's own state — author? voted? — must be refreshed from the client
+// once the session is known. Until then the UI shows the anonymous truth.
   useEffect(() => {
     let cancelled = false;
     communityApi
@@ -181,7 +181,7 @@ export function PostDetail({ post, replies }: { post: CommunityPost; replies: Co
             type="button"
             onClick={() => void votePost()}
             aria-label={current.viewerVoted ? "Remove upvote" : "Upvote"}
-            className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl border text-[12px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+            className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl border text-[12px] font-semibold transition-colors focus-ring-violet ${
               current.viewerVoted
                 ? "border-violet/60 bg-violet/15 text-violet"
                 : "border-line bg-panel text-fog hover:border-violet/40 hover:text-violet"
@@ -241,7 +241,7 @@ export function PostDetail({ post, replies }: { post: CommunityPost; replies: Co
                 <button
                   type="button"
                   onClick={() => void deletePost()}
-                  className="ml-auto inline-flex items-center gap-1 text-[12px] text-rose hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="ml-auto inline-flex items-center gap-1 text-[12px] text-rose hover:underline focus-ring-violet"
                 >
                   <IconTrash size={13} /> {t("community.deletePost")}
                 </button>
@@ -249,7 +249,7 @@ export function PostDetail({ post, replies }: { post: CommunityPost; replies: Co
                 <button
                   type="button"
                   onClick={() => setReportTarget({ kind: "post", id: current.id })}
-                  className="ml-auto text-[12px] text-mist hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="ml-auto text-[12px] text-mist hover:text-rose focus-ring-violet"
                 >
                   Report
                 </button>
@@ -285,7 +285,7 @@ export function PostDetail({ post, replies }: { post: CommunityPost; replies: Co
                     type="button"
                     onClick={() => void voteReply(reply)}
                     aria-label={reply.viewerVoted ? "Remove upvote" : "Upvote"}
-                    className={`flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl border text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                    className={`flex h-10 w-10 shrink-0 flex-col items-center justify-center rounded-xl border text-[11px] font-semibold transition-colors focus-ring-violet ${
                       reply.viewerVoted
                         ? "border-violet/60 bg-violet/15 text-violet"
                         : "border-line bg-panel text-fog hover:border-violet/40 hover:text-violet"
@@ -311,7 +311,7 @@ export function PostDetail({ post, replies }: { post: CommunityPost; replies: Co
                           <button
                             type="button"
                             onClick={() => void clearAccepted()}
-                            className="text-mist hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                            className="text-mist hover:text-ink focus-ring-violet"
                           >
                             {t("community.unaccept")}
                           </button>
@@ -319,7 +319,7 @@ export function PostDetail({ post, replies }: { post: CommunityPost; replies: Co
                           <button
                             type="button"
                             onClick={() => void acceptReply(reply)}
-                            className="inline-flex items-center gap-1 text-mint hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                            className="inline-flex items-center gap-1 text-mint hover:underline focus-ring-violet"
                           >
                             <IconCheck size={12} /> {t("community.acceptAnswer")}
                           </button>
@@ -329,7 +329,7 @@ export function PostDetail({ post, replies }: { post: CommunityPost; replies: Co
                         <button
                           type="button"
                           onClick={() => void deleteReply(reply)}
-                          className="ml-auto inline-flex items-center gap-1 text-rose hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                          className="ml-auto inline-flex items-center gap-1 text-rose hover:underline focus-ring-violet"
                         >
                           <IconTrash size={12} /> {t("community.deleteAnswer")}
                         </button>
@@ -337,7 +337,7 @@ export function PostDetail({ post, replies }: { post: CommunityPost; replies: Co
                         <button
                           type="button"
                           onClick={() => setReportTarget({ kind: "reply", id: reply.id })}
-                          className="ml-auto text-mist hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                          className="ml-auto text-mist hover:text-rose focus-ring-violet"
                         >
                           Report
                         </button>
@@ -364,7 +364,7 @@ export function PostDetail({ post, replies }: { post: CommunityPost; replies: Co
                   key={reason.key}
                   type="button"
                   onClick={() => void submitReport(reason.key)}
-                  className="rounded-lg border border-line bg-panel px-3 py-2 text-left text-[13px] text-fog transition-colors hover:border-rose/50 hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="rounded-lg border border-line bg-panel px-3 py-2 text-left text-[13px] text-fog transition-colors hover:border-rose/50 hover:text-rose focus-ring-violet"
                 >
                   {reason.label}
                 </button>
@@ -373,7 +373,7 @@ export function PostDetail({ post, replies }: { post: CommunityPost; replies: Co
             <button
               type="button"
               onClick={() => setReportTarget(null)}
-              className="mt-4 w-full rounded-lg px-3 py-2 text-[13px] text-mist hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="mt-4 w-full rounded-lg px-3 py-2 text-[13px] text-mist hover:text-ink focus-ring-violet"
             >
               Cancel
             </button>
@@ -399,7 +399,7 @@ export function PostDetail({ post, replies }: { post: CommunityPost; replies: Co
               <button
                 type="submit"
                 disabled={busy || !replyBody.trim()}
-                className="inline-flex h-9 items-center gap-2 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+                className="inline-flex h-9 items-center gap-2 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:opacity-40"
               >
                 <IconPlus size={14} /> {busy ? t("community.posting") : t("community.postAnswer")}
               </button>

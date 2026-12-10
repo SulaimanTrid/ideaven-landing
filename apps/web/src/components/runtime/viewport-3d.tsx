@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { ReactElement } from "react";
 import type { ProjectModel, ProjectModelComponent, ProjectModelScreen, PropsMap } from "@/types/project";
 import {
   drawScene3D,
@@ -29,6 +30,7 @@ import {
 import { parseAmbient3D, resolveLights3D } from "@/lib/lights3d";
 import {
   cameraBasis,
+  CONTROLLER_ACTION_JUMP,
   controllerVelocity,
   inputVector,
   parseController3D,
@@ -53,6 +55,16 @@ import {
   type GizmoSpace,
   type Vec3,
 } from "@/lib/transform-gizmo";
+import {
+  parseAnimation3DClips,
+  activeAnimation3DClip,
+  parseAnimation3DMachine,
+  evaluateAnimation3DTransitions,
+  type Animation3DClip,
+  type Animation3DMachine,
+} from "@/lib/project-model/animation3d";
+import { loadGLTFModel, buildSkinnedMesh, type GLTFModel, type SkinnedMesh3D } from "@/lib/animation3d-runtime";
+import type { PhysicsCommand } from "@/lib/project-model/runtime";
 /**
  * TASK 51: the 3D viewport — ONE renderer for the editor (orbit camera,
  * grid, click-select) and the runtime (the model's active camera3d, no
@@ -60,7 +72,7 @@ import {
  * local navigation state and never touches the model.
  */
 
-const MESH_TYPES = new Set(["cube3d", "sphere3d", "plane3d"]);
+const MESH_TYPES = new Set(["cube3d", "sphere3d", "plane3d", "model3d"]);
 
 /** The runtime camera: the active camera3d's authored configuration. */
 function cameraOf3D(screen: ProjectModelScreen): Camera3DState {
@@ -85,6 +97,17 @@ function cameraOf3D(screen: ProjectModelScreen): Camera3DState {
  * to the authored props. */
 function meshOf(component: ProjectModelComponent, props: PropsMap): Mesh3D | null {
   if (!MESH_TYPES.has(component.type)) return null;
+  if (component.type === "model3d") {
+    return {
+      id: component.id,
+      kind: "model" as Mesh3D["kind"],
+      color: typeof props.color === "string" ? props.color : "#58c7f0",
+      visible: props.visible !== false,
+      position: [Number(props.px) || 0, Number(props.py) || 0, Number(props.pz) || 0],
+      rotation: [Number(props.rx) || 0, Number(props.ry) || 0, Number(props.rz) || 0],
+      scale: [Number(props.sx) || 1, Number(props.sy) || 1, Number(props.sz) || 1],
+    };
+  }
   const vec = (keys: [string, string, string], fallback: [number, number, number]): [number, number, number] => {
     const v = keys.map((k) => (typeof props[k] === "number" && Number.isFinite(props[k]) ? (props[k] as number) : NaN));
     return [
@@ -127,9 +150,12 @@ export interface Viewport3DProps {
    * updateProps per completed drag (wired to the builder's action pipeline).
    * Absent in runtime modes, where gizmos never render. */
   onTransform?: (id: string, patch: PropsMap) => void;
+  /** Batch 7.4.8: live 3D physics command queue (block force/impulse/etc.),
+   * drained by the runtime loop. Editor modes omit it. */
+  getPhysicsCommands?: () => PhysicsCommand[];
 }
 
-export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete, onDuplicate, onDeleteMany, onDuplicateMany, runtimeEmit, getProps, onTransform }: Viewport3DProps) {
+export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete, onDuplicate, onDeleteMany, onDuplicateMany, runtimeEmit, getProps, onTransform, getPhysicsCommands }: Viewport3DProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // Editor-only orbit navigation: yaw (rad), elevation (rad), distance, and
   // the look-at target (TASK 60 §22 — default matches the old implicit
@@ -145,11 +171,13 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
   const getPropsRef = useRef(getProps);
   const runtimeEmitRef = useRef(runtimeEmit);
   const modeRef = useRef(mode);
+  const getPhysicsCommandsRef = useRef(getPhysicsCommands);
   screenRef.current = screen;
   selectedRef.current = selectedId ?? null;
   getPropsRef.current = getProps;
   runtimeEmitRef.current = runtimeEmit;
   modeRef.current = mode;
+  getPhysicsCommandsRef.current = getPhysicsCommands;
 
   // TASK 53: derive world transforms from the parentId hierarchy — the
   // renderer consumes derived world matrices; authored locals stay canonical.
@@ -163,6 +191,12 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
   const accumulatorRef = useRef(0);
   const missingMovementWarned = useRef(false);
 
+  // TASK 58: 3D animation runtime — GLTF models with skeletal animation.
+  // Loaded once per mount; animation state driven by fixed timestep.
+  const animationModelsRef = useRef<Map<string, GLTFModel>>(new Map());
+  const animationStateRef = useRef<Map<string, { currentState: string; elapsed: number; params: Map<string, boolean | number> }>>(new Map());
+  const animationTimeRef = useRef(0);
+
   // TASK 57: runtime character-controller input. The pressed-key set feeds
   // the controller each fixed step; the jump edge is consumed exactly once.
   // Listeners exist in RUNTIME mode only — editor shortcuts are untouched.
@@ -172,10 +206,17 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
   useEffect(() => {
     if (mode !== "runtime") return;
     const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const inField =
+        target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.tagName === "SELECT" || target?.isContentEditable === true;
+      if (inField) return;
       const key = event.key.toLowerCase();
       if (!keysPressedRef.current.has(key)) {
         keysPressedRef.current.add(key);
-        if (!event.repeat) jumpQueuedRef.current = true; // one edge per press
+        const jumpKeys = resolveControllerKeys(screenRef.current)[CONTROLLER_ACTION_JUMP] ?? [];
+        if (!event.repeat && jumpKeys.includes(key)) {
+          jumpQueuedRef.current = true; // one edge per jump-action press
+        }
       }
     };
     const onKeyUp = (event: KeyboardEvent) => {
@@ -327,6 +368,66 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
     }
   }, []);
 
+  // TASK 58: load GLTF models for model3d components (runtime only).
+  useEffect(() => {
+    if (modeRef.current !== "runtime") return;
+    const current = screenRef.current;
+    const modelComponents = current.components.filter((c) => c.type === "model3d");
+    if (modelComponents.length === 0) return;
+    const fetchAsset = async (assetId: string) => {
+      try {
+        const res = await fetch(`/api/assets/${assetId}/raw`);
+        if (!res.ok) return null;
+        const arrayBuffer = await res.arrayBuffer();
+        const view = new DataView(arrayBuffer);
+        const magic = view.getUint32(0, true);
+        if (magic === 0x46546C67) {
+          const version = view.getUint32(4, true);
+          const length = view.getUint32(8, true);
+          let offset = 12;
+          let jsonStr = "";
+          let bin: ArrayBuffer | undefined;
+          while (offset < length) {
+            const chunkLength = view.getUint32(offset, true);
+            const chunkType = view.getUint32(offset + 4, true);
+            offset += 8;
+            if (chunkType === 0x4A534F4E) {
+              jsonStr = new TextDecoder().decode(new Uint8Array(arrayBuffer, offset, chunkLength));
+            } else if (chunkType === 0x004E4942) {
+              bin = arrayBuffer.slice(offset, offset + chunkLength);
+            }
+            offset += chunkLength;
+          }
+          return { json: jsonStr, bin };
+        } else {
+          const jsonStr = new TextDecoder().decode(arrayBuffer);
+          return { json: jsonStr };
+        }
+      } catch {
+        return null;
+      }
+    };
+    for (const component of modelComponents) {
+      const props = getPropsRef.current?.(component.id) ?? component.props;
+      const src = String(props?.src ?? "");
+      if (!src) continue;
+      loadGLTFModel(src, fetchAsset).then((model) => {
+        if (model) {
+          animationModelsRef.current.set(component.id, model);
+          const clips = parseAnimation3DClips(props?.animations3d);
+          const machine = parseAnimation3DMachine(props?.animator3d);
+          const activeClip = activeAnimation3DClip(props);
+          const initialState = machine?.defaultId ?? activeClip?.id ?? clips[0]?.id ?? "";
+          animationStateRef.current.set(component.id, {
+            currentState: initialState,
+            elapsed: 0,
+            params: new Map(),
+          });
+        }
+      });
+    }
+  }, []);
+
   const buildCamera = (): Camera3DState =>
     modeRef.current === "runtime"
       ? cameraOf3D(screenRef.current)
@@ -353,6 +454,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
   const buildFrameMeshes = (
     precomputed?: ReturnType<typeof computeWorldMatrices>["matrices"],
     componentsOverride?: ProjectModelComponent[],
+    frameDt?: number,
   ): Mesh3D[] => {
     const current = screenRef.current;
     const list = componentsOverride ?? current.components;
@@ -363,6 +465,51 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
     for (const component of list) {
       const mesh = meshOf(component, propsOf(component.id));
       if (!mesh) continue;
+      if (component.type === "model3d" && modeRef.current === "runtime" && frameDt !== undefined) {
+        // Update animation state for model3d
+        const model = animationModelsRef.current.get(component.id);
+        const state = animationStateRef.current.get(component.id);
+        const props = propsOf(component.id);
+        const clips = parseAnimation3DClips(props?.animations3d);
+        if (model && state && clips.length > 0) {
+          const machine = parseAnimation3DMachine(props?.animator3d);
+          if (machine) {
+            // Update built-in parameters (speed, isGrounded from physics)
+            const body = physics?.bodies.find((b) => b.id === component.id);
+            state.params.set("speed", Math.hypot(body?.vx ?? 0, body?.vz ?? 0));
+            state.params.set("isGrounded", body?.grounded === true);
+            // Evaluate transitions
+            const clip = clips.find((c) => c.id === state.currentState);
+            const progress = clip ? ((state.elapsed * clip.fps) % clip.frames) / clip.frames : 0;
+            const transition = evaluateAnimation3DTransitions(machine, state.params, state.currentState, progress);
+            if (transition) {
+              // Consume trigger params
+              for (const cond of transition.conds) {
+                if (cond.op === "==" && cond.value === "1" && state.params.get(cond.name) === true) {
+                  state.params.set(cond.name, false);
+                }
+              }
+              state.currentState = transition.to;
+              state.elapsed = 0;
+            }
+          }
+          state.elapsed += frameDt;
+        }
+        // Build skinned mesh for model3d after animation update
+        if (model && state) {
+          const activeClip = clips.find((c) => c.id === state.currentState) ?? clips[0];
+          if (activeClip) {
+            // Find the mesh index in the GLTF model that corresponds to this component
+            // For now, use the first skinned mesh
+            const skinnedMesh = buildSkinnedMesh(model, 0, activeClip.track, state.elapsed, mesh.color);
+            if (skinnedMesh) {
+              mesh.vertices = skinnedMesh.vertices;
+              mesh.indices = skinnedMesh.indices;
+              mesh.kind = "model";
+            }
+          }
+        }
+      }
       // TASK 53: every mesh renders through its derived world matrix so the
       // parent chain (move/rotate/scale) is visible in the runtime.
       const entry = matrices.get(component.id);
@@ -413,6 +560,30 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             Number(cameraComponent?.props?.ry) || 0,
             Number(cameraComponent?.props?.rz) || 0,
           ];
+          // Batch 7.4.8: drain block physics commands (force/impulse/velocity/
+          // material/gravity) once per frame, before the fixed steps.
+          const physicsCommands = getPhysicsCommandsRef.current?.() ?? [];
+          while (physicsCommands.length > 0) {
+            const command = physicsCommands.shift()!;
+            const world = physicsRef.current;
+            if (!world) break;
+            if (command.op === "gravity") {
+              world.setGravity({ x: command.x, y: command.y, z: command.z });
+            } else if (command.op === "force") {
+              if (command.componentId) world.applyForce(command.componentId, command.x, command.y, command.z);
+            } else if (command.op === "impulse") {
+              if (command.componentId) world.applyImpulse(command.componentId, command.x, command.y, command.z);
+            } else if (command.op === "velocity") {
+              if (command.componentId) world.setVelocity(command.componentId, command.x, command.y, command.z);
+            } else if (command.componentId) {
+              const body = world.bodies.find((b) => b.id === command.componentId);
+              if (body) {
+                if (command.op === "mass") body.config.mass = Math.min(PHYSICS_LIMITS.maxMass, Math.max(0.01, command.value));
+                else if (command.op === "friction") body.config.friction = Math.min(1, Math.max(0, command.value));
+                else if (command.op === "restitution") body.config.restitution = Math.min(1, Math.max(0, command.value));
+              }
+            }
+          }
           while (accumulatorRef.current >= PHYSICS_LIMITS.fixedDt && steps < PHYSICS_LIMITS.maxCatchUpSteps) {
             // TASK 57: the controller decides velocities for its fixed step;
             // the existing physics world integrates/collides/resolves.
@@ -437,6 +608,17 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
               // Trigger events ride the EXISTING touches- handler vocabulary.
               if (event.phase === "enter") runtimeEmitRef.current?.(event.componentId, `touches-${event.triggerId}`);
               if (event.phase === "exit") runtimeEmitRef.current?.(event.componentId, `touches-exit-${event.triggerId}`);
+            }, (event) => {
+              // Batch 7.4.8: solid contact events — enter/exit only (stay is
+              // throttled by the scene loop's 2 Hz touch-stay cadence elsewhere;
+              // here we fire genuine transitions on both bodies).
+              if (event.phase === "enter") {
+                runtimeEmitRef.current?.(event.aId, `touches-${event.bId}`);
+                runtimeEmitRef.current?.(event.bId, `touches-${event.aId}`);
+              } else if (event.phase === "exit") {
+                runtimeEmitRef.current?.(event.aId, `touches-exit-${event.bId}`);
+                runtimeEmitRef.current?.(event.bId, `touches-exit-${event.aId}`);
+              }
             });
             accumulatorRef.current -= PHYSICS_LIMITS.fixedDt;
             steps++;
@@ -456,6 +638,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             })),
           );
           canvas.dataset.triggerOverlaps = physicsRef.current.triggerOverlaps().join("|");
+          canvas.dataset.collisionOverlaps = physicsRef.current.collisionOverlaps().join("|");
           canvas.dataset.physicsGrounded = String(dynamicBodies.some((b) => b.grounded));
           // TASK 57: controller observability (runtime diagnostics only —
           // never a source of truth).
@@ -474,18 +657,29 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
       // transform is PREVIEWED (deterministic drag math) without touching the
       // model — the commit happens once at pointer release.
       const drag = gizmoDrag.current;
-      const components = drag
+      let components = drag
         ? screenRef.current.components.map((c) =>
             c.id === drag.nodeId ? { ...c, props: { ...c.props, ...drag.current } } : c,
           )
         : screenRef.current.components;
+      // Runtime block set-property overrides live on a per-component props copy
+      // (ScreenRuntime.getComponentProps), not on the canonical model props the
+      // hierarchy walk reads. Merge them so setPosition3/setRotation3/
+      // setScale3 actually move the rendered mesh.
+      const liveGetProps = getPropsRef.current;
+      if (modeRef.current === "runtime" && liveGetProps) {
+        components = components.map((c) => {
+          const o = liveGetProps(c.id);
+          return o ? { ...c, props: { ...c.props, ...o } } : c;
+        });
+      }
       // TASK 55: ambient + resolved world lights feed the rasterizer in BOTH
       // modes — the editor must show the same illumination as the runtime.
       const ambient = parseAmbient3D(screenRef.current.styles ?? {});
       const worldMatrices = computeWorldMatrices(components).matrices;
       worldMatricesRef.current = worldMatrices;
       const { lights } = resolveLights3D(components, propsRefGet, worldMatrices);
-      const meshes = buildFrameMeshes(worldMatrices, components);
+      const meshes = buildFrameMeshes(worldMatrices, components, modeRef.current === "runtime" ? frameDt : undefined);
       drawScene3D(ctx, {
         width: canvas.width,
         height: canvas.height,
@@ -976,8 +1170,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
           return next;
         });
       }
-      return;
-    }
+      }
     if (multiRef.current.size > 0) setMultiSelected(new Set());
     if (best) onSelect(best);
   };
@@ -1030,7 +1223,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
                   setGizmoMode(kind);
                 }
               }}
-              className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint ${
+              className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
                 (kind === "select" ? selectMode : !selectMode && gizmoMode === kind)
                   ? "bg-violet/25 text-ink"
                   : "text-mist hover:text-fog"
@@ -1048,7 +1241,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
               aria-pressed={gizmoSpace === space}
               title={`${space === "local" ? "Local" : "World"} space`}
               onClick={() => setGizmoSpace(space)}
-              className={`h-6 rounded-md px-2 text-[11px] font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint ${
+              className={`h-6 rounded-md px-2 text-[11px] font-medium capitalize transition-colors focus-ring-violet ${
                 gizmoSpace === space ? "bg-violet/25 text-ink" : "text-mist hover:text-fog"
               }`}
             >
@@ -1060,9 +1253,9 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             type="button"
             data-toggle="snap"
             aria-pressed={snapEnabled}
-            title="Snap — move 0.5 · rotate 15° · scale 0.1"
+            title="Snap: move 0.5, rotate 15°, scale 0.1"
             onClick={() => setSnapEnabled((v) => !v)}
-            className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint ${
+            className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
               snapEnabled ? "bg-violet/25 text-ink" : "text-mist hover:text-fog"
             }`}
           >
@@ -1074,7 +1267,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             aria-pressed={gridVisible}
             title="Show grid"
             onClick={() => setGridVisible((v) => !v)}
-            className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint ${
+            className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
               gridVisible ? "bg-violet/25 text-ink" : "text-mist hover:text-fog"
             }`}
           >
@@ -1086,7 +1279,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             aria-pressed={collidersVisible}
             title="Collider overlays"
             onClick={() => setCollidersVisible((v) => !v)}
-            className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint ${
+            className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
               collidersVisible ? "bg-violet/25 text-ink" : "text-mist hover:text-fog"
             }`}
           >
@@ -1098,7 +1291,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             data-action="frame-selected"
             title="Frame selected (F)"
             onClick={frameSelected}
-            className="h-6 rounded-md px-2 text-[11px] font-medium text-mist transition-colors hover:text-fog focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+            className="h-6 rounded-md px-2 text-[11px] font-medium text-mist transition-colors hover:text-fog focus-ring-violet"
           >
             Frame Sel
           </button>
@@ -1107,7 +1300,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             data-action="frame-all"
             title="Frame all (Home)"
             onClick={frameAll}
-            className="h-6 rounded-md px-2 text-[11px] font-medium text-mist transition-colors hover:text-fog focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+            className="h-6 rounded-md px-2 text-[11px] font-medium text-mist transition-colors hover:text-fog focus-ring-violet"
           >
             Frame All
           </button>
@@ -1116,7 +1309,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             data-action="reset-view"
             title="Reset view"
             onClick={resetView}
-            className="h-6 rounded-md px-2 text-[11px] font-medium text-mist transition-colors hover:text-fog focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+            className="h-6 rounded-md px-2 text-[11px] font-medium text-mist transition-colors hover:text-fog focus-ring-violet"
           >
             Reset
           </button>
@@ -1127,7 +1320,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
           data-multi-select-count={multiSelected.size}
           className="absolute bottom-9 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-sky/40 bg-[#12151f]/95 px-3 py-1.5 text-[12px] text-sky shadow-sm backdrop-blur"
         >
-          <span className="whitespace-nowrap">{multiSelected.size} selected — group tools act on all</span>
+          <span className="whitespace-nowrap">{multiSelected.size} selected. Group tools act on all</span>
           {onDuplicate || onDuplicateMany ? (
             <button
               type="button"
@@ -1137,7 +1330,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
                   ? onDuplicateMany([...multiSelected])
                   : [...multiSelected].forEach((id) => onDuplicate!(id))
               }
-              className="h-6 rounded-md border border-line px-2 text-[11px] text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+              className="h-6 rounded-md border border-line px-2 text-[11px] text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
             >
               Duplicate
             </button>
@@ -1151,7 +1344,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
                   ? onDeleteMany([...multiSelected])
                   : [...multiSelected].forEach((id) => onDelete!(id))
               }
-              className="h-6 rounded-md border border-rose/40 px-2 text-[11px] text-rose transition-colors hover:bg-rose/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+              className="h-6 rounded-md border border-rose/40 px-2 text-[11px] text-rose transition-colors hover:bg-rose/10 focus-ring-violet"
             >
               Delete
             </button>
@@ -1160,7 +1353,7 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             type="button"
             aria-label="Clear multi-selection"
             onClick={() => setMultiSelected(new Set())}
-            className="h-6 w-6 rounded-md text-mist transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+            className="h-6 w-6 rounded-md text-mist transition-colors hover:text-ink focus-ring-violet"
           >
             ✕
           </button>
@@ -1226,7 +1419,7 @@ function HierarchyPanel({
     });
   };
 
-  const renderNode = (entity: ProjectModelComponent, depth: number): React.ReactElement => {
+  const renderNode = (entity: ProjectModelComponent, depth: number): ReactElement => {
     const children = childrenOf.get(entity.id) ?? [];
     const isCollapsed = collapsed.has(entity.id);
     const isSelected = selectedId === entity.id;
@@ -1241,7 +1434,7 @@ function HierarchyPanel({
               type="button"
               aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${entity.props?.name ?? entity.id}`}
               onClick={() => toggle(entity.id)}
-              className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-mist hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+              className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-mist hover:text-ink focus-ring-violet"
             >
               {isCollapsed ? "▸" : "▾"}
             </button>
@@ -1252,7 +1445,7 @@ function HierarchyPanel({
             type="button"
             onClick={() => onSelect(entity.id)}
             aria-label={`Select ${String(entity.props?.name ?? entity.id)}`}
-            className={`min-w-0 flex-1 truncate text-left text-[11.5px] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint ${isSelected ? "font-semibold" : ""}`}
+            className={`min-w-0 flex-1 truncate text-left text-[11.5px] focus-ring-violet ${isSelected ? "font-semibold" : ""}`}
           >
             {String(entity.props?.name ?? entity.id)}
             {children.length > 0 ? (
@@ -1265,7 +1458,7 @@ function HierarchyPanel({
               aria-label={`Duplicate ${entity.props?.name ?? entity.id} subtree`}
               title="Duplicate subtree"
               onClick={() => onDuplicate(entity.id)}
-              className="hidden h-5 w-5 shrink-0 items-center justify-center rounded text-mist group-hover:flex hover:text-ink focus-visible:flex focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+              className="hidden h-5 w-5 shrink-0 items-center justify-center rounded text-mist group-hover:flex hover:text-ink focus-visible:flex focus-ring-violet"
             >
               ⧉
             </button>
@@ -1273,10 +1466,10 @@ function HierarchyPanel({
           {onDelete ? (
             <button
               type="button"
-              aria-label={`Delete ${entity.props?.name ?? entity.id} — children follow its parent`}
-              title="Delete — children are reparented to this entity's parent"
+aria-label={`Delete ${entity.props?.name ?? entity.id}. Children follow its parent`}
+title="Delete. Children are reparented to this entity's parent"
               onClick={() => onDelete(entity.id)}
-              className="hidden h-5 w-5 shrink-0 items-center justify-center rounded text-mist group-hover:flex hover:text-rose focus-visible:flex focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+              className="hidden h-5 w-5 shrink-0 items-center justify-center rounded text-mist group-hover:flex hover:text-rose focus-visible:flex focus-ring-violet"
             >
               ✕
             </button>

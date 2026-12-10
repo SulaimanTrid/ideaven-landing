@@ -229,6 +229,21 @@ func (h *Handler) UpdateModel(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]ProjectWire{"project": wire(updated, false)})
 }
 
+// MigrateWorkspace handles POST /api/projects/{id}/migrate-workspace —
+// one-time migration of legacy Blockly workspace to canonical IR logic.
+func (h *Handler) MigrateWorkspace(w http.ResponseWriter, r *http.Request) {
+	current, err := h.currentUser(r)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	if err := h.service.MigrateWorkspace(r.Context(), current.ID, r.PathValue("id")); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
 // Delete handles DELETE /api/projects/{id}.
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	current, err := h.currentUser(r)

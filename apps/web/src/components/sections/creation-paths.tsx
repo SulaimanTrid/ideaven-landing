@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { Container, SectionHeader } from "@ideaven/ui";
@@ -100,7 +100,7 @@ export function CreationPaths() {
                   </p>
                   <Link
                     href={`/start?type=${path.type}`}
-                    className="mt-auto inline-flex items-center justify-center gap-1.5 rounded-lg border border-violet/40 bg-violet/10 px-4 py-2.5 text-[13.5px] font-medium text-violet transition-colors hover:bg-violet/20 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                    className="mt-auto inline-flex items-center justify-center gap-1.5 rounded-lg border border-violet/40 bg-violet/10 px-4 py-2.5 text-[13.5px] font-medium text-violet transition-colors hover:bg-violet/20 hover:text-ink focus-ring-violet"
                   >
                     {t(path.ctaKey as Parameters<typeof t>[0])}
                     <IconArrowRight size={15} aria-hidden="true" />
@@ -116,7 +116,7 @@ export function CreationPaths() {
             {t("landing.extensionsLine")}{" "}
             <Link
               href="/dashboard/extensions"
-              className="text-violet underline-offset-4 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="text-violet underline-offset-4 transition-colors hover:text-ink hover:underline focus-ring-violet"
             >
               {t("landing.extensionsLink")}
             </Link>

@@ -1,16 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { cn } from "@ideaven/ui";
 import { IconCheck, IconSparkle } from "@/components/visuals/icons";
 
 /**
- * Timed concept demonstration: a request → analysis → change plan → applied
- * edit, mirrored by a miniature screen that visibly changes. Starts only
- * while on screen and freezes on the final state for reduced motion.
+ * Interaction-driven concept demonstration: a request → analysis → change plan → applied
+ * edit, mirrored by a miniature screen that visibly changes. Click through steps.
  */
-
-const STEP_DELAYS = [900, 1500, 1300] as const;
 
 function AnalyzingDots() {
   return (
@@ -18,8 +15,8 @@ function AnalyzingDots() {
       {[0, 1, 2].map((dot) => (
         <span
           key={dot}
-          className="anim-pulse-dot h-1 w-1 rounded-full bg-violet"
-          style={{ animationDelay: `${dot * 0.22}s` }}
+          className="h-1 w-1 rounded-full bg-violet"
+          style={{ opacity: 0.3 + dot * 0.25 }}
         />
       ))}
     </span>
@@ -27,40 +24,16 @@ function AnalyzingDots() {
 }
 
 export function AiDemo() {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
   const [step, setStep] = useState(0);
 
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setVisible(true);
-      setStep(3);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => setVisible(entries[0]?.isIntersecting ?? false),
-      { threshold: 0.35 },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const nextStep = () => {
+    if (step < 3) setStep((s) => s + 1);
+  };
 
-  useEffect(() => {
-    if (!visible) return;
-    if (step >= 3) {
-      const hold = window.setTimeout(() => setStep(0), 3400);
-      return () => window.clearTimeout(hold);
-    }
-    const delay = STEP_DELAYS[step] ?? 1000;
-    const timer = window.setTimeout(() => setStep((s) => Math.min(s + 1, 3)), delay);
-    return () => window.clearTimeout(timer);
-  }, [visible, step]);
+  const reset = () => setStep(0);
 
   return (
     <div
-      ref={rootRef}
       className="mt-12 grid gap-5 lg:grid-cols-[5fr_7fr]"
       role="img"
       aria-label="Concept demonstration: the user asks for a red button below the login form, the assistant analyzes the screen, proposes the change, and applies it to Screen 1."
@@ -185,6 +158,29 @@ export function AiDemo() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Controls */}
+      <div className="lg:col-span-2 flex items-center justify-center gap-3 pt-2">
+        {step < 3 ? (
+          <button
+            type="button"
+            onClick={nextStep}
+            className="inline-flex items-center gap-2 rounded-lg border border-violet/40 bg-violet/10 px-4 py-2 text-sm font-medium text-violet hover:bg-violet/20 transition-colors"
+          >
+            <IconSparkle size={13} />
+            Next step
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={reset}
+            className="inline-flex items-center gap-2 rounded-lg border border-line bg-card px-4 py-2 text-sm font-medium text-fog hover:bg-panel/50 transition-colors"
+          >
+            <IconCheck size={13} className="text-mint" />
+            Replay
+          </button>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -40,14 +40,14 @@ type Tool =
   | "fill" | "picker" | "text";
 
 const TOOLS: { id: Tool; label: string; glyph: string; key?: string }[] = [
-  { id: "select", label: "Select", glyph: "⬚", key: "s" },
-  { id: "pencil", label: "Pencil", glyph: "✎", key: "b" },
-  { id: "eraser", label: "Eraser", glyph: "◻", key: "e" },
-  { id: "line", label: "Line", glyph: "╱", key: "l" },
-  { id: "rect", label: "Rectangle", glyph: "▭", key: "r" },
-  { id: "circle", label: "Circle", glyph: "◯", key: "c" },
-  { id: "fill", label: "Fill", glyph: "▩", key: "f" },
-  { id: "picker", label: "Color picker", glyph: "⊕", key: "i" },
+  { id: "select", label: "Select", glyph: "â¬š", key: "s" },
+  { id: "pencil", label: "Pencil", glyph: "âœŽ", key: "b" },
+  { id: "eraser", label: "Eraser", glyph: "â—»", key: "e" },
+  { id: "line", label: "Line", glyph: "â•±", key: "l" },
+  { id: "rect", label: "Rectangle", glyph: "â–­", key: "r" },
+  { id: "circle", label: "Circle", glyph: "â—¯", key: "c" },
+  { id: "fill", label: "Fill", glyph: "â–©", key: "f" },
+  { id: "picker", label: "Color picker", glyph: "âŠ•", key: "i" },
   { id: "text", label: "Text", glyph: "T", key: "t" },
 ];
 
@@ -674,18 +674,18 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
                 type="button"
                 aria-pressed={newSize === size}
                 onClick={() => setNewSize(size)}
-                className={`h-8 rounded-lg border px-3 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                className={`h-8 rounded-lg border px-3 text-[12px] font-medium transition-colors focus-ring-violet ${
                   newSize === size ? "border-violet/60 bg-violet/10 text-violet" : "border-line bg-panel text-fog hover:text-ink"
                 }`}
               >
-                {size}×{size}
+                {size}Ã—{size}
               </button>
             ))}
           </div>
           <button
             type="button"
             onClick={startDoc}
-            className="mt-4 h-10 w-full rounded-lg bg-violet-deep text-[13px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="mt-4 h-10 w-full rounded-lg bg-violet-deep text-[13px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
           >
             Create sprite
           </button>
@@ -702,7 +702,7 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
                     className="flex items-center justify-between rounded-lg border border-line bg-card px-4 py-3 text-[13px] text-ink transition-colors hover:border-violet/50"
                   >
                     <span>{entry.name}</span>
-                    <span className="text-[11px] text-mist">{entry.width}×{entry.height}</span>
+                    <span className="text-[11px] text-mist">{entry.width}Ã—{entry.height}</span>
                   </Link>
                 </li>
               ))}
@@ -720,16 +720,16 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
     <main className="flex min-h-dvh flex-col bg-canvas text-ink">
       {/* Header */}
       <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-1.5">
-        <Link href={`/builder/${projectId}`} className="rounded-md px-2 py-1 text-[12px] text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint">
+        <Link href={`/builder/${projectId}`} className="rounded-md px-2 py-1 text-[12px] text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet">
           ← Builder
         </Link>
         <span className="min-w-0 truncate text-[13px] font-semibold">{doc.name}</span>
-        <span className="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] text-mist">{doc.width}×{doc.height}</span>
+        <span className="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] text-mist">{doc.width}Ã—{doc.height}</span>
 
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <HeaderButton label="Undo (Ctrl+Z)" onClick={() => undo()} disabled={undoRef.current.length === 0}>↶</HeaderButton>
           <HeaderButton label="Redo (Ctrl+Y)" onClick={() => redo()} disabled={redoRef.current.length === 0}>↷</HeaderButton>
-          <HeaderButton label="Zoom out" onClick={() => setZoom((z) => ZOOMS[Math.max(0, ZOOMS.indexOf(z) - 1)] ?? z)}>−</HeaderButton>
+          <HeaderButton label="Zoom out" onClick={() => setZoom((z) => ZOOMS[Math.max(0, ZOOMS.indexOf(z) - 1)] ?? z)}>âˆ’</HeaderButton>
           <span className="w-10 text-center font-mono text-[11px] text-mist">{Math.round(zoom * 100)}%</span>
           <HeaderButton label="Zoom in" onClick={() => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + 1)] ?? z)}>+</HeaderButton>
           <HeaderButton label="Fit" onClick={() => setZoom(1)}>Fit</HeaderButton>
@@ -737,14 +737,14 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
             type="button"
             onClick={() => void saveFrame("frame")}
             disabled={saving}
-            className="h-7 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+            className="h-7 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:opacity-40"
           >
             {saving ? "Saving…" : "Save to Assets"}
           </button>
           <button
             type="button"
             onClick={() => setInspectorOpen((open) => !open)}
-            className="rounded-md border border-line px-2 py-1 text-[12px] text-fog hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint lg:hidden"
+            className="rounded-md border border-line px-2 py-1 text-[12px] text-fog hover:text-ink focus-ring-violet lg:hidden"
           >
             {inspectorOpen ? "Hide panel" : "Panel"}
           </button>
@@ -768,10 +768,10 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
           <ToolButton label="Flip horizontal" onClick={() => void selectionOp("flipH")}>⇋</ToolButton>
           <ToolButton label="Flip vertical" onClick={() => void selectionOp("flipV")}>⇅</ToolButton>
           <ToolButton label="Rotate 90°" onClick={() => void selectionOp("rotate")}>⟳</ToolButton>
-          <ToolButton label="Scale layer ×2" onClick={() => void selectionOp("scaleUp")}>⤢</ToolButton>
+          <ToolButton label="Scale layer Ã—2" onClick={() => void selectionOp("scaleUp")}>â¤¢</ToolButton>
           <ToolButton label="Scale layer ÷2" onClick={() => void selectionOp("scaleDown")}>⤡</ToolButton>
-          <ToolButton label="Duplicate selection" onClick={() => void selectionOp("duplicate")}>⧉</ToolButton>
-          <ToolButton label="Delete selection" onClick={() => void selectionOp("delete")}>✕</ToolButton>
+          <ToolButton label="Duplicate selection" onClick={() => void selectionOp("duplicate")}>â§‰</ToolButton>
+          <ToolButton label="Delete selection" onClick={() => void selectionOp("delete")}>âœ•</ToolButton>
           <ToolButton label="Crop to selection" onClick={() => void selectionOp("crop")}>FSIZE</ToolButton>
           <div className="my-1 h-px w-8 bg-line" aria-hidden />
           {[1, 2, 3, 4].map((size) => (
@@ -822,7 +822,7 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
               ))}
               {marquee ? (
                 <span className="ml-2 font-mono text-[11px] text-violet">
-                  selection {marquee.w}×{marquee.h}
+                  selection {marquee.w}Ã—{marquee.h}
                 </span>
               ) : (
                 <span className="ml-2 text-[11px] text-mist">Select tool + drag to mark pixels</span>
@@ -868,7 +868,7 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
           <div className="border-b border-line p-3">
             <div className="flex items-center justify-between">
               <h2 className="font-mono text-[10px] uppercase tracking-[0.14em] text-mist">Layers</h2>
-              <button type="button" onClick={addLayer} className="rounded px-1.5 text-[12px] text-violet hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint" aria-label="Add layer">+</button>
+              <button type="button" onClick={addLayer} className="rounded px-1.5 text-[12px] text-violet hover:bg-surface focus-ring-violet" aria-label="Add layer">+</button>
             </div>
             <ul className="mt-2 space-y-1">
               {[...(frame?.layers ?? [])].reverse().map((layer) => (
@@ -884,7 +884,7 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
                     onClick={() => updateLayer(layer.id, { visible: !layer.visible })}
                     className="w-5 text-center text-mist hover:text-ink"
                   >
-                    {layer.visible ? "◉" : "○"}
+                    {layer.visible ? "â—‰" : "â—‹"}
                   </button>
                   <button
                     type="button"
@@ -892,7 +892,7 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
                     onClick={() => updateLayer(layer.id, { locked: !layer.locked })}
                     className="w-5 text-center text-mist hover:text-ink"
                   >
-                    {layer.locked ? "🔒" : "⚿"}
+                    {layer.locked ? "ðŸ”’" : "âš¿"}
                   </button>
                   <input
                     value={layer.name}
@@ -902,7 +902,7 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
                   />
                   <button type="button" aria-label={`Move ${layer.name} up`} onClick={() => reorderLayer(layer.id, 1)} className="text-mist hover:text-ink">↑</button>
                   <button type="button" aria-label={`Move ${layer.name} down`} onClick={() => reorderLayer(layer.id, -1)} className="text-mist hover:text-ink">↓</button>
-                  <button type="button" aria-label={`Delete ${layer.name}`} onClick={() => removeLayer(layer.id)} className="text-mist hover:text-rose">✕</button>
+                  <button type="button" aria-label={`Delete ${layer.name}`} onClick={() => removeLayer(layer.id)} className="text-mist hover:text-rose">âœ•</button>
                 </li>
               ))}
             </ul>
@@ -916,12 +916,12 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
               <div className="flex gap-1">
                 <button type="button" onClick={() => addFrame(false)} aria-label="Add empty frame" className="rounded px-1.5 text-[12px] text-violet hover:bg-surface">+ empty</button>
                 <button type="button" onClick={() => addFrame(true)} aria-label="Duplicate frame" className="rounded px-1.5 text-[12px] text-violet hover:bg-surface">+ copy</button>
-                <button type="button" onClick={removeFrame} aria-label="Delete frame" className="rounded px-1.5 text-[12px] text-mist hover:text-rose">✕</button>
+                <button type="button" onClick={removeFrame} aria-label="Delete frame" className="rounded px-1.5 text-[12px] text-mist hover:text-rose">âœ•</button>
               </div>
             </div>
             <div className="mt-2 flex items-center gap-1.5">
               <button type="button" onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause" : "Play"} className="h-7 w-8 rounded-md border border-line bg-card text-[12px] hover:text-ink">
-                {playing ? "❚❚" : "▶"}
+                {playing ? "âšâš" : "â–¶"}
               </button>
               <button type="button" onClick={() => setLoop((l) => !l)} aria-pressed={loop} className={`h-7 rounded-md border px-2 text-[12px] ${loop ? "border-violet/60 text-violet" : "border-line text-mist"}`}>
                 ↻ Loop
@@ -1154,7 +1154,7 @@ function HeaderButton({
       title={label}
       onClick={onClick}
       disabled={disabled}
-      className="h-7 min-w-7 rounded-md border border-line bg-card px-1.5 text-[12px] text-fog transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+      className="h-7 min-w-7 rounded-md border border-line bg-card px-1.5 text-[12px] text-fog transition-colors hover:text-ink focus-ring-violet disabled:opacity-40"
     >
       {children}
     </button>
@@ -1180,7 +1180,7 @@ function ToolButton({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "flex h-8 w-8 items-center justify-center rounded-lg border text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint",
+        "flex h-8 w-8 items-center justify-center rounded-lg border text-[13px] transition-colors focus-ring-violet",
         active ? "border-violet/60 bg-violet/15 text-violet" : "border-transparent text-fog hover:bg-surface hover:text-ink",
       )}
     >
@@ -1196,7 +1196,7 @@ function ToggleChip({ active, onClick, children }: { active?: boolean; onClick: 
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "h-6 rounded-full border px-2.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint",
+        "h-6 rounded-full border px-2.5 text-[11px] font-medium transition-colors focus-ring-violet",
         active ? "border-violet/60 bg-violet/10 text-violet" : "border-line bg-card text-mist hover:text-fog",
       )}
     >
@@ -1233,7 +1233,7 @@ function FrameThumb({
       aria-label={`Frame ${index + 1}`}
       aria-pressed={active}
       className={cn(
-        "shrink-0 rounded-md border p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint",
+        "shrink-0 rounded-md border p-0.5 transition-colors focus-ring-violet",
         active ? "border-violet" : "border-line hover:border-violet/40",
       )}
     >

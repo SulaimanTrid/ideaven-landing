@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { projectApi } from "@/lib/api";
@@ -88,7 +88,7 @@ export function MemoryPanel() {
               value={category}
               onChange={(event) => setCategory(event.target.value as MemoryCategory)}
               aria-label="Rule category"
-              className="h-9 w-full rounded-md border border-line bg-panel px-2 text-[12.5px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="h-9 w-full rounded-md border border-line bg-panel px-2 text-[12.5px] text-ink focus-ring-violet"
             >
               {CATEGORY_ORDER.map((value) => (
                 <option key={value} value={value}>
@@ -105,13 +105,13 @@ export function MemoryPanel() {
               maxLength={500}
               placeholder='e.g. "Use the existing Button component for actions."'
               aria-label="Rule text"
-              className="h-9 w-full rounded-md border border-line bg-panel px-2 text-[12.5px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="h-9 w-full rounded-md border border-line bg-panel px-2 text-[12.5px] text-ink placeholder:text-mist focus-ring-violet"
             />
           </label>
           <button
             type="submit"
             disabled={saving || content.trim() === ""}
-            className="h-9 shrink-0 rounded-md bg-violet-deep px-4 text-[12.5px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-50"
+            className="h-9 shrink-0 rounded-md bg-violet-deep px-4 text-[12.5px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:opacity-50"
           >
             {saving ? "Saving…" : "Remember"}
           </button>
@@ -146,7 +146,7 @@ export function MemoryPanel() {
                 title="Delete rule"
                 disabled={removing === item.id}
                 onClick={() => remove(item.id)}
-                className="shrink-0 rounded-md px-2 py-1 text-[11.5px] text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-50"
+                className="shrink-0 rounded-md px-2 py-1 text-[11.5px] text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet disabled:opacity-50"
               >
                 {removing === item.id ? "…" : "Delete"}
               </button>

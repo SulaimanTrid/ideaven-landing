@@ -91,10 +91,10 @@ function CreditEntry({ entry }: { entry: AICreditActivityEntry }) {
     detail = entry.detail;
   } else if (entry.amount > 0) {
     amount = `−${entry.amount}`;
-    detail = `${entry.detail} commands — pack credits drawn`;
+    detail = `${entry.detail} commands. Pack credits drawn`;
   } else {
     amount = "·";
-    detail = `${entry.detail} commands — within the free allowance`;
+    detail = `${entry.detail} commands. Within the free allowance`;
   }
 
   return (

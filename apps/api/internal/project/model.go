@@ -19,13 +19,14 @@ const ModelSchemaVersion = 1
 // Model is the canonical Project Model: the single representation screens,
 // components, logic, variables, and assets are stored in. The visual editor,
 // block engine, code editor, preview, validators, and AI all read and write
-// this structure â€” none of them may fork a private copy of it.
+// this structure — none of them may fork a private copy of it.
 //
 // Version 1 intentionally models the minimum the platform can honor today
 // (screens with an empty component list). New fields must be optional so old
 // models stay valid.
 type Model struct {
 	SchemaVersion int           `json:"schemaVersion"`
+	Revision      int           `json:"revision"`
 	Type          string        `json:"type"`
 	Settings      ModelSettings `json:"settings"`
 	Screens       []Screen      `json:"screens"`
@@ -137,6 +138,8 @@ type Block struct {
 	Slots        map[string]*Block `json:"slots,omitempty"`
 	Children     []Block           `json:"children,omitempty"`
 	ElseChildren []Block           `json:"elseChildren,omitempty"`
+	Mutation     map[string]any    `json:"mutation,omitempty"`
+	ExtraState   map[string]any    `json:"extraState,omitempty"`
 }
 
 // Component is a UI element on a screen. Props/Styles are open maps for now —
@@ -180,6 +183,28 @@ const (
 	Type3D   = "3d"
 )
 
+// AIOperation represents one validated AI operation (server-validated closed vocabulary).
+// The client applies these to the canonical model in a single undoable commit.
+type AIOperation struct {
+	Op           string                 `json:"op"`
+	Ref          string                 `json:"ref,omitempty"`
+	Name         string                 `json:"name,omitempty"`
+	ScreenID     string                 `json:"screenId,omitempty"`
+	ComponentID  string                 `json:"componentId,omitempty"`
+	ParentID     string                 `json:"parentId,omitempty"`
+	ComponentType string                `json:"componentType,omitempty"`
+	Index        int                    `json:"index,omitempty"`
+	Props        map[string]interface{} `json:"props,omitempty"`
+	Styles       map[string]interface{} `json:"styles,omitempty"`
+	Code         string                 `json:"code,omitempty"`
+	VariableName string                 `json:"variableName,omitempty"`
+	VariableType string                 `json:"variableType,omitempty"`
+	HandlerID    string                 `json:"handlerId,omitempty"`
+	BlockID      string                 `json:"blockId,omitempty"`
+	Input        string                 `json:"input,omitempty"`
+	Value        interface{}            `json:"value,omitempty"`
+}
+
 // typeVocabulary is the closed set of project types (mirrors migration 017).
 var typeVocabulary = map[string]bool{
 	TypeApp: true, TypeGame: true, Type3D: true,
@@ -196,6 +221,7 @@ func InitialModel(projectType string) Model {
 	}
 	return Model{
 		SchemaVersion: ModelSchemaVersion,
+		Revision:      1,
 		Type:          projectType,
 		Settings:      ModelSettings{Theme: "light"},
 		Screens:       []Screen{screen},
@@ -214,6 +240,9 @@ func ValidateModel(m *Model) error {
 	}
 	if m.SchemaVersion != ModelSchemaVersion {
 		return invalidModel(fmt.Sprintf("Unsupported project model schema version %d (supported: %d).", m.SchemaVersion, ModelSchemaVersion))
+	}
+	if m.Revision < 1 {
+		return invalidModel("The project model revision must be >= 1.")
 	}
 	if !typeVocabulary[m.Type] {
 		return invalidModel("The project model type must be one of: app, game, 3d, website, backend, api, database, experience, extension, tool, education.")
@@ -276,7 +305,7 @@ func validatePreviewSettings(p *PreviewSettings) error {
 
 // validateLogic checks the structural invariants of a screen's block
 // programs: unique handler IDs, named events, and well-formed block trees
-// with handler-unique IDs. Dangling component references are intentional â€”
+// with handler-unique IDs. Dangling component references are intentional —
 // deleting a component must not destroy the blocks that referenced it.
 func validateLogic(logic *Logic) error {
 	if logic == nil {

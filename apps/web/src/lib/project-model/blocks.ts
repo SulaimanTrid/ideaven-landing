@@ -98,6 +98,15 @@ export const STATEMENT_DEFS: BlockDef[] = [
     slots: [{ key: "value", label: "value" }],
   },
   {
+    type: "tinydb-delete", kind: "statement", category: "storage",
+    label: "TinyDB delete {key}",
+    inputs: [{ key: "key", kind: "text", label: "key" }],
+  },
+  {
+    type: "tinydb-clear", kind: "statement", category: "storage",
+    label: "TinyDB clear all",
+  },
+  {
     type: "notifier-alert", kind: "statement", category: "ui",
     label: "Notifier show alert {message}",
     slots: [{ key: "message", label: "message" }],
@@ -106,6 +115,151 @@ export const STATEMENT_DEFS: BlockDef[] = [
     type: "web-get", kind: "statement", category: "connectivity",
     label: "Web get {url}",
     inputs: [{ key: "url", kind: "text", label: "url" }],
+  },
+  {
+    type: "web-post", kind: "statement", category: "connectivity",
+    label: "Web post {url} body {body}",
+    inputs: [{ key: "url", kind: "text", label: "url" }],
+    slots: [{ key: "body", label: "body" }],
+  },
+  {
+    type: "web-put", kind: "statement", category: "connectivity",
+    label: "Web put {url} body {body}",
+    inputs: [{ key: "url", kind: "text", label: "url" }],
+    slots: [{ key: "body", label: "body" }],
+  },
+  {
+    type: "web-delete", kind: "statement", category: "connectivity",
+    label: "Web delete {url}",
+    inputs: [{ key: "url", kind: "text", label: "url" }],
+  },
+  {
+    type: "file-read-text", kind: "statement", category: "storage",
+    label: "File read text",
+  },
+  {
+    type: "file-download", kind: "statement", category: "storage",
+    label: "File download {name} content {content}",
+    slots: [
+      { key: "name", label: "name" },
+      { key: "content", label: "content" },
+    ],
+  },
+  {
+    type: "player-play", kind: "statement", category: "media",
+    label: "Player play {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "player" }],
+  },
+  {
+    type: "player-pause", kind: "statement", category: "media",
+    label: "Player pause {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "player" }],
+  },
+  {
+    type: "player-stop", kind: "statement", category: "media",
+    label: "Player stop {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "player" }],
+  },
+  {
+    type: "player-seek", kind: "statement", category: "media",
+    label: "Player seek {componentId} to {seconds}s",
+    inputs: [{ key: "componentId", kind: "component", label: "player" }],
+    slots: [{ key: "seconds", label: "seconds" }],
+  },
+  {
+    type: "player-volume", kind: "statement", category: "media",
+    label: "Player volume {componentId} {volume}",
+    inputs: [{ key: "componentId", kind: "component", label: "player" }],
+    slots: [{ key: "volume", label: "volume" }],
+  },
+  {
+    type: "player-mute", kind: "statement", category: "media",
+    label: "Player mute {componentId} {muted}",
+    inputs: [{ key: "componentId", kind: "component", label: "player" }],
+    slots: [{ key: "muted", label: "muted" }],
+  },
+  {
+    type: "clouddb-store", kind: "statement", category: "storage",
+    label: "CloudDB store {key} as {componentId}",
+    inputs: [{ key: "key", kind: "text", label: "key" }, { key: "componentId", kind: "component", label: "db" }],
+    slots: [{ key: "value", label: "value" }],
+  },
+  {
+    type: "clouddb-get", kind: "statement", category: "storage",
+    label: "CloudDB get {key} from {componentId}",
+    inputs: [{ key: "key", kind: "text", label: "key" }, { key: "componentId", kind: "component", label: "db" }],
+  },
+  {
+    type: "clouddb-delete", kind: "statement", category: "storage",
+    label: "CloudDB delete {key} from {componentId}",
+    inputs: [{ key: "key", kind: "text", label: "key" }, { key: "componentId", kind: "component", label: "db" }],
+  },
+  {
+    type: "clouddb-has", kind: "statement", category: "storage",
+    label: "CloudDB has {key} in {componentId}",
+    inputs: [{ key: "key", kind: "text", label: "key" }, { key: "componentId", kind: "component", label: "db" }],
+  },
+  {
+    type: "clouddb-subscribe", kind: "statement", category: "storage",
+    label: "CloudDB subscribe {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "db" }],
+  },
+  {
+    type: "clouddb-unsubscribe", kind: "statement", category: "storage",
+    label: "CloudDB unsubscribe {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "db" }],
+  },
+  {
+    type: "webdb-read", kind: "statement", category: "storage",
+    label: "WebDB read {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "db" }],
+  },
+  {
+    type: "webdb-write", kind: "statement", category: "storage",
+    label: "WebDB write {componentId} {method}",
+    inputs: [{ key: "componentId", kind: "component", label: "db" }, { key: "method", kind: "text", label: "method" }],
+    slots: [{ key: "data", label: "data" }],
+  },
+  {
+    type: "bt-request", kind: "statement", category: "connectivity",
+    label: "Bluetooth request device {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "client" }],
+  },
+  {
+    type: "bt-connect", kind: "statement", category: "connectivity",
+    label: "Bluetooth connect {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "client" }],
+  },
+  {
+    type: "bt-disconnect", kind: "statement", category: "connectivity",
+    label: "Bluetooth disconnect {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "client" }],
+  },
+  {
+    type: "bt-read", kind: "statement", category: "connectivity",
+    label: "Bluetooth read {componentId} service {serviceId} char {charId}",
+    inputs: [{ key: "componentId", kind: "component", label: "client" }, { key: "serviceId", kind: "text", label: "service" }, { key: "charId", kind: "text", label: "char" }],
+  },
+  {
+    type: "bt-write", kind: "statement", category: "connectivity",
+    label: "Bluetooth write {componentId} service {serviceId} char {charId}",
+    inputs: [{ key: "componentId", kind: "component", label: "client" }, { key: "serviceId", kind: "text", label: "service" }, { key: "charId", kind: "text", label: "char" }],
+    slots: [{ key: "value", label: "value" }],
+  },
+  {
+    type: "bt-subscribe", kind: "statement", category: "connectivity",
+    label: "Bluetooth subscribe {componentId} service {serviceId} char {charId}",
+    inputs: [{ key: "componentId", kind: "component", label: "client" }, { key: "serviceId", kind: "text", label: "service" }, { key: "charId", kind: "text", label: "char" }],
+  },
+  {
+    type: "bt-unsubscribe", kind: "statement", category: "connectivity",
+    label: "Bluetooth unsubscribe {componentId} service {serviceId} char {charId}",
+    inputs: [{ key: "componentId", kind: "component", label: "client" }, { key: "serviceId", kind: "text", label: "service" }, { key: "charId", kind: "text", label: "char" }],
+  },
+  {
+    type: "bt-server-start", kind: "statement", category: "connectivity",
+    label: "Bluetooth Server start {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "server" }],
   },
   {
     type: "location-request", kind: "statement", category: "sensors",
@@ -182,6 +336,37 @@ export const STATEMENT_DEFS: BlockDef[] = [
       { key: "componentId", kind: "component", label: "target" },
     ],
   },
+  // TASK 58: 3D animation blocks — mirror 2D animation vocabulary for model3d
+  {
+    type: "play-animation3d", kind: "statement", category: "media",
+    label: "play 3D animation {animationId} on {componentId}",
+    inputs: [
+      { key: "animationId", kind: "text", label: "clip id" },
+      { key: "componentId", kind: "component", label: "target" },
+    ],
+  },
+  {
+    type: "stop-animation3d", kind: "statement", category: "media",
+    label: "stop 3D animation on {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "target" }],
+  },
+  {
+    type: "set-animation3d-param", kind: "statement", category: "media",
+    label: "set 3D animation parameter {name} of {componentId} to {value}",
+    inputs: [
+      { key: "name", kind: "text", label: "parameter" },
+      { key: "componentId", kind: "component", label: "target" },
+    ],
+    slots: [{ key: "value", label: "value" }],
+  },
+  {
+    type: "trigger-animation3d-param", kind: "statement", category: "media",
+    label: "trigger 3D animation parameter {name} of {componentId}",
+    inputs: [
+      { key: "name", kind: "text", label: "parameter" },
+      { key: "componentId", kind: "component", label: "target" },
+    ],
+  },
   {
     // SYSTEM 18: burst request — spawns real runtime particles on the
     // emitter, bounded by its maxParticles.
@@ -250,6 +435,41 @@ export const EXPRESSION_DEFS: BlockDef[] = [
     type: "tinydb-get", kind: "expression", category: "storage",
     label: "TinyDB value {key}",
     inputs: [{ key: "key", kind: "text", label: "key" }],
+  },
+  {
+    type: "tinydb-has", kind: "expression", category: "storage",
+    label: "TinyDB has {key}",
+    inputs: [{ key: "key", kind: "text", label: "key" }],
+  },
+  {
+    type: "file-get-text", kind: "expression", category: "storage",
+    label: "File text {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "file" }],
+  },
+  {
+    type: "file-get-name", kind: "expression", category: "storage",
+    label: "File name {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "file" }],
+  },
+  {
+    type: "file-get-size", kind: "expression", category: "storage",
+    label: "File size {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "file" }],
+  },
+  {
+    type: "file-get-type", kind: "expression", category: "storage",
+    label: "File type {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "file" }],
+  },
+  {
+    type: "clouddb-value", kind: "expression", category: "storage",
+    label: "CloudDB value {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "db" }],
+  },
+  {
+    type: "bt-data", kind: "expression", category: "connectivity",
+    label: "Bluetooth data {componentId}",
+    inputs: [{ key: "componentId", kind: "component", label: "client" }],
   },
   {
     type: "clock-now", kind: "expression", category: "sensors",

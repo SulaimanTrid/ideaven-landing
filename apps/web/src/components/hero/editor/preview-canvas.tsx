@@ -14,8 +14,13 @@ import type { EngineStatus } from "./types";
  */
 
 const GRAVITY = 1500; // px/s²
-const MOVE = 170; // px/s
+const MOVE = 170; // px/s target speed
+const ACCEL = 1500; // px/s² ground acceleration toward target
+const AIR_ACCEL = 1000; // px/s² air control
+const FRICTION = 2000; // px/s² deceleration when no input
 const JUMP = 480; // px/s
+const COYOTE = 0.09; // s of grace to jump after leaving a ledge
+const JUMP_BUFFER = 0.12; // s a jump press is remembered before landing
 const GROUND_Y = 170;
 
 const PLATFORMS = [
@@ -36,9 +41,11 @@ interface Player {
   vx: number;
   vy: number;
   facing: 1 | -1;
+  grounded: boolean;
+  coyote: number;
 }
 
-const START: Player = { x: 40, y: 130, vx: 0, vy: 0, facing: 1 }; // ground spawn: first walk catches coin 1
+const START: Player = { x: 40, y: 130, vx: 0, vy: 0, facing: 1, grounded: true, coyote: 0 }; // ground spawn: first walk catches coin 1
 
 type PreviewCanvasProps = {
   status: EngineStatus;
@@ -55,6 +62,8 @@ export function PreviewCanvas({ status, onScore, className }: PreviewCanvasProps
   const rafRef = useRef(0);
   const lastRef = useRef(0);
   const scoreRef = useRef(0);
+  const jumpBufferRef = useRef(0); // seconds of buffered jump remaining
+  const clockRef = useRef(0); // seconds since run start (drives coin bob)
 
   const score = collected.filter(Boolean).length;
 
@@ -64,6 +73,8 @@ export function PreviewCanvas({ status, onScore, className }: PreviewCanvasProps
     setCollected([false, false, false]);
     setCleared(false);
     scoreRef.current = 0;
+    jumpBufferRef.current = 0;
+    clockRef.current = 0;
     onScore(0);
   };
 
@@ -79,22 +90,43 @@ export function PreviewCanvas({ status, onScore, className }: PreviewCanvasProps
     const step = (now: number) => {
       const dt = Math.min((now - lastRef.current) / 1000, 0.05);
       lastRef.current = now;
+      clockRef.current += dt;
       const s = stateRef.current;
       const p = s.player;
 
-      p.vx = (keys.current.left ? -MOVE : 0) + (keys.current.right ? MOVE : 0);
-      if (p.vx !== 0) p.facing = p.vx > 0 ? 1 : -1;
-      p.vy += GRAVITY * dt;
+      // Horizontal: accelerate toward the target speed, decelerate with friction.
+      const dir = (keys.current.right ? 1 : 0) - (keys.current.left ? 1 : 0);
+      const target = dir * MOVE;
+      const rate = dir !== 0 ? (p.grounded ? ACCEL : AIR_ACCEL) : FRICTION;
+      if (p.vx < target) p.vx = Math.min(target, p.vx + rate * dt);
+      else if (p.vx > target) p.vx = Math.max(target, p.vx - rate * dt);
+      if (dir !== 0) p.facing = dir > 0 ? 1 : -1;
 
+      // Coyote time: refresh while grounded, otherwise count down.
+      p.coyote = p.grounded ? COYOTE : Math.max(0, p.coyote - dt);
+
+      // Jump buffering: a press is remembered briefly, fired when able.
+      if (jumpBufferRef.current > 0) jumpBufferRef.current = Math.max(0, jumpBufferRef.current - dt);
+      if (jumpBufferRef.current > 0 && p.coyote > 0) {
+        p.vy = -JUMP;
+        p.grounded = false;
+        p.coyote = 0;
+        jumpBufferRef.current = 0;
+      }
+
+      p.vy += GRAVITY * dt;
       p.x = Math.max(0, Math.min(300, p.x + p.vx * dt));
 
       // Vertical: integrate, then resolve ground/platform landings.
       p.y += p.vy * dt;
       const feet = p.y + 20;
+      const wasGrounded = p.grounded;
+      p.grounded = false;
       const onGround = feet >= GROUND_Y && p.vy >= 0;
       if (onGround) {
         p.y = GROUND_Y - 20;
         p.vy = 0;
+        p.grounded = true;
       }
       for (const platform of PLATFORMS) {
         const withinX = p.x + 16 > platform.x && p.x + 4 < platform.x + platform.w;
@@ -102,11 +134,16 @@ export function PreviewCanvas({ status, onScore, className }: PreviewCanvasProps
         if (withinX && landing) {
           p.y = platform.y - 20;
           p.vy = 0;
+          p.grounded = true;
         }
+      }
+      if (wasGrounded && !p.grounded && p.vy >= 0) {
+        // just walked off a ledge — coyote window already primed above
       }
       if (p.y > 220) {
         p.y = -20; // fell out — respawn at the top like a forgiving platformer
         p.vy = 0;
+        p.grounded = false;
       }
 
       // Coin pickup.
@@ -141,7 +178,7 @@ export function PreviewCanvas({ status, onScore, className }: PreviewCanvasProps
       if (["arrowright", "d"].includes(key)) { keys.current.right = true; event.preventDefault(); }
       if (["arrowup", "w", " "].includes(key)) {
         event.preventDefault();
-        if (stateRef.current.player.vy === 0) stateRef.current.player.vy = -JUMP;
+        jumpBufferRef.current = JUMP_BUFFER;
       }
     };
     const up = (event: KeyboardEvent) => {
@@ -159,7 +196,7 @@ export function PreviewCanvas({ status, onScore, className }: PreviewCanvasProps
   }, [status, cleared]);
 
   const jump = () => {
-    if (status === "running" && stateRef.current.player.vy === 0) stateRef.current.player.vy = -JUMP;
+    if (status === "running") jumpBufferRef.current = JUMP_BUFFER;
   };
   const hold = (side: "left" | "right", down: boolean) => {
     keys.current[side] = down;
@@ -188,10 +225,10 @@ export function PreviewCanvas({ status, onScore, className }: PreviewCanvasProps
       </div>
 
         <div className="flex justify-center">
-        <DeviceFrame kind="phone">
+        <div className="w-full max-w-[320px] overflow-hidden rounded-[18px] border border-line bg-[#0c0f17] shadow-[0_12px_32px_rgba(0,0,0,0.28)]">
         <svg
-          viewBox="0 0 320 200"
-          className="block w-full rounded-[14px]"
+         viewBox="0 0 320 200"
+         className="block w-full"
           role="img"
           aria-label={`Playable platformer preview: move with arrow keys, collect three coins. Score ${score} of ${COINS.length}.`}
         >
@@ -202,7 +239,10 @@ export function PreviewCanvas({ status, onScore, className }: PreviewCanvasProps
           </defs>
 
           <rect width="320" height="200" fill="#0c0f17" />
-          <rect width="320" height="200" fill="url(#demo-grid)" />
+          {/* parallax grid — drifts slightly against the player for depth */}
+          <g transform={`translate(${-player.x * 0.04}, 0)`}>
+            <rect x="-16" width="352" height="200" fill="url(#demo-grid)" />
+          </g>
 
           {/* ground */}
           <rect x="0" y={GROUND_Y} width="320" height="30" fill="#151b29" />
@@ -216,12 +256,12 @@ export function PreviewCanvas({ status, onScore, className }: PreviewCanvasProps
             </g>
           ))}
 
-          {/* coins (disappear when collected) */}
+          {/* coins (bob gently, disappear when collected) */}
           {COINS.map((coin, index) =>
             collected[index] ? null : (
               <g key={index}>
-                <circle cx={coin.cx} cy={coin.cy} r="5" fill="var(--color-amber)" />
-                <circle cx={coin.cx} cy={coin.cy} r="2" fill="rgb(10 12 18 / 0.35)" />
+                <circle cx={coin.cx} cy={coin.cy + Math.sin(clockRef.current * 4 + index * 1.3) * 2} r="5" fill="var(--color-amber)" />
+                <circle cx={coin.cx} cy={coin.cy + Math.sin(clockRef.current * 4 + index * 1.3) * 2} r="2" fill="rgb(10 12 18 / 0.35)" />
               </g>
             ),
           )}
@@ -244,6 +284,8 @@ export function PreviewCanvas({ status, onScore, className }: PreviewCanvasProps
 
           {/* HUD */}
           <text
+            key={score}
+            className="score-pop"
             x="12"
             y="21"
             fill="#a9b0c2"
@@ -267,7 +309,7 @@ export function PreviewCanvas({ status, onScore, className }: PreviewCanvasProps
             </text>
           ) : null}
         </svg>
-        </DeviceFrame>
+        </div>
         </div>
 
       {/* Touch controls (also usable with a mouse) */}

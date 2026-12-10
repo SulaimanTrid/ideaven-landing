@@ -46,19 +46,19 @@ async function loadDiscussions(slug: string): Promise<CommunityPost[]> {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const publication = await load(slug).catch(() => null);
-  if (!publication) return { title: "Not published — Ideaven" };
+  if (!publication) return { title: "Not published" };
   // TASK 65 §31/§42: public-safe fields only (name, type, description).
   const description =
     publication.description || `An interactive ${engineIdentityLabel(publication.type)} built with Ideaven.`;
-  return {
-    title: `IDEAVEN — ${publication.name}`,
-    description,
-    openGraph: {
-      title: `IDEAVEN — ${publication.name}`,
-      description,
-      type: "website",
-    },
-  };
+return {
+title: `${publication.name} | IDEAVEN`,
+description,
+openGraph: {
+title: `${publication.name} | IDEAVEN`,
+description,
+type: "website",
+},
+};
 }
 
 export default async function PublishedProjectPage({ params }: PageProps) {
@@ -109,7 +109,7 @@ export default async function PublishedProjectPage({ params }: PageProps) {
           <RemixButton slug={publication.slug} />
         </div>
 
-        <LiveApp model={publication.model} />
+        <LiveApp model={publication.model} projectId={publication.projectId} />
 
         <ProjectDiscussions slug={publication.slug} discussions={discussions} />
       </main>

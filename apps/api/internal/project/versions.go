@@ -29,6 +29,7 @@ type Version struct {
 	Origin    string // "edit" | "ai": how the snapshotted state came to be
 	Size      int
 	CreatedAt time.Time
+	Model     []byte // populated only when explicitly fetched
 }
 
 // InsertVersion stores one model snapshot labelled with its origin.
@@ -122,6 +123,51 @@ func (s *Store) FindVersionForOwner(ctx context.Context, ownerID, projectID, ver
 		return nil, nil, fmt.Errorf("project: find version: %w", err)
 	}
 	return &v, model, nil
+}
+
+// GetVersionAtRevision fetches the version snapshot where the model's revision matches.
+// Returns the latest version with revision <= targetRevision.
+func (s *Store) GetVersionAtRevision(ctx context.Context, projectID string, targetRevision int) (*Version, error) {
+	// We need to find the version where the model's revision matches targetRevision
+	// Since versions are stored with their model, we need to scan through them
+	// For efficiency, we'll get the latest versions and check their model revision
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT v.id, v.project_id, v.origin, v.size, v.created_at, v.model
+		FROM project_versions v
+		WHERE v.project_id = $1
+		ORDER BY v.created_at DESC, v.id DESC
+		LIMIT 100`, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("project: get version at revision: %w", err)
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var v Version
+		var model []byte
+		if err := rows.Scan(&v.ID, &v.ProjectID, &v.Origin, &v.Size, &v.CreatedAt, &model); err != nil {
+			return nil, fmt.Errorf("project: get version at revision scan: %w", err)
+		}
+		// Check the model's revision
+		var m struct {
+			Revision int `json:"revision"`
+		}
+		if err := json.Unmarshal(model, &m); err != nil {
+			continue
+		}
+		if m.Revision == targetRevision {
+			v.Model = model
+			return &v, nil
+		}
+		// If we've gone past the target revision, stop
+		if m.Revision < targetRevision {
+			break
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("project: get version at revision rows: %w", err)
+	}
+	return nil, ErrNotFound
 }
 
 // ---- service -----------------------------------------------------------------

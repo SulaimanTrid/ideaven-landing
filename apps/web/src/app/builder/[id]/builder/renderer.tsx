@@ -308,7 +308,11 @@ export function ComponentNode({
     ...cssFor(styles),
     position: "relative",
     outline: selected ? "2px solid #8f7bff" : undefined,
-    outlineOffset: selected ? 1 : undefined,
+    outlineOffset: selected ? 2 : undefined,
+    boxShadow: selected
+      ? "0 0 0 1px #8f7bff, 0 0 12px -2px rgb(143 123 255 / 0.4)"
+      : undefined,
+    transition: "outline 120ms var(--ease-enter), box-shadow 120ms var(--ease-enter)",
   };
 
   const handlers = {
@@ -330,7 +334,8 @@ export function ComponentNode({
   switch (node.type) {
     case "column":
     case "container":
-    case "card":
+    case "card": {
+      const isEmpty = children.length === 0;
       return (
         <div
           {...handlers}
@@ -342,36 +347,71 @@ export function ComponentNode({
             minWidth: 0,
           }}
         >
-          {children.map((child) => (
-            <ComponentNode
-              key={child.id}
-              node={child}
-              screenId={screenId}
-              parentId={node.id}
-              parentAxis="v"
-            />
-          ))}
+          {isEmpty ? (
+            <div
+              className="flex-1 flex items-center justify-center p-4"
+              style={{
+                border: "1px dashed rgb(143 123 255 / 0.3)",
+                borderRadius: "inherit",
+                margin: -1,
+              }}
+              aria-hidden="true"
+            >
+              <span className="text-[11px] font-mono text-mist uppercase tracking-[0.1em]">
+                {node.type === "card" ? "Card" : "Column"} · empty
+              </span>
+            </div>
+          ) : (
+            children.map((child) => (
+              <ComponentNode
+                key={child.id}
+                node={child}
+                screenId={screenId}
+                parentId={node.id}
+                parentAxis="v"
+              />
+            ))
+          )}
           <DropLine containerId={node.id} screenId={screenId} />
         </div>
       );
-    case "row":
+    }
+    case "row": {
+      const isEmpty = children.length === 0;
       return (
         <div
           {...handlers}
           style={{ ...interactive, display: "flex", flexDirection: "row", minWidth: 0 }}
         >
-          {children.map((child) => (
-            <ComponentNode
-              key={child.id}
-              node={child}
-              screenId={screenId}
-              parentId={node.id}
-              parentAxis="h"
-            />
-          ))}
+          {isEmpty ? (
+            <div
+              className="flex-1 flex items-center justify-center p-4"
+              style={{
+                border: "1px dashed rgb(143 123 255 / 0.3)",
+                borderRadius: "inherit",
+                margin: -1,
+              }}
+              aria-hidden="true"
+            >
+              <span className="text-[11px] font-mono text-mist uppercase tracking-[0.1em]">
+                Row · empty
+              </span>
+            </div>
+          ) : (
+            children.map((child) => (
+              <ComponentNode
+                key={child.id}
+                node={child}
+                screenId={screenId}
+                parentId={node.id}
+                parentAxis="h"
+              />
+            ))
+          )}
           <DropLine containerId={node.id} screenId={screenId} />
         </div>
       );
+    }
     case "text":
       return (
         <div {...handlers} style={{ ...interactive, whiteSpace: "pre-wrap", minWidth: 0 }}>
@@ -523,40 +563,94 @@ export function ComponentNode({
           }}
         />
       );
-    case "h-scroll":
+    case "h-scroll": {
+      const isEmpty = children.length === 0;
       return (
         <div
           {...handlers}
           style={{ ...interactive, display: "flex", flexDirection: "row", overflowX: "auto", overflowY: "hidden", minWidth: 0 }}
         >
-          {children.map((child) => (
-            <ComponentNode key={child.id} node={child} screenId={screenId} parentId={node.id} parentAxis="h" />
-          ))}
+          {isEmpty ? (
+            <div
+              className="flex-1 flex items-center justify-center p-4 min-w-[200px]"
+              style={{
+                border: "1px dashed rgb(143 123 255 / 0.3)",
+                borderRadius: "inherit",
+                margin: -1,
+              }}
+              aria-hidden="true"
+            >
+              <span className="text-[11px] font-mono text-mist uppercase tracking-[0.1em]">
+                H-Scroll · empty
+              </span>
+            </div>
+          ) : (
+            children.map((child) => (
+              <ComponentNode key={child.id} node={child} screenId={screenId} parentId={node.id} parentAxis="h" />
+            ))
+          )}
           <DropLine containerId={node.id} screenId={screenId} />
         </div>
       );
-    case "v-scroll":
+    }
+    case "v-scroll": {
+      const isEmpty = children.length === 0;
       return (
         <div
           {...handlers}
           style={{ ...interactive, display: "flex", flexDirection: "column", overflowY: "auto", overflowX: "hidden", minWidth: 0 }}
         >
-          {children.map((child) => (
-            <ComponentNode key={child.id} node={child} screenId={screenId} parentId={node.id} parentAxis="v" />
-          ))}
+          {isEmpty ? (
+            <div
+              className="flex-1 flex items-center justify-center p-4"
+              style={{
+                border: "1px dashed rgb(143 123 255 / 0.3)",
+                borderRadius: "inherit",
+                margin: -1,
+              }}
+              aria-hidden="true"
+            >
+              <span className="text-[11px] font-mono text-mist uppercase tracking-[0.1em]">
+                V-Scroll · empty
+              </span>
+            </div>
+          ) : (
+            children.map((child) => (
+              <ComponentNode key={child.id} node={child} screenId={screenId} parentId={node.id} parentAxis="v" />
+            ))
+          )}
           <DropLine containerId={node.id} screenId={screenId} />
         </div>
       );
+    }
     case "table": {
       const columns = typeof props.columns === "number" && props.columns > 0 ? props.columns : 2;
+      const isEmpty = children.length === 0;
       return (
         <div
           {...handlers}
           style={{ ...interactive, display: "grid", gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, minWidth: 0 }}
         >
-          {children.map((child) => (
-            <ComponentNode key={child.id} node={child} screenId={screenId} parentId={node.id} parentAxis="v" />
-          ))}
+          {isEmpty ? (
+            <div
+              className="flex-1 flex items-center justify-center p-4"
+              style={{
+                border: "1px dashed rgb(143 123 255 / 0.3)",
+                borderRadius: "inherit",
+                margin: -1,
+                gridColumn: `1 / -1`,
+              }}
+              aria-hidden="true"
+            >
+              <span className="text-[11px] font-mono text-mist uppercase tracking-[0.1em]">
+                Table · empty
+              </span>
+            </div>
+          ) : (
+            children.map((child) => (
+              <ComponentNode key={child.id} node={child} screenId={screenId} parentId={node.id} parentAxis="v" />
+            ))
+          )}
           <DropLine containerId={node.id} screenId={screenId} />
         </div>
       );
@@ -569,7 +663,7 @@ export function ComponentNode({
       return (
         <div {...handlers} style={{ ...interactive, alignSelf: "stretch", overflowY: "auto" }}>
           {items.length === 0 ? (
-            <div style={{ padding: 12, color: "#9aa1b2", fontSize: 13 }}>ListView — add items in the inspector</div>
+            <div style={{ padding: 12, color: "#9aa1b2", fontSize: 13 }}>ListView: add items in the inspector</div>
           ) : (
             items.map((item, index) => (
               <div
@@ -626,7 +720,7 @@ export function ComponentNode({
               color: isDesigned ? "#8a6d1a" : "#5b6478",
               fontSize: 11.5,
             }}
-            title={def.designed ?? `${def.label} — non-visible component; drive it with blocks`}
+            title={def.designed ?? `${def.label}: non-visible component; drive it with blocks`}
           >
             <span style={{ fontFamily: "monospace", letterSpacing: "0.06em" }}>
               ◈ {def.label}

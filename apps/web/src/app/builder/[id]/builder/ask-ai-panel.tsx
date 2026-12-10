@@ -1,10 +1,11 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AI_INSUFFICIENT_CREDITS,
   aiApi,
   type AICredits,
+  type AIMeta,
   type InsufficientCreditsData,
 } from "@/lib/api";
 import { applyAIOperations, type AIOperation } from "@/lib/project-model/ai-apply";
@@ -12,7 +13,7 @@ import { collectModelDiagnostics } from "@/lib/project-model/diagnostics";
 import { useBuilder } from "./builder-context";
 import type { ProjectModelComponent, PropsMap } from "@/types/project";
 import { ApiError } from "@/types/auth";
-import { useI18n } from "@/lib/i18n/i18n";
+import { useI18n, type TranslationKey } from "@/lib/i18n/i18n";
 import { CREDITS_UPDATED_EVENT } from "@/components/credits/credit-purchase-modal";
 import { IconCheck, IconClose, IconSparkle } from "@/components/visuals/icons";
 
@@ -33,7 +34,19 @@ interface Turn {
   text: string;
   operations?: AIOperation[];
   status?: "proposed" | "applied" | "cancelled" | "failed";
+  meta?: AIMeta;
 }
+
+// Model tiers the user may pick. Expert is restricted: the backend rejects it
+// unless the workspace explicitly enables it, so the control is shown disabled
+// with a lock hint rather than silently escalating spend.
+const TIERS: { id: string; key: TranslationKey }[] = [
+  { id: "auto", key: "ai.tierAuto" },
+  { id: "economy", key: "ai.tierEconomy" },
+  { id: "standard", key: "ai.tierStandard" },
+  { id: "advanced", key: "ai.tierAdvanced" },
+  { id: "expert", key: "ai.tierExpert" },
+];
 
 const SUGGESTIONS = [
   "Create a login screen with email and password fields",
@@ -58,6 +71,7 @@ export function AskAIPanel({
   const { t } = useI18n();
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tier, setTier] = useState("auto");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [credits, setCredits] = useState<AICredits | null>(null);
   // The request the server blocked on empty credits. It is retried ONLY when
@@ -141,14 +155,14 @@ export function AskAIPanel({
       setTurns((current) => [...current, { role: "user", text: request }]);
       setBusy(true);
       try {
-        const response = await aiApi.command(project.id, request, buildContext());
+        const response = await aiApi.command(project.id, request, buildContext(), tier);
         blockedPromptRef.current = null;
         // A successful command drew from the ledger — keep the balance badge
         // honest immediately.
         reloadCredits();
         setTurns((current) => [
           ...current,
-          { role: "ai", text: response.explanation, operations: response.operations, status: "proposed" },
+          { role: "ai", text: response.explanation, operations: response.operations, status: "proposed", meta: response.meta },
         ]);
       } catch (err) {
         if (err instanceof ApiError && err.code === AI_INSUFFICIENT_CREDITS) {
@@ -177,7 +191,7 @@ export function AskAIPanel({
         setBusy(false);
       }
     },
-    [busy, project.id, buildContext, reloadCredits, onInsufficientCredits, t],
+    [busy, project.id, buildContext, reloadCredits, onInsufficientCredits, t, tier],
   );
 
   // Direct re-try (TASK 12): after a VERIFIED purchase the modal's
@@ -291,7 +305,7 @@ export function AskAIPanel({
           type="button"
           aria-label="Close Ask AI"
           onClick={onClose}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
         >
           <IconClose size={15} />
         </button>
@@ -311,7 +325,7 @@ export function AskAIPanel({
                   key={suggestion}
                   type="button"
                   onClick={() => setPrompt(suggestion)}
-                  className="rounded-lg border border-line bg-card px-3 py-2 text-left text-[12px] text-fog transition-colors hover:border-violet/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="rounded-lg border border-line bg-card px-3 py-2 text-left text-[12px] text-fog transition-colors hover:border-violet/50 hover:text-ink focus-ring-violet"
                 >
                   {suggestion}
                 </button>
@@ -339,6 +353,29 @@ export function AskAIPanel({
                     {turn.text}
                   </p>
 
+                  {turn.meta ? (
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 font-mono text-[10px] text-mist">
+                      <span className="text-violet">{t(turn.meta.tier === "expert" ? "ai.tierExpert" : turn.meta.tier === "advanced" ? "ai.tierAdvanced" : turn.meta.tier === "economy" ? "ai.tierEconomy" : "ai.tierStandard")}</span>
+                      <span aria-hidden>·</span>
+                      <span title={t("ai.activeModel")}>{turn.meta.model}</span>
+                      <span aria-hidden>·</span>
+                      <span>
+                        {turn.meta.inputTokens + turn.meta.outputTokens} {t("ai.tokens")}
+                      </span>
+                      {turn.meta.costKnown ? (
+                        <>
+                          <span aria-hidden>·</span>
+                          <span title={t("ai.actualCost")}>${turn.meta.costUsd.toFixed(6)}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span aria-hidden>·</span>
+                          <span title={t("ai.costUnknown")}>{t("ai.costUnknown")}</span>
+                        </>
+                      )}
+                    </p>
+                  ) : null}
+
                   {turn.operations && turn.status === "proposed" ? (
                     <div className="rounded-xl border border-violet/30 bg-violet/[0.06] p-3">
                       <p className="font-mono text-[10px] tracking-[0.14em] text-mist uppercase">
@@ -355,14 +392,14 @@ export function AskAIPanel({
                         <button
                           type="button"
                           onClick={() => applyTurn(index)}
-                          className="h-8 flex-1 rounded-lg bg-violet-deep text-[12px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                          className="h-8 flex-1 rounded-lg bg-violet-deep text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
                         >
                           Apply changes
                         </button>
                         <button
                           type="button"
                           onClick={() => cancelTurn(index)}
-                          className="h-8 rounded-lg border border-line px-3 text-[12px] text-fog transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                          className="h-8 rounded-lg border border-line px-3 text-[12px] text-fog transition-colors hover:text-ink focus-ring-violet"
                         >
                           Cancel
                         </button>
@@ -392,6 +429,31 @@ export function AskAIPanel({
           void send();
         }}
       >
+        <div className="mb-2 flex items-center gap-1" role="radiogroup" aria-label={t("ai.modelTier")}>
+          <span className="mr-1 text-[10.5px] text-mist">{t("ai.modelTier")}</span>
+          {TIERS.map((option) => {
+            const locked = option.id === "expert";
+            const active = tier === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                disabled={locked || busy}
+                title={locked ? t("ai.expertLocked") : undefined}
+                onClick={() => setTier(option.id)}
+                className={`h-6 rounded-md border px-2 text-[10.5px] transition-colors focus-ring-violet ${
+                  active
+                    ? "border-violet/60 bg-violet/15 text-ink"
+                    : "border-line text-fog hover:text-ink"
+                } ${locked ? "cursor-not-allowed opacity-40" : ""}`}
+              >
+                {t(option.key)}
+              </button>
+            );
+          })}
+        </div>
         <div className="flex items-end gap-2">
           <textarea
             value={prompt}
@@ -405,12 +467,12 @@ export function AskAIPanel({
             rows={2}
             placeholder={screen ? `What should ${screen.name} do?` : "Describe your idea…"}
             aria-label="Ask AI"
-            className="min-h-0 flex-1 resize-none rounded-lg border border-line bg-card px-3 py-2 text-[13px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="min-h-0 flex-1 resize-none rounded-lg border border-line bg-card px-3 py-2 text-[13px] text-ink placeholder:text-mist focus-ring-violet"
           />
           <button
             type="submit"
             disabled={busy || prompt.trim() === ""}
-            className="h-9 shrink-0 rounded-lg bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+            className="h-9 shrink-0 rounded-lg bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:opacity-40"
           >
             {busy ? "…" : "Send"}
           </button>

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import { collectModelDiagnostics } from "@/lib/project-model/diagnostics";
@@ -9,7 +9,7 @@ import { IconSparkle } from "@/components/visuals/icons";
 
 /**
  * The bottom diagnostics panel (spec §30/§54): live model diagnostics plus
- * Code-mode parse diagnostics, severity counts ("{t("builder.noErrors")} 🎉" when
+ * Code-mode parse diagnostics, severity counts ("{t("builder.noErrors")} ðŸŽ‰" when
  * healthy), and click-to-source navigation into Blocks or Code.
  *
  * Auto-Fix (§AI-recheck): "Fix with AI" sends the current errors/warnings to
@@ -124,7 +124,7 @@ export function DiagnosticsPanel({ onRequestAIFix }: { onRequestAIFix?: (prompt:
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           title={open ? "Collapse diagnostics" : "Open diagnostics"}
-          className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 text-[12px] font-medium text-fog transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="flex shrink-0 items-center gap-2 rounded-md px-1.5 py-1 text-[12px] font-medium text-fog transition-colors hover:text-ink focus-ring-violet"
         >
           <svg
             width="12"
@@ -153,7 +153,7 @@ export function DiagnosticsPanel({ onRequestAIFix }: { onRequestAIFix?: (prompt:
                   ? "Nothing to fix — diagnostics are healthy"
                   : "Ask the AI to propose fixes for these diagnostics"
               }
-              className="flex items-center gap-1 rounded-md border border-violet/40 px-2 py-0.5 text-violet transition-colors hover:bg-violet/10 disabled:border-line disabled:text-mist disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="flex items-center gap-1 rounded-md border border-violet/40 px-2 py-0.5 text-violet transition-colors hover:bg-violet/10 disabled:border-line disabled:text-mist disabled:hover:bg-transparent focus-ring-violet"
             >
               <IconSparkle size={11} />
               Fix with AI
@@ -169,7 +169,7 @@ export function DiagnosticsPanel({ onRequestAIFix }: { onRequestAIFix?: (prompt:
       {open ? (
         <div className="h-[132px] overflow-y-auto px-3 py-2">
           {all.length === 0 ? (
-            <p className="py-4 text-center text-[12.5px] text-mist">{t("builder.noErrors")} 🎉</p>
+            <p className="py-4 text-center text-[12.5px] text-mist">{t("builder.noErrors")} ðŸŽ‰</p>
           ) : visible.length === 0 ? (
             <p className="py-4 text-center text-[12.5px] text-mist">
               No {filter} diagnostics.
@@ -181,7 +181,7 @@ export function DiagnosticsPanel({ onRequestAIFix }: { onRequestAIFix?: (prompt:
                   <button
                     type="button"
                     onClick={() => goTo(item)}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[12px] transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[12px] transition-colors hover:bg-surface focus-ring-violet"
                   >
                     <span
                       aria-hidden="true"
@@ -227,7 +227,7 @@ function FilterChip({
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "rounded-md px-1.5 py-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint",
+        "rounded-md px-1.5 py-0.5 transition-colors focus-ring-violet",
         active ? "bg-surface-strong text-ink" : "text-mist hover:text-fog",
       )}
     >

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useBuilder, type DropSpot } from "./builder-context";
@@ -57,7 +57,7 @@ export function BuilderCanvas() {
   const surfaceRef = useRef<HTMLDivElement>(null);
   // TASK 58: ONE scale owner. The rendered device unit (frame + bezel +
   // shell chrome) is MEASURED at native size; the layout spacer reserves
-  // exactly measuredSize × scale, and the unit itself carries the single
+  // exactly measuredSize Ã— scale, and the unit itself carries the single
   // transform. No double scaling, no bezel overflow, no negative margins.
   const unitRef = useRef<HTMLDivElement>(null);
   const [unitSize, setUnitSize] = useState<{ w: number; h: number } | null>(null);
@@ -242,7 +242,7 @@ export function BuilderCanvas() {
                           index: screen.components.length,
                         })
                       }
-                      className="rounded-lg border border-line bg-card px-3 py-1.5 text-[12px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                      className="rounded-lg border border-line bg-card px-3 py-1.5 text-[12px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-ring-violet"
                     >
                       {type === "cube3d" ? "Cube" : type === "sphere3d" ? "Sphere" : "Plane"}
                     </button>
@@ -275,7 +275,7 @@ export function BuilderCanvas() {
                 actions.updatePreviewSettings({ device: d.id as ViewportDevice });
               }}
               aria-pressed={device === d.id}
-              className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+              className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors focus-ring-violet ${
                 device === d.id ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
               }`}
             >
@@ -292,11 +292,11 @@ export function BuilderCanvas() {
                 onClick={() => setSnap((value) => !value)}
                 aria-pressed={snap}
                 title="Snap entity positions to a 10px grid"
-                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                   snap ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                 }`}
               >
-                ⌗ {snap ? t("builder.snapOn") : t("builder.snapOff")}
+                âŒ— {snap ? t("builder.snapOn") : t("builder.snapOff")}
               </button>
               {/* TASK 62 §24: authoring grid visibility — editor preference. */}
               <button
@@ -305,18 +305,18 @@ export function BuilderCanvas() {
                 onClick={() => setGridVisible((value) => !value)}
                 aria-pressed={gridVisible}
                 title="Show the authoring grid"
-                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                   gridVisible ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                 }`}
               >
-                ▦ Grid
+                â–¦ Grid
               </button>
               <button
                 type="button"
                 onClick={() => setShowSorting((value) => !value)}
                 aria-pressed={showSorting}
                 title="Show each entity's rendering layer and order (back-to-front)"
-                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                   showSorting ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                 }`}
               >
@@ -330,11 +330,11 @@ export function BuilderCanvas() {
                 onClick={() => setShowCollisions((value) => !value)}
                 aria-pressed={showCollisions}
                 title="Show collision boxes (debug)"
-                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                   showCollisions ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                 }`}
               >
-                ⊞ Colliders
+                âŠž Colliders
               </button>
               <button
                 type="button"
@@ -342,11 +342,11 @@ export function BuilderCanvas() {
                 onClick={() => setShowTriggers((value) => !value)}
                 aria-pressed={showTriggers}
                 title="Show trigger areas (debug)"
-                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                   showTriggers ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                 }`}
               >
-                ⬚ Triggers
+                â¬š Triggers
               </button>
               <button
                 type="button"
@@ -354,11 +354,11 @@ export function BuilderCanvas() {
                 onClick={() => setShowTileCollision((value) => !value)}
                 aria-pressed={showTileCollision}
                 title="Show solid tile cells (debug)"
-                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                   showTileCollision ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                 }`}
               >
-                ▩ Tile solids
+                â–© Tile solids
               </button>
               {tilemapSelected ? (
                 <div
@@ -368,11 +368,11 @@ export function BuilderCanvas() {
                 >
                   {(
                     [
-                      { id: "select", label: "Select", glyph: "⬉" },
-                      { id: "paint", label: "Paint", glyph: "▦" },
-                      { id: "erase", label: "Erase", glyph: "⌫" },
-                      { id: "fill", label: "Fill", glyph: "▨" },
-                      { id: "erasefill", label: "Erase fill", glyph: "▢" },
+                      { id: "select", label: "Select", glyph: "â¬‰" },
+                      { id: "paint", label: "Paint", glyph: "â–¦" },
+                      { id: "erase", label: "Erase", glyph: "âŒ«" },
+                      { id: "fill", label: "Fill", glyph: "â–¨" },
+                      { id: "erasefill", label: "Erase fill", glyph: "â–¢" },
                     ] as const
                   ).map((item) => (
                     <button
@@ -387,7 +387,7 @@ export function BuilderCanvas() {
                             ? "Erase fill — clear a contiguous painted region"
                             : `${item.label} tiles — click or drag across the tilemap`
                       }
-                      className={`h-6 rounded px-2 text-[11.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                      className={`h-6 rounded px-2 text-[11.5px] font-medium transition-colors focus-ring-violet ${
                         sceneTool === item.id
                           ? item.id === "erase" || item.id === "erasefill"
                             ? "bg-rose/20 text-rose"
@@ -415,7 +415,7 @@ export function BuilderCanvas() {
                       aria-label={`Tile ${value}`}
                       title={`Paint with tile ${value}`}
                       style={{ background: tileColorAt(tilemapComponent.props, value) }}
-                      className={`h-4 w-4 rounded-sm border transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                      className={`h-4 w-4 rounded-sm border transition-shadow focus-ring-violet ${
                         safeActiveTile === value
                           ? "border-white/90 shadow-[0_0_0_2px_rgb(143_123_255/0.9)]"
                           : "border-white/25"
@@ -436,9 +436,9 @@ export function BuilderCanvas() {
               }}
               aria-pressed={orientation === "landscape"}
               title={t("viewport.orientation")}
-              className="mr-2 h-7 rounded-md border border-line px-2 text-[12px] font-medium text-fog transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="mr-2 h-7 rounded-md border border-line px-2 text-[12px] font-medium text-fog transition-colors hover:text-ink focus-ring-violet"
             >
-              {orientation === "portrait" ? `▯ ${t("viewport.portrait")}` : `▭ ${t("viewport.landscape")}`}
+              {orientation === "portrait" ? `â–¯ ${t("viewport.portrait")}` : `â–­ ${t("viewport.landscape")}`}
             </button>
           ) : null}
           {/* TASK 62 §30/§40: Play enters the real preview run (transient
@@ -450,9 +450,9 @@ export function BuilderCanvas() {
               data-play-button="true"
               onClick={() => setMode("preview")}
               title="Play — run this scene in the live preview"
-              className="mr-2 h-7 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="mr-2 h-7 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
             >
-              ▶ Play
+              â–¶ Play
             </button>
           ) : null}
           <button
@@ -460,9 +460,9 @@ export function BuilderCanvas() {
             aria-label="Zoom out"
             disabled={zoom === "fit" && fitScale <= 0.25}
             onClick={() => setZoom((z) => clampScale((z === "fit" ? fitScale : z) - 0.1))}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet disabled:opacity-40"
           >
-            −
+            âˆ’
           </button>
           <span className="w-12 text-center font-mono text-[11px] text-mist">
             {Math.round(scale * 100)}%
@@ -472,7 +472,7 @@ export function BuilderCanvas() {
             aria-label="Zoom in"
             disabled={zoom !== "fit" && zoom >= 1.5}
             onClick={() => setZoom((z) => clampScale((z === "fit" ? fitScale : z) + 0.1))}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet disabled:opacity-40"
           >
             +
           </button>
@@ -480,7 +480,7 @@ export function BuilderCanvas() {
             type="button"
             onClick={() => setZoom("fit")}
             aria-pressed={zoom === "fit"}
-            className={`ml-1 rounded-md px-2 py-1 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+            className={`ml-1 rounded-md px-2 py-1 text-[12px] font-medium transition-colors focus-ring-violet ${
               zoom === "fit" ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
             }`}
           >
@@ -535,13 +535,18 @@ export function BuilderCanvas() {
                 gap: 0,
               }}
             >
-              {screen.components.length === 0 ? (
+{screen.components.length === 0 ? (
                 isGame ? (
-                  <div className="flex flex-1 select-none flex-col items-center justify-center gap-3 p-8">
-                    <p className="text-center text-[13px] font-medium leading-6 text-[#c9cede]">
-                      Create your first game object
-                    </p>
-                    <div className="flex gap-1.5">
+                  <div className="flex flex-1 select-none flex-col items-center justify-center gap-4 p-10">
+                    <div className="w-full max-w-xs">
+                      <p className="text-center text-[14px] font-medium leading-6 text-[#c9cede]">
+                        Create your first game object
+                      </p>
+                      <p className="mt-2 text-center text-[12px] leading-5 text-[#9aa1b2]">
+                        Choose a starter entity or drag from the Game Entities palette
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap justify-center gap-2">
                       {(["player", "sprite", "platform"] as const).map((type) => (
                         <button
                           key={type}
@@ -554,24 +559,27 @@ export function BuilderCanvas() {
                               index: screen.components.length,
                             });
                           }}
-                          className="rounded-lg border border-line bg-[#12151f] px-3 py-1.5 text-[12px] font-medium text-[#c9cede] transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                          className="rounded-lg border border-line bg-[#12151f] px-4 py-2 text-[12.5px] font-medium text-[#c9cede] transition-colors hover:border-violet hover:text-violet focus-ring-violet"
                         >
                           {type === "player" ? "Player" : type === "sprite" ? "Sprite" : "Platform"}
                         </button>
                       ))}
                     </div>
-                    <p className="text-[10.5px] leading-4 text-[#9aa1b2]">or drag from Game Entities</p>
-                    {/* TASK 62 §31: the second layer of guidance. */}
-                    <p className="text-center text-[10.5px] leading-4 text-[#9aa1b2]">
+                    <p className="text-center text-[11px] leading-5 text-[#9aa1b2]">
                       Build your scene → add graphics → add logic → press <span className="font-semibold text-[#c9cede]">Play</span>.
                     </p>
                   </div>
                 ) : (
-                  <div className="flex flex-1 select-none flex-col items-center justify-center gap-3 p-8">
-                    <p className="text-center text-[13px] font-medium leading-6 text-[#9aa1b2]">
-                      Create your first component
-                    </p>
-                    <div className="flex gap-1.5">
+                  <div className="flex flex-1 select-none flex-col items-center justify-center gap-4 p-10">
+                    <div className="w-full max-w-xs">
+                      <p className="text-center text-[14px] font-medium leading-6 text-[#9aa1b2]">
+                        Create your first component
+                      </p>
+                      <p className="mt-2 text-center text-[12px] leading-5 text-[#9aa1b2]">
+                        Choose a starter component or drag from the User Interface palette
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap justify-center gap-2">
                       {(["button", "text", "image"] as const).map((type) => (
                         <button
                           key={type}
@@ -584,13 +592,15 @@ export function BuilderCanvas() {
                               index: screen.components.length,
                             });
                           }}
-                          className="rounded-lg border border-line bg-panel px-3 py-1.5 text-[12px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                          className="rounded-lg border border-line bg-panel px-4 py-2 text-[12.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-ring-violet"
                         >
                           {type === "button" ? "Button" : type === "text" ? "Text" : "Image"}
                         </button>
                       ))}
                     </div>
-                    <p className="text-[10.5px] leading-4 text-[#9aa1b2]">or drag from User Interface</p>
+                    <p className="text-center text-[11px] leading-5 text-[#9aa1b2]">
+                      Or drag from <span className="font-medium">User Interface</span> in the palette.
+                    </p>
                   </div>
                 )
               ) : isScene ? (

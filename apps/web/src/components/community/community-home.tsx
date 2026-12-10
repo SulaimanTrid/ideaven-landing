@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -134,7 +134,7 @@ export function CommunityHome() {
   };
 
   const navItem = (active: boolean) =>
-    `flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+    `flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] transition-colors focus-ring-violet ${
       active ? "bg-violet/15 font-medium text-violet" : "text-fog hover:bg-panel hover:text-ink"
     }`;
 
@@ -175,7 +175,7 @@ export function CommunityHome() {
         <div className="flex gap-2">
           <Link
             href="/community/ask"
-            className="inline-flex h-10 items-center gap-2 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
           >
             <IconPlus size={15} /> {t("community.askOrShare")}
           </Link>
@@ -209,7 +209,7 @@ export function CommunityHome() {
                 else if (key === "projects") setView({ type: "projects" });
                 else setView({ type: "channel", channel: key.slice(8) });
               }}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                 active
                   ? "border-violet/60 bg-violet/15 text-violet"
                   : "border-line bg-card text-fog hover:text-ink"
@@ -275,8 +275,8 @@ export function CommunityHome() {
             </nav>
             {summary && (summary.questionCount > 0 || summary.answerCount > 0) ? (
               <p className="px-3 text-[11px] leading-5 text-mist">
-                {summary.questionCount} {t("community.questions").toLowerCase()} ·{" "}
-                {summary.answerCount} {t("community.answers")} — {t("community.helpfulCreators")}.
+{summary.questionCount} {t("community.questions").toLowerCase()} ·{" "}
+{summary.answerCount} {t("community.answers")} · {t("community.helpfulCreators")}.
               </p>
             ) : null}
           </div>
@@ -309,7 +309,7 @@ export function CommunityHome() {
                       type="button"
                       aria-pressed={sort === s.key}
                       onClick={() => setSort(s.key)}
-                      className={`h-7 rounded-md px-3 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                      className={`h-7 rounded-md px-3 text-[12px] font-medium transition-colors focus-ring-violet ${
                         sort === s.key ? "bg-violet/15 text-violet" : "text-fog hover:text-ink"
                       }`}
                     >
@@ -332,7 +332,7 @@ export function CommunityHome() {
                 </div>
                 <button
                   type="submit"
-                  className="h-10 rounded-lg border border-line bg-card px-4 text-[13px] font-medium text-fog transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-10 rounded-lg border border-line bg-card px-4 text-[13px] font-medium text-fog transition-colors hover:text-ink focus-ring-violet"
                 >
                   {t("community.searchButton")}
                 </button>
@@ -405,7 +405,7 @@ export function CommunityHome() {
                       key={t.tag}
                       type="button"
                       onClick={() => { setQuery(""); setView({ type: "tag", tag: t.tag }); }}
-                      className="rounded-full border border-line bg-panel px-2.5 py-1 text-[11px] text-fog transition-colors hover:border-violet/50 hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                      className="rounded-full border border-line bg-panel px-2.5 py-1 text-[11px] text-fog transition-colors hover:border-violet/50 hover:text-violet focus-ring-violet"
                     >
                       #{t.tag} <span className="text-mist">{t.count}</span>
                     </button>
@@ -437,13 +437,9 @@ export function CommunityHome() {
                   ))}
                 </ul>
               ) : (
-                <p className="mt-2 text-[12px] leading-5 text-mist">
-                  {t("community.nothingPublished").split("—")[0]} —{" "}
-                  <Link href="/dashboard/templates" className="text-violet hover:underline">
-                    build one
-                  </Link>{" "}
-                  and publish it.
-                </p>
+<p className="mt-2 text-[12px] leading-5 text-mist">
+{t("community.nothingPublished")}. <Link href="/dashboard/templates" className="text-violet hover:underline">build one</Link> and publish it.
+</p>
               )}
             </section>
 
@@ -498,7 +494,7 @@ function PostCard({
           type="button"
           onClick={onVote}
           aria-label={post.viewerVoted ? "Remove upvote" : "Upvote"}
-          className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl border text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+          className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-xl border text-[11px] font-semibold transition-colors focus-ring-violet ${
             post.viewerVoted
               ? "border-violet/60 bg-violet/15 text-violet"
               : "border-line bg-panel text-fog hover:border-violet/40 hover:text-violet"
@@ -566,7 +562,7 @@ function PostCard({
                 key={tag}
                 type="button"
                 onClick={() => onTag(tag)}
-                className="rounded-full border border-line px-2 py-0.5 text-[11px] transition-colors hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="rounded-full border border-line px-2 py-0.5 text-[11px] transition-colors hover:text-violet focus-ring-violet"
               >
                 #{tag}
               </button>

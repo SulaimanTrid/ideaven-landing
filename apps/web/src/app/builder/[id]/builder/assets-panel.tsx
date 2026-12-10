@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -182,7 +182,7 @@ export function AssetsPanel({ onClose }: { onClose: () => void }) {
               .slice(0, 3)
               .map((a) => (
                 <p key={`d-${a.assetId}`} className="text-mist">
-                  {a.name}: {a.width}×{a.height}px ({a.uses} {t("community.uses")})
+                  {a.name}: {a.width}Ã—{a.height}px ({a.uses} {t("community.uses")})
                 </p>
               ))}
           </div>
@@ -196,15 +196,15 @@ export function AssetsPanel({ onClose }: { onClose: () => void }) {
         </div>
         <Link
           href={`/builder/${project.id}/asset-studio`}
-          className="rounded-md border border-violet/40 bg-violet/10 px-2 py-1 text-[11.5px] font-medium text-violet transition-colors hover:bg-violet/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="rounded-md border border-violet/40 bg-violet/10 px-2 py-1 text-[11.5px] font-medium text-violet transition-colors hover:bg-violet/20 focus-ring-violet"
         >
-          🎨 {t("builder.assetStudio")}
+          ðŸŽ¨ {t("builder.assetStudio")}
         </Link>
         <button
           type="button"
           aria-label="Close Assets"
           onClick={onClose}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
         >
           <IconClose size={15} />
         </button>
@@ -223,7 +223,7 @@ export function AssetsPanel({ onClose }: { onClose: () => void }) {
           type="button"
           disabled={busy || (assets?.length ?? 0) >= ASSET_LIMIT}
           onClick={() => fileInput.current?.click()}
-          className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-mint/40 bg-mint/10 px-3 text-[13px] font-medium text-mint transition-colors hover:bg-mint/20 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-mint/40 bg-mint/10 px-3 text-[13px] font-medium text-mint transition-colors hover:bg-mint/20 disabled:cursor-not-allowed disabled:opacity-50 focus-ring-violet"
         >
           <IconPlus size={14} />
           {busy ? "Uploading…" : "Upload images"}
@@ -269,7 +269,7 @@ export function AssetsPanel({ onClose }: { onClose: () => void }) {
                     <button
                       type="button"
                       onClick={() => insertImage(asset)}
-                      className="rounded-md border border-line px-2 py-0.5 text-[11px] text-fog transition-colors hover:border-mint/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                      className="rounded-md border border-line px-2 py-0.5 text-[11px] text-fog transition-colors hover:border-mint/50 hover:text-ink focus-ring-violet"
                     >
                       + Image
                     </button>
@@ -282,7 +282,7 @@ export function AssetsPanel({ onClose }: { onClose: () => void }) {
                           ? "Set as the selected image component's source"
                           : "Select an image component first"
                       }
-                      className="rounded-md border border-line px-2 py-0.5 text-[11px] text-fog transition-colors hover:border-mint/50 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                      className="rounded-md border border-line px-2 py-0.5 text-[11px] text-fog transition-colors hover:border-mint/50 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 focus-ring-violet"
                     >
                       Use in selected
                     </button>
@@ -290,7 +290,7 @@ export function AssetsPanel({ onClose }: { onClose: () => void }) {
                       type="button"
                       aria-label={`Delete ${asset.name}`}
                       onClick={() => void deleteAsset(asset)}
-                      className="rounded-md border border-line p-1 text-mist transition-colors hover:border-rose/50 hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                      className="rounded-md border border-line p-1 text-mist transition-colors hover:border-rose/50 hover:text-rose focus-ring-violet"
                     >
                       <IconTrash size={12} />
                     </button>

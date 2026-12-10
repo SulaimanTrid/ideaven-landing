@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -23,15 +24,29 @@ type RateLimiter struct {
 	max     int
 	window  time.Duration
 	now     func() time.Time
+	// trusted lists the proxy networks whose X-Forwarded-For may be honored.
+	// nil/empty means the direct socket peer is always the client identity.
+	trusted []*net.IPNet
 }
 
-// NewRateLimiter allows max requests per window per client IP.
+// NewRateLimiter allows max requests per window per client IP. It trusts no
+// proxy: forwarded-for headers are ignored and the socket peer is used. This is
+// the safe default; use NewRateLimiterWithTrustedProxies behind a known proxy.
 func NewRateLimiter(max int, window time.Duration) *RateLimiter {
+	return NewRateLimiterWithTrustedProxies(max, window, nil)
+}
+
+// NewRateLimiterWithTrustedProxies allows max requests per window per client,
+// honoring X-Forwarded-For only when the request's direct peer is inside one of
+// the trusted networks. Requests from anywhere else are keyed by their socket
+// peer, so an untrusted client cannot evade the limit by spoofing the header.
+func NewRateLimiterWithTrustedProxies(max int, window time.Duration, trusted []*net.IPNet) *RateLimiter {
 	limiter := &RateLimiter{
 		buckets: make(map[string]*rateBucket),
 		max:     max,
 		window:  window,
 		now:     time.Now,
+		trusted: trusted,
 	}
 	go limiter.sweep()
 	return limiter
@@ -40,7 +55,7 @@ func NewRateLimiter(max int, window time.Duration) *RateLimiter {
 // Middleware enforces the limit, answering 429 with a Retry-After header.
 func (l *RateLimiter) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !l.allow(clientIP(r)) {
+		if !l.allow(l.clientIP(r)) {
 			retry := int(l.window.Seconds())
 			w.Header().Set("Retry-After", strconv.Itoa(retry))
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -89,18 +104,61 @@ func (l *RateLimiter) sweep() {
 	}
 }
 
-// clientIP prefers X-Forwarded-For's first hop (set by the trusted reverse
-// proxy in production), falling back to the socket address.
-func clientIP(r *http.Request) string {
-	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-		if host, _, err := net.SplitHostPort(forwarded); err == nil && host != "" {
-			return host
+// clientIP resolves the rate-limit key for a request. The direct socket peer
+// is authoritative unless it is a configured trusted proxy, in which case the
+// X-Forwarded-For chain is walked right-to-left and the first address that is
+// NOT itself a trusted proxy is taken as the client. This defeats header
+// spoofing: an untrusted peer's X-Forwarded-For is ignored entirely, and a
+// trusted proxy's own appended entries are skipped.
+func (l *RateLimiter) clientIP(r *http.Request) string {
+	peer := hostOnly(r.RemoteAddr)
+	if peer == "" || !l.trusts(peer) {
+		// Not a trusted proxy (or unknown): the socket peer is the client.
+		if peer == "" {
+			return r.RemoteAddr
 		}
-		return forwarded
+		return peer
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
+
+	forwarded := r.Header.Get("X-Forwarded-For")
+	if forwarded == "" {
+		return peer
 	}
-	return host
+	parts := strings.Split(forwarded, ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		candidate := strings.TrimSpace(parts[i])
+		if candidate == "" {
+			continue
+		}
+		if ip := net.ParseIP(candidate); ip != nil && l.trusts(candidate) {
+			// Skip addresses that belong to the trusted proxy chain.
+			continue
+		}
+		// First non-trusted address from the right is the real client.
+		return candidate
+	}
+	// Every forwarded hop was a trusted proxy; fall back to the peer.
+	return peer
+}
+
+// trusts reports whether host (an IP literal) is inside a trusted network.
+func (l *RateLimiter) trusts(host string) bool {
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	for _, n := range l.trusted {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// hostOnly strips a port from a socket address, tolerating bare IPs.
+func hostOnly(addr string) string {
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return host
+	}
+	return addr
 }

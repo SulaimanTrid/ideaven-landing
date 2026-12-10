@@ -144,6 +144,9 @@ check("D19: grounded becomes true after landing", (await attr(page, "data-contro
   check("B7/C12: W moves the player forward (pz decreases, real displacement)",
     before !== null && during !== null && during.z < before.z - 1 && Math.abs(after.z - during.z) < 0.4,
     `pz ${before?.z.toFixed(2)} → ${during?.z.toFixed(2)} → rest ${after?.z.toFixed(2)}`);
+  check("B7b: W movement does not trigger an unintended jump",
+    during !== null && Math.abs(during.y - 0.5) < 0.15 && (await attr(page, "data-controller-grounded")) === "true",
+    `py=${during?.y} grounded=${await attr(page, "data-controller-grounded")}`);
   check("B11: solo W speed ≈ moveSpeed (5)", Math.abs(speedW - 5) < 1.2, `speed=${speedW}`);
 }
 {
@@ -358,13 +361,122 @@ check("D19: grounded becomes true after landing", (await attr(page, "data-contro
     const p = await playerOf(exportPage, "canvas[data-3d-canvas]");
     if (p && p.y > maxY) maxY = p.y;
   }
-  check("I35b: exported runtime movement works (W forward)",
-    before !== null && during !== null && during.z < before.z - 0.4,
-    `pz ${before?.z?.toFixed(2)} → ${during?.z?.toFixed(2)}`);
+  check("I35b: exported runtime movement works (W forward without jumping)",
+    before !== null && during !== null && during.z < before.z - 0.4 && Math.abs(during.y - 0.5) < 0.15,
+    `pz ${before?.z?.toFixed(2)} → ${during?.z?.toFixed(2)} py=${during?.y}`);
   check("I35c: exported runtime jump works", maxY > (landed?.y ?? 0) + 0.6,
     `apex=${maxY.toFixed(2)}`);
   check("I35d: exported game runs without page errors", exportErrors.length === 0, exportErrors.join("; "));
   await exportPage.close();
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- J. CAMERA-RELATIVE ROTATED VIEW + INPUT REBINDING + DIAGNOSTICS --------------------
+{
+  const model = await getModel(cookie, project.id);
+  const scene = model.screens.find((s) => s.id === "screen-scene-1");
+  // Rotate camera -90° around Y so its forward (-Z local) points along +X world.
+  const cam = scene.components.find((c) => c.id === "e-cam");
+  cam.props.ry = -90;
+  // Rebind move-forward to "i" and jump to "j"; disable backward/left/right or keep defaults.
+  scene.inputActions = [
+    { id: "move-forward", name: "Move forward", keys: ["i"], enabled: true },
+    { id: "jump", name: "Jump", keys: ["j"], enabled: true },
+  ];
+  // Add a second enabled controller to verify multi-controller warning + first-wins stability.
+  scene.components.push({
+    id: "e-buddy",
+    type: "cube3d",
+    props: {
+      name: "Buddy", px: 2, py: 0.5, pz: 2, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
+      color: "#ffb454", visible: true, bodyType: "dynamic", colliderType: "box",
+      colliderSizeX: 1, colliderSizeY: 1, colliderSizeZ: 1, isTrigger: false,
+      gravityEnabled: true, controllerEnabled: true,
+    },
+  });
+  await putModel(cookie, project.id, model);
+
+  await openEditor();
+  // Open Diagnostics drawer to verify the multi-controller warning is surfaced.
+  const diagBtn = page.getByRole("button", { name: /Diagnostics/i }).first();
+  await diagBtn.click();
+  await page.waitForTimeout(300);
+  const diagText = await page.locator("body").innerText();
+  check("J37: diagnostics flags multiple enabled controllers (first wins)",
+    diagText.includes("enabled player controllers") && diagText.includes("Player"));
+  await page.keyboard.press("Escape");
+
+  await openPreview();
+  const before = await playerOf(page);
+  // Old bindings ("w", "Space") must NO LONGER move or jump the player.
+  await page.keyboard.down("w");
+  await sleep(500);
+  await page.keyboard.up("w");
+  const afterOldW = await playerOf(page);
+  await page.keyboard.press("Space");
+  await sleep(350);
+  const afterOldSpace = await playerOf(page);
+  check("J38: unbound W and Space do not move or jump after rebinding",
+    before !== null && afterOldW !== null && afterOldSpace !== null &&
+    Math.abs(afterOldW.x - before.x) < 0.08 && Math.abs(afterOldW.z - before.z) < 0.08 &&
+    Math.abs(afterOldSpace.y - 0.5) < 0.15,
+    `afterW=(${afterOldW?.x},${afterOldW?.z}) afterSpaceY=${afterOldSpace?.y}`);
+
+  // New binding "i" moves forward along camera-relative +X (ry = -90°).
+  await page.keyboard.down("i");
+  await sleep(700);
+  const duringI = await playerOf(page);
+  await page.keyboard.up("i");
+  await releaseAll();
+  check("J39: camera-relative + rebound forward ('i' with cam ry=-90) moves along +X",
+    before !== null && duringI !== null && duringI.x > before.x + 0.5 && Math.abs(duringI.z - before.z) < 0.4,
+    `px ${before?.x.toFixed(2)} → ${duringI?.x.toFixed(2)}, pz ${before?.z.toFixed(2)} → ${duringI?.z.toFixed(2)}`);
+
+  // Second controller ("e-buddy") must NOT have moved horizontally.
+  const buddy = await page.evaluate(() => {
+    const raw = document.querySelector("canvas[data-viewport-3d]")?.getAttribute("data-physics-bodies");
+    return raw ? JSON.parse(raw).find((b) => b.id === "e-buddy") : null;
+  });
+  check("J40: second enabled controller stays unmoved (first wins)",
+    buddy !== null && Math.abs(buddy.x - 2) < 0.05 && Math.abs(buddy.z - 2) < 0.05,
+    `buddy=(${buddy?.x},${buddy?.z})`);
+
+  // New binding "j" jumps.
+  await page.keyboard.press("j");
+  let maxJ = 0;
+  for (let i = 0; i < 20; i++) {
+    await sleep(60);
+    const p = await playerOf(page);
+    if (p && p.y > maxJ) maxJ = p.y;
+  }
+  check("J41: rebound jump ('j') jumps physics-driven", maxJ > 1.2, `apex=${maxJ.toFixed(2)}`);
+
+  // Exported HTML parity for rotated camera + rebound input.
+  const res = await fetch(`${API}/api/projects/${project.id}/export/html`, { headers: { Cookie: cookie } });
+  const html = await res.text();
+  const dir = mkdtempSync(join(tmpdir(), "ideaven-cc-rebind-"));
+  const file = join(dir, "game.html");
+  writeFileSync(file, html);
+  const expPage = await context.newPage();
+  await expPage.goto(`file:///${file.replace(/\\/g, "/")}`, { waitUntil: "domcontentloaded" });
+  await expPage.locator("canvas[data-3d-canvas]").waitFor({ state: "visible", timeout: 8000 });
+  await expPage.waitForTimeout(2500);
+  const expBefore = await playerOf(expPage, "canvas[data-3d-canvas]");
+  await expPage.keyboard.down("i");
+  await sleep(700);
+  const expDuring = await playerOf(expPage, "canvas[data-3d-canvas]");
+  await expPage.keyboard.up("i");
+  await expPage.keyboard.press("j");
+  let expMaxY = expDuring?.y ?? 0;
+  for (let i = 0; i < 20; i++) {
+    await sleep(60);
+    const p = await playerOf(expPage, "canvas[data-3d-canvas]");
+    if (p && p.y > expMaxY) expMaxY = p.y;
+  }
+  check("J42: exported HTML honors rotated camera + rebound movement ('i') and jump ('j')",
+    expBefore !== null && expDuring !== null && expDuring.x > expBefore.x + 0.4 && expMaxY > 1.2,
+    `px ${expBefore?.x?.toFixed(2)} → ${expDuring?.x?.toFixed(2)}, apex=${expMaxY.toFixed(2)}`);
+  await expPage.close();
   rmSync(dir, { recursive: true, force: true });
 }
 

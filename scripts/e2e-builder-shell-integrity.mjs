@@ -136,72 +136,47 @@ await page.waitForTimeout(2500); // autosave + PUT settle
   }
 }
 
-// ---- 3. Block icon system ----------------------------------------------------------
-// Open Blocks mode on the game project (full palette of statements).
+// ---- 3. Blockly toolbox completeness (GAME project) --------------------------------
+// Blocks mode is the official Blockly editor. The toolbox must list the project's
+// categories, every category must reveal real blocks (no empty categories), and
+// the built-in blocks must be registered (Logic/Loops render their standard
+// blocks, not just the custom ideaven_* ones). Verified from the live Blockly DOM.
 await open(gameProject.id);
 await page.getByRole("button", { name: "Blocks", exact: true }).click();
-await page.waitForTimeout(1000);
-// Every rendered block icon in the side palette must not be the fallback
-// square. The palette lists the CURRENT vocabulary (built-ins + extensions),
-// so coverage is discovered from the live DOM.
-const iconReport = await page.evaluate(() => {
-  const FALLBACK = "M6.5 6.5h11v11h-11z";
-  const svgs = [...document.querySelectorAll("aside svg, [class*='blocks'] svg, main svg")];
-  const seen = new Map();
-  for (const svg of svgs) {
-    const path = svg.querySelector("path");
-    if (!path) continue;
-    const d = path.getAttribute("d") ?? "";
-    // Label: nearest block-ish text (the icon's sibling text).
-    const host = svg.closest("[data-block-type], [draggable='true'], li, div");
-    const label = (host?.textContent ?? "").trim().slice(0, 24);
-    const key = `${d.slice(0, 24)}|${label}`;
-    seen.set(key, { d, fallback: d === FALLBACK });
-  }
-  const total = seen.size;
-  const fallbacks = [...seen.values()].filter((v) => v.fallback);
-  return { total, fallbackCount: fallbacks.length, fallbackSamples: fallbacks.slice(0, 6).map((f) => f.d) };
-});
-check("block icons: palette icon vocabulary discovered", iconReport.total >= 20, `icons=${iconReport.total}`);
-check("block icons: ZERO generic fallback squares among rendered blocks",
-  iconReport.fallbackCount === 0, JSON.stringify(iconReport.fallbackSamples));
-// Specific required types verified against the real icon map via the model
-// vocabulary: enumerate defs from the API model? Instead verify the four
-// named requirements render distinct non-fallback icons in the palette by
-// searching their labels.
-{
-  // Actual labels from lib/project-model/blocks.ts (sentence-style). Note:
-  // "set {componentId}.{property} to" renders fragmented across sockets, so
-  // it is covered by the DOM-wide zero-fallback check instead.
-  const required = ["TextToSpeech speak", "play sound", "stop all sounds", "navigate to", "if", "set variable", "change variable", "show message", "TinyDB save", "Notifier show alert", "Web get", "LocationSensor request", "shake camera", "set camera target", "play animation", "stop animation", "set animation parameter", "trigger animation parameter", "burst", "Canvas clear", "Canvas draw circle"];
-  const missing = [];
-  for (const label of required) {
-    const count = await page.getByText(label, { exact: false }).count();
-    if (count === 0) missing.push(label);
-  }
-  check("required built-ins all present in the Blocks palette", missing.length === 0, `missing: ${missing.join(", ")}`);
-  // Their icons are non-fallback: inspect each matched item's svg path.
-  let badIcons = 0;
-  const badSamples = [];
-  for (const label of required) {
-    const item = page.getByText(label, { exact: false }).first();
-    const d = await item.evaluateHandle((el) => {
-      let host = el;
-      for (let up = 0; up < 4 && host; up++) {
-        const svg = host.querySelector("svg path");
-        if (svg) return svg.getAttribute("d");
-        host = host.parentElement;
-      }
-      return null;
-    }).catch(() => null);
-    const path = d ? await d.jsonValue() : null;
-    if (!path || path === "M6.5 6.5h11v11h-11z") {
-      badIcons += 1;
-      badSamples.push(`${label}: ${String(path).slice(0, 30)}`);
-    }
-  }
-  check("required built-ins render real icons (no fallback square)", badIcons === 0, badSamples.join(" | "));
+await page.locator(".blocklyMainBackground").first().waitFor({ state: "visible", timeout: 30000 }).catch(() => {});
+check("Blocks mode mounts a real Blockly workspace",
+  (await page.locator('[data-mode-tab="blocks"][aria-current="page"]').count()) === 1 &&
+  (await page.locator(".blocklyMainBackground").first().isVisible().catch(() => false)));
+
+const toolbox = await page.evaluate(() =>
+  [...document.querySelectorAll(".blocklyToolboxCategory")]
+    .map((c) => (c.textContent || "").trim())
+    .filter(Boolean));
+check("Blockly toolbox lists the game categories",
+  ["Logic", "Loops", "Math", "Variables", "Events", "Game Objects", "Game Logic"].every((n) => toolbox.some((t) => t.includes(n))),
+  `categories=${JSON.stringify(toolbox)}`);
+
+// No empty categories: selecting each category must reveal >=1 flyout block
+// (custom categories like Variables show a "Create variable…" button instead).
+const emptyCategories = [];
+for (const name of toolbox) {
+  await page.locator(".blocklyToolboxCategory", { hasText: name }).first().click().catch(() => {});
+  await page.waitForTimeout(250);
+  const blocks = await page.locator(".blocklyFlyout .blocklyBlockCanvas, .blocklyFlyout .blocklyFlyoutButton").count().catch(() => 0);
+  if (blocks === 0) emptyCategories.push(name);
 }
+check("Blockly toolbox has NO empty categories", emptyCategories.length === 0, `empty=${JSON.stringify(emptyCategories)}`);
+
+// Built-in blocks are registered: Logic renders the standard "if" block and
+// Loops renders "repeat" — proving blockly/blocks + generators are loaded.
+await page.locator(".blocklyToolboxCategory", { hasText: "Logic" }).first().click();
+await page.waitForTimeout(300);
+const hasIf = await page.locator(".blocklyFlyout").getByText("if", { exact: true }).count().catch(() => 0);
+check("built-in Logic blocks registered (if block renders)", hasIf >= 1, `if=${hasIf}`);
+await page.locator(".blocklyToolboxCategory", { hasText: "Loops" }).first().click();
+await page.waitForTimeout(300);
+const hasRepeat = await page.locator(".blocklyFlyout").getByText(/repeat/i).count().catch(() => 0);
+check("built-in Loops blocks registered (repeat block renders)", hasRepeat >= 1, `repeat=${hasRepeat}`);
 
 // ---- 4. Viewport scaling (measured rectangles, APP project) -------------------------
 await open(appProject.id);

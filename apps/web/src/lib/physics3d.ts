@@ -17,7 +17,7 @@ import type { PropsMap } from "@/types/project";
  * callers feed real frame deltas into the accumulator.
  */
 
-export type BodyType = "none" | "static" | "dynamic";
+export type BodyType = "none" | "static" | "kinematic" | "dynamic";
 export type ColliderType = "none" | "box" | "sphere";
 
 export interface PhysicsConfig {
@@ -33,6 +33,12 @@ export interface PhysicsConfig {
   sizeZ: number;
   /** Sphere collider radius. */
   radius: number;
+  /** Contact friction coefficient (0..1) — tangential velocity damping. */
+  friction: number;
+  /** Restitution (0..1) — normal velocity bounce on contact. */
+  restitution: number;
+  /** Linear damping (0..1) — per-second velocity decay while airborne. */
+  damping: number;
 }
 
 export interface SceneGravity {
@@ -60,7 +66,7 @@ const num = (value: unknown, fallback: number) => {
   return Number.isFinite(v) ? v : fallback;
 };
 
-const BODY_TYPES: BodyType[] = ["none", "static", "dynamic"];
+const BODY_TYPES: BodyType[] = ["none", "static", "kinematic", "dynamic"];
 const COLLIDER_TYPES: ColliderType[] = ["none", "box", "sphere"];
 
 export function parseBodyType(value: unknown): BodyType {
@@ -84,6 +90,9 @@ export function parsePhysicsConfig(props: PropsMap | undefined): PhysicsConfig {
     sizeY: clamp(num(props?.colliderSizeY, 1), PHYSICS_LIMITS.minColliderSize, PHYSICS_LIMITS.maxColliderSize),
     sizeZ: clamp(num(props?.colliderSizeZ, 1), PHYSICS_LIMITS.minColliderSize, PHYSICS_LIMITS.maxColliderSize),
     radius: clamp(num(props?.colliderRadius, 0.5), PHYSICS_LIMITS.minColliderSize, PHYSICS_LIMITS.maxRadius),
+    friction: clamp(num(props?.friction, 0), 0, 1),
+    restitution: clamp(num(props?.restitution, 0), 0, 1),
+    damping: clamp(num(props?.damping, 0), 0, 1),
   };
 }
 
@@ -129,6 +138,13 @@ export interface TriggerEvent {
   /** The dynamic/other body that entered or left the trigger. */
   componentId: string;
   triggerId: string;
+  phase: "enter" | "stay" | "exit";
+}
+
+/** A solid (non-trigger) contact between two bodies — enter/stay/exit. */
+export interface CollisionEvent {
+  aId: string;
+  bId: string;
   phase: "enter" | "stay" | "exit";
 }
 
@@ -224,6 +240,9 @@ function overlapBetween(a: ColliderWorld, b: ColliderWorld): Overlap | null {
 export class PhysicsWorld {
   readonly bodies: PhysicsBodyState[] = [];
   private triggerPairs = new Map<string, boolean>(); // "a|b" → overlapping
+  private collisionPairs = new Map<string, boolean>(); // solid pairs overlapping
+  /** Per-step accumulated force (cleared after each step). */
+  private forces = new Map<string, [number, number, number]>();
 
   constructor(private gravity: SceneGravity) {}
 
@@ -241,25 +260,84 @@ export class PhysicsWorld {
     return [...this.triggerPairs.keys()];
   }
 
+  /** Solid body pairs currently in contact (for observability). */
+  collisionOverlaps(): string[] {
+    return [...this.collisionPairs.keys()];
+  }
+
+  /** Accumulate a force (N) on a dynamic body for the next step. */
+  applyForce(id: string, fx: number, fy: number, fz: number): void {
+    if (!Number.isFinite(fx) || !Number.isFinite(fy) || !Number.isFinite(fz)) return;
+    const cur = this.forces.get(id) ?? [0, 0, 0];
+    cur[0] += fx;
+    cur[1] += fy;
+    cur[2] += fz;
+    this.forces.set(id, cur);
+  }
+
+  /** Instantaneous velocity change (impulse / mass) on a dynamic body. */
+  applyImpulse(id: string, ix: number, iy: number, iz: number): void {
+    if (!Number.isFinite(ix) || !Number.isFinite(iy) || !Number.isFinite(iz)) return;
+    const body = this.bodies.find((b) => b.id === id);
+    if (!body || body.config.bodyType !== "dynamic") return;
+    const invMass = 1 / Math.max(0.01, body.config.mass);
+    body.vx += ix * invMass;
+    body.vy += iy * invMass;
+    body.vz += iz * invMass;
+  }
+
+  /** Directly set a dynamic body's velocity. */
+  setVelocity(id: string, vx: number, vy: number, vz: number): void {
+    if (!Number.isFinite(vx) || !Number.isFinite(vy) || !Number.isFinite(vz)) return;
+    const body = this.bodies.find((b) => b.id === id);
+    if (!body || body.config.bodyType !== "dynamic") return;
+    body.vx = vx;
+    body.vy = vy;
+    body.vz = vz;
+  }
+
   /**
-   * One fixed simulation step: integrate gravity + velocity for dynamic
-   * bodies, detect overlaps, resolve penetration + velocity for solids,
-   * derive grounded, and collect trigger enter/stay/exit events.
+   * One fixed simulation step: integrate gravity + forces + velocity for
+   * dynamic bodies, move kinematic bodies by velocity, detect overlaps,
+   * resolve penetration + velocity (friction/restitution) for solids, derive
+   * grounded, and collect trigger + solid collision enter/stay/exit events.
    */
-  step(dt: number, onTrigger: (event: TriggerEvent) => void): void {
+  step(dt: number, onTrigger: (event: TriggerEvent) => void, onCollision?: (event: CollisionEvent) => void): void {
     // Integrate.
     for (const body of this.bodies) {
+      if (body.config.bodyType === "kinematic") {
+        // Kinematic bodies move by velocity, unaffected by gravity/forces.
+        body.x += body.vx * dt;
+        body.y += body.vy * dt;
+        body.z += body.vz * dt;
+        continue;
+      }
       if (body.config.bodyType !== "dynamic" || body.config.isTrigger) continue;
       if (body.config.gravityEnabled) {
         body.vx += this.gravity.x * dt;
         body.vy += this.gravity.y * dt;
         body.vz += this.gravity.z * dt;
       }
+      const force = this.forces.get(body.id);
+      if (force) {
+        const invMass = 1 / Math.max(0.01, body.config.mass);
+        body.vx += force[0] * invMass * dt;
+        body.vy += force[1] * invMass * dt;
+        body.vz += force[2] * invMass * dt;
+      }
+      // Linear damping: frame-rate-independent exponential decay.
+      if (body.config.damping > 0) {
+        const decay = Math.pow(1 - Math.min(0.999, body.config.damping), dt);
+        body.vx *= decay;
+        body.vy *= decay;
+        body.vz *= decay;
+      }
       body.x += body.vx * dt;
       body.y += body.vy * dt;
       body.z += body.vz * dt;
       body.grounded = false;
     }
+    this.forces.clear();
 
     const colliders = new Map<string, ColliderWorld>();
     for (const body of this.bodies) {
@@ -272,7 +350,9 @@ export class PhysicsWorld {
       if (collider) colliders.set(body.id, collider);
     }
 
-    // Resolve dynamic-vs-solid collisions (dynamic vs static, then dyn-dyn).
+    // Resolve dynamic-vs-solid collisions (dynamic vs static/kinematic, then
+    // dyn-dyn). Kinematic and static bodies are infinite-mass (they push).
+    const solidContacts = new Set<string>();
     for (const dynamic of this.bodies) {
       if (dynamic.config.bodyType !== "dynamic" || dynamic.config.isTrigger) continue;
       const dynCollider = colliders.get(dynamic.id);
@@ -280,13 +360,16 @@ export class PhysicsWorld {
       for (const other of this.bodies) {
         if (other.id === dynamic.id) continue;
         if (other.config.isTrigger || other.config.colliderType === "none" || !other.config.enabled) continue;
+        if (other.config.bodyType === "dynamic" && other.id < dynamic.id) continue; // resolve dyn-dyn once
         const otherCollider = colliders.get(other.id);
         if (!otherCollider) continue;
         const hit = overlapBetween(dynCollider, otherCollider);
         if (!hit) continue;
-        // Positional correction split by inverse mass (static = infinite).
-        const dynInvMass = 1 / dynamic.config.mass;
-        const otherInvMass = other.config.bodyType === "dynamic" ? 1 / other.config.mass : 0;
+        const pairKey = dynamic.id < other.id ? `${dynamic.id}|${other.id}` : `${other.id}|${dynamic.id}`;
+        solidContacts.add(pairKey);
+        // Positional correction split by inverse mass (static/kinematic = inf).
+        const dynInvMass = 1 / Math.max(0.01, dynamic.config.mass);
+        const otherInvMass = other.config.bodyType === "dynamic" ? 1 / Math.max(0.01, other.config.mass) : 0;
         const totalInv = dynInvMass + otherInvMass;
         if (totalInv > 0) {
           const shareDyn = dynInvMass / totalInv;
@@ -299,12 +382,36 @@ export class PhysicsWorld {
             other.z -= hit.nz * hit.penetration * (otherInvMass / totalInv);
           }
         }
-        // Velocity correction along the normal (no bounce).
+        // Velocity response along the normal with restitution (bounce).
         const vn = dynamic.vx * hit.nx + dynamic.vy * hit.ny + dynamic.vz * hit.nz;
         if (vn < 0) {
-          dynamic.vx -= hit.nx * vn;
-          dynamic.vy -= hit.ny * vn;
-          dynamic.vz -= hit.nz * vn;
+          const e = Math.max(dynamic.config.restitution, other.config.restitution);
+          const j = -(1 + e) * vn;
+          dynamic.vx += hit.nx * j;
+          dynamic.vy += hit.ny * j;
+          dynamic.vz += hit.nz * j;
+          if (otherInvMass > 0) {
+            other.vx -= hit.nx * j;
+            other.vy -= hit.ny * j;
+            other.vz -= hit.nz * j;
+          }
+        }
+        // Contact friction: damp tangential relative velocity.
+        const mu = Math.max(dynamic.config.friction, other.config.friction);
+        if (mu > 0) {
+          const vnAfter = dynamic.vx * hit.nx + dynamic.vy * hit.ny + dynamic.vz * hit.nz;
+          const tx = dynamic.vx - hit.nx * vnAfter;
+          const ty = dynamic.vy - hit.ny * vnAfter;
+          const tz = dynamic.vz - hit.nz * vnAfter;
+          const damp = Math.max(0, 1 - mu);
+          dynamic.vx = hit.nx * vnAfter + tx * damp;
+          dynamic.vy = hit.ny * vnAfter + ty * damp;
+          dynamic.vz = hit.nz * vnAfter + tz * damp;
+          if (otherInvMass > 0) {
+            other.vx *= damp;
+            other.vy *= damp;
+            other.vz *= damp;
+          }
         }
         // Grounded: an upward-supporting contact against gravity (-y down).
         if (hit.ny > 0.5) dynamic.grounded = true;
@@ -314,8 +421,27 @@ export class PhysicsWorld {
       }
     }
 
+    // Solid collision events: enter/stay/exit — genuine state transitions only.
+    if (onCollision) {
+      const active = new Set<string>();
+      for (const key of solidContacts) {
+        active.add(key);
+        const phase = this.collisionPairs.has(key) ? "stay" : "enter";
+        const [aId, bId] = key.split("|");
+        if (aId && bId) onCollision({ aId, bId, phase });
+      }
+      for (const key of [...this.collisionPairs.keys()]) {
+        if (!active.has(key)) {
+          const [aId, bId] = key.split("|");
+          if (aId && bId) onCollision({ aId, bId, phase: "exit" });
+          this.collisionPairs.delete(key);
+        }
+      }
+      this.collisionPairs = new Map([...active.keys()].map((k) => [k, true]));
+    }
+
     // Trigger overlaps: enter/stay/exit — no physical resolution.
-    const active = new Set<string>();
+    const activeTriggers = new Set<string>();
     const triggers = this.bodies.filter((b) => b.config.isTrigger && b.config.enabled);
     for (const trigger of triggers) {
       const triggerCollider = colliders.get(trigger.id);
@@ -328,14 +454,14 @@ export class PhysicsWorld {
         const hit = overlapBetween(bodyCollider, triggerCollider);
         if (!hit) continue;
         const key = `${body.id}|${trigger.id}`;
-        active.add(key);
+        activeTriggers.add(key);
         const phase = this.triggerPairs.has(key) ? "stay" : "enter";
         onTrigger({ componentId: body.id, triggerId: trigger.id, phase });
       }
     }
     // Exits: pairs that overlapped last step but not now.
     for (const key of [...this.triggerPairs.keys()]) {
-      if (!active.has(key)) {
+      if (!activeTriggers.has(key)) {
         const parts = key.split("|");
         const componentId = parts[0] ?? "";
         const triggerId = parts[1] ?? "";
@@ -343,6 +469,6 @@ export class PhysicsWorld {
         this.triggerPairs.delete(key);
       }
     }
-    this.triggerPairs = new Map([...active.keys()].map((k) => [k, true]));
+    this.triggerPairs = new Map([...activeTriggers.keys()].map((k) => [k, true]));
   }
 }

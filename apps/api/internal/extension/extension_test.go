@@ -34,8 +34,8 @@ var testSecret = bytes.Repeat([]byte{0x7e}, 32)
 
 type silentMailer struct{}
 
-func (silentMailer) SendEmailVerification(context.Context, string, string) error { return nil }
-func (silentMailer) SendPasswordReset(context.Context, string, string) error     { return nil }
+func (silentMailer) SendEmailVerification(context.Context, string, string, string) error { return nil }
+func (silentMailer) SendPasswordReset(context.Context, string, string, string) error     { return nil }
 
 type harness struct {
 	server *httptest.Server

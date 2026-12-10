@@ -110,7 +110,7 @@ export function InsightsMode() {
               onClick={() => setTab(value)}
               aria-pressed={tab === value}
               className={cn(
-                "rounded-md px-3 py-1 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mint",
+                "rounded-md px-3 py-1 text-[12px] font-medium transition-colors focus-ring-violet",
                 tab === value ? "bg-surface-strong text-ink" : "text-mist hover:text-fog",
               )}
             >
@@ -277,7 +277,7 @@ export function InsightsMode() {
                 <button
                   type="button"
                   onClick={() => goTo(issue)}
-                  className="flex w-full items-start gap-2 rounded-lg border border-line bg-card px-3 py-2 text-left transition-colors hover:border-violet/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="flex w-full items-start gap-2 rounded-lg border border-line bg-card px-3 py-2 text-left transition-colors hover:border-violet/40 focus-ring-violet"
                 >
                   <span
                     aria-hidden="true"
@@ -353,7 +353,7 @@ function DnaView({ dna }: { dna: DNAReport }) {
           <p className="font-mono text-[10px] tracking-[0.14em] text-mist uppercase">Architecture</p>
           <ul className="mt-2 space-y-1 text-[12.5px] text-fog">
             <li>Start screen: <span className="text-ink">{dna.architecture.startScreen || "—"}</span></li>
-            <li>Component types: {Object.entries(dna.architecture.byType).map(([type, count]) => `${type}×${count}`).join(", ") || "none"}</li>
+            <li>Component types: {Object.entries(dna.architecture.byType).map(([type, count]) => `${type}Ã—${count}`).join(", ") || "none"}</li>
             <li>Screen flow: {Object.entries(dna.architecture.navigation).map(([from, to]) => `${from} → ${to}`).join(", ") || "no navigation yet"}</li>
             {dna.architecture.emptyScreens.length > 0 ? (
               <li className="text-amber">Empty screens: {dna.architecture.emptyScreens.join(", ")}</li>
@@ -395,7 +395,7 @@ function DnaView({ dna }: { dna: DNAReport }) {
         <div className="rounded-xl border border-line bg-card p-4">
           <p className="font-mono text-[10px] tracking-[0.14em] text-mist uppercase">Logic & extensions</p>
           <ul className="mt-2 space-y-1 text-[12.5px] text-fog">
-            <li>Events: {Object.entries(dna.logic.eventsUsed).map(([event, count]) => `${event}×${count}`).join(", ") || "none wired"}</li>
+            <li>Events: {Object.entries(dna.logic.eventsUsed).map(([event, count]) => `${event}Ã—${count}`).join(", ") || "none wired"}</li>
             <li>Extensions: {dna.extensions.length > 0 ? dna.extensions.join(", ") : "none used in logic"}</li>
           </ul>
         </div>

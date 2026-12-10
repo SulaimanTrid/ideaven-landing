@@ -35,9 +35,9 @@ func newCommandDeduper() *commandDeduper {
 }
 
 // key derives a stable fingerprint from everything that defines the
-// command's meaning: user, project, prompt, and the exact context payload.
-func commandDeduperKey(userID, projectID, prompt, contextJSON string) dedupeKey {
-	sum := sha256.Sum256([]byte(userID + "\x00" + projectID + "\x00" + prompt + "\x00" + contextJSON))
+// command's meaning: user, project, tier, prompt, and the exact context payload.
+func commandDeduperKey(userID, projectID, tier, prompt, contextJSON string) dedupeKey {
+	sum := sha256.Sum256([]byte(userID + "\x00" + projectID + "\x00" + tier + "\x00" + prompt + "\x00" + contextJSON))
 	return dedupeKey(hex.EncodeToString(sum[:]))
 }
 

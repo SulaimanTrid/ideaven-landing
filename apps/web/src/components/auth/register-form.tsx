@@ -102,7 +102,7 @@ export function RegisterForm() {
           setFieldErrors(Object.fromEntries(err.details.map((d) => [d.field, d.message])));
         }
       } else {
-        setFormError("Something went wrong. Try again shortly.");
+        setFormError(t("errors.INTERNAL_ERROR"));
       }
       setPending(false);
     }
@@ -125,12 +125,12 @@ export function RegisterForm() {
             onChange={(e) => setField("email")(e.target.value)}
             describedBy={describedBy}
             invalid={invalid}
-            placeholder="you@example.com"
+            placeholder={t("auth.emailPlaceholder")}
           />
         )}
       </FormField>
 
-      <FormField label={t("auth.username")} error={fieldErrors.username} hint="Your public handle — letters, numbers, - and _.">
+      <FormField label={t("auth.username")} error={fieldErrors.username} hint="Your public handle: letters, numbers, - and _.">
         {({ id, describedBy, invalid }) => (
           <TextInput
             id={id}
@@ -141,7 +141,7 @@ export function RegisterForm() {
             onChange={(e) => setField("username")(e.target.value)}
             describedBy={describedBy}
             invalid={invalid}
-            placeholder="blockbuilder"
+            placeholder={t("auth.usernamePlaceholder")}
           />
         )}
       </FormField>
@@ -178,7 +178,7 @@ export function RegisterForm() {
         )}
       </FormField>
 
-      <FormField label={t("settings.profile")} error={fieldErrors.displayName} hint="Optional — defaults to your username.">
+      <FormField label={t("settings.profile")} error={fieldErrors.displayName} hint="Optional; defaults to your username.">
         {({ id, describedBy, invalid }) => (
           <TextInput
             id={id}
@@ -187,7 +187,7 @@ export function RegisterForm() {
             onChange={(e) => setField("displayName")(e.target.value)}
             describedBy={describedBy}
             invalid={invalid}
-            placeholder="Ada"
+            placeholder={t("auth.displayNamePlaceholder")}
           />
         )}
       </FormField>
@@ -197,7 +197,7 @@ export function RegisterForm() {
       </SubmitButton>
 
       <p className="text-center text-sm text-fog">
-        Already have an account?{" "}
+        {t("auth.haveAccount")}{" "}
         <Link
           href="/login"
           className="font-medium text-violet underline-offset-4 transition-colors hover:underline"

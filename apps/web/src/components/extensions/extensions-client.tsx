@@ -150,7 +150,7 @@ export function ExtensionsClient() {
           setShelf("yours");
           setCreating(true);
         }}
-        className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-violet-deep px-4 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
       >
         <IconPlus size={14} /> {t("ext.new")}
       </button>
@@ -213,7 +213,7 @@ export function ExtensionsClient() {
               <button
                 type="button"
                 onClick={() => setUninstallCandidate(null)}
-                className="h-9 rounded-lg border border-line px-3 text-[13px] text-fog transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-mint"
+                className="h-9 rounded-lg border border-line px-3 text-[13px] text-fog transition-colors hover:text-ink focus-ring-violet"
               >
                 {t("ext.cancel")}
               </button>
@@ -357,14 +357,14 @@ export function ExtensionsClient() {
                   onChange={(event) => setName(event.target.value)}
                   placeholder={t("ext.formName")}
                   aria-label={t("ext.formName")}
-                  className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-panel px-3 text-[13px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-panel px-3 text-[13px] text-ink placeholder:text-mist focus-ring-violet"
                 />
                 <input
                   value={summary}
                   onChange={(event) => setSummary(event.target.value)}
                   placeholder={t("ext.formSummary")}
                   aria-label={t("ext.formSummaryLabel")}
-                  className="h-9 min-w-0 flex-[2] rounded-lg border border-line bg-panel px-3 text-[13px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-9 min-w-0 flex-[2] rounded-lg border border-line bg-panel px-3 text-[13px] text-ink placeholder:text-mist focus-ring-violet"
                 />
                 <button
                   type="submit"

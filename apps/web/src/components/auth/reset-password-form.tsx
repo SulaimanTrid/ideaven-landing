@@ -81,7 +81,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
   if (tokenState.phase === "checking") {
     return (
       <p className="text-center text-sm text-fog" role="status">
-        Checking your reset link…
+        {t("auth.checkingResetLink")}
       </p>
     );
   }
@@ -90,15 +90,15 @@ export function ResetPasswordForm({ token }: { token: string }) {
     return (
       <div className="flex flex-col gap-4">
         <FormAlert tone="error">
-          {tokenState.code === "TOKEN_EXPIRED"
-            ? "This reset link has expired. Request a new one to continue."
-            : "This reset link is not valid — it may have been used already. Request a new one to continue."}
+{tokenState.code === "TOKEN_EXPIRED"
+? t("auth.resetLinkExpired")
+: t("auth.resetLinkInvalid")}
         </FormAlert>
         <Link
           href="/forgot-password"
           className="text-center text-sm font-medium text-violet underline-offset-4 hover:underline"
         >
-          Request a new reset link
+          {t("auth.requestNewLink")}
         </Link>
       </div>
     );
@@ -108,7 +108,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
     return (
       <div className="flex flex-col gap-4">
         <FormAlert tone="success">
-          Your password has been updated and other sessions were signed out.
+          {t("auth.resetPasswordSuccess")}
         </FormAlert>
         <Link
           href="/login"

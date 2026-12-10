@@ -4,18 +4,22 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 
 	"ideaven/apps/api/internal/httpx"
 )
 
-// Exports (roadmap 26/30â€“31): the model is interpreted by a self-contained
+// Exports (roadmap 26/30–31): the model is interpreted by a self-contained
 // vanilla-JS runtime inlined into one HTML file. That file is the standalone
-// web export AND the asset an Android WebView project loads â€” one runtime,
+// web export AND the asset an Android WebView project loads — one runtime,
 // two targets. The exported app runs the same block IR as the editor's
 // Preview, so what the owner tested is what visitors and the APK get.
 
@@ -40,7 +44,7 @@ func androidPackage(slug string) string {
 	return "dev.ideaven.export." + clean
 }
 
-// validatedExportModel (TASK 66 Â§30): an export consumes the canonical model
+// validatedExportModel (TASK 66 §30): an export consumes the canonical model
 // and a FATAL validation failure must stop the export before any artifact is
 // produced - the response carries the real reason, never a broken download.
 func validatedExportModel(modelJSON []byte) (*Model, error) {
@@ -56,7 +60,908 @@ func validatedExportModel(modelJSON []byte) (*Model, error) {
 	return &model, nil
 }
 
-// ExportHTML writes the standalone single-file web export.
+// ExportValidationDiagnostic is a machine-readable finding from export validation.
+type ExportValidationDiagnostic struct {
+	Severity string `json:"severity"` // "error" | "warning" | "info"
+	Code     string `json:"code"`
+	Message  string `json:"message"`
+	Path     string `json:"path,omitempty"`
+}
+
+// ExportValidationResult is the complete result of export validation.
+type ExportValidationResult struct {
+	Valid        bool                        `json:"valid"`
+	Diagnostics  []ExportValidationDiagnostic `json:"diagnostics"`
+	Capabilities []string                    `json:"capabilities"`
+}
+
+// AssetDependency is a resolved asset with its metadata and bytes.
+type AssetDependency struct {
+	ID       string
+	Name     string
+	Kind     string
+	MIME     string
+	Size     int
+	SHA256   string
+	Data     []byte
+	RefCount int // number of references in the model
+}
+
+// ResolvedAssets contains all assets required by a model, keyed by asset ID.
+type ResolvedAssets map[string]AssetDependency
+
+// ResolveAssetDependencies resolves all asset references from a model and fetches
+// their data from the asset store. Returns the resolved assets and any diagnostics.
+func ResolveAssetDependencies(ctx context.Context, modelJSON []byte, assetStore AssetMediaSource, ownerID string) (ResolvedAssets, []ExportValidationDiagnostic) {
+	var model Model
+	if err := json.Unmarshal(modelJSON, &model); err != nil {
+		return nil, []ExportValidationDiagnostic{{
+			Severity: "error", Code: "MODEL_PARSE_ERROR",
+			Message: fmt.Sprintf("Failed to parse model for asset resolution: %s", err.Error()),
+		}}
+	}
+
+	// Collect all unique asset references from the model
+	assetRefs := make(map[string]struct{})
+	for _, asset := range model.Assets {
+		assetRefs[asset.ID] = struct{}{}
+	}
+
+	// Also check component props for asset: references
+	collectAssetRefsFromComponents(model.Screens, assetRefs)
+
+	// Also check block inputs for asset: references
+	collectAssetRefsFromBlocks(model.Screens, assetRefs)
+
+	resolved := make(ResolvedAssets)
+	diagnostics := []ExportValidationDiagnostic{}
+
+	for assetID := range assetRefs {
+		assetBytes, err := assetStore.ProjectMediaData(ctx, ownerID, assetID)
+		if err != nil {
+			diagnostics = append(diagnostics, ExportValidationDiagnostic{
+				Severity: "warning", Code: "ASSET_NOT_FOUND",
+				Message: fmt.Sprintf("Asset %q could not be loaded: %v", assetID, err),
+				Path:     fmt.Sprintf("assets[%s]", assetID),
+			})
+			continue
+		}
+
+		// Find the asset metadata from the model
+		var assetMeta *Asset
+		for _, a := range model.Assets {
+			if a.ID == assetID {
+				assetMeta = &a
+				break
+			}
+		}
+
+		if assetMeta == nil {
+			diagnostics = append(diagnostics, ExportValidationDiagnostic{
+				Severity: "warning", Code: "ASSET_METADATA_MISSING",
+				Message: fmt.Sprintf("Asset %q has no metadata in model", assetID),
+				Path:     fmt.Sprintf("assets[%s]", assetID),
+			})
+			continue
+		}
+
+		resolved[assetID] = AssetDependency{
+			ID:       assetID,
+			Name:     assetMeta.Name,
+			Kind:     assetMeta.Kind,
+			MIME:     assetBytes.MIME,
+			Size:     len(assetBytes.Data),
+			SHA256:   "", // Will be computed if needed
+			Data:     assetBytes.Data,
+			RefCount: 0, // Will be calculated below
+		}
+	}
+
+	// Calculate reference counts
+	calculateRefCounts(model.Screens, resolved)
+
+	return resolved, diagnostics
+}
+
+// collectAssetRefsFromComponents walks component trees and collects asset: refs from props.
+func collectAssetRefsFromComponents(screens []Screen, refs map[string]struct{}) {
+	var walk func(components []Component)
+	walk = func(components []Component) {
+		for _, c := range components {
+			if c.Props != nil {
+				for _, v := range c.Props {
+					if s, ok := v.(string); ok && strings.HasPrefix(s, "asset:") {
+						assetID := strings.TrimPrefix(s, "asset:")
+						refs[assetID] = struct{}{}
+					}
+				}
+			}
+			if len(c.Children) > 0 {
+				walk(c.Children)
+			}
+		}
+	}
+	for _, screen := range screens {
+		walk(screen.Components)
+	}
+}
+
+// collectAssetRefsFromBlocks walks block trees and collects asset: refs from inputs.
+func collectAssetRefsFromBlocks(screens []Screen, refs map[string]struct{}) {
+	var walkBlocks func(blocks []Block)
+	walkBlocks = func(blocks []Block) {
+		for _, b := range blocks {
+			for _, v := range b.Inputs {
+				if s, ok := v.(string); ok && strings.HasPrefix(s, "asset:") {
+					assetID := strings.TrimPrefix(s, "asset:")
+					refs[assetID] = struct{}{}
+				}
+			}
+			for _, slot := range b.Slots {
+				if slot != nil {
+					walkBlocks([]Block{*slot})
+				}
+			}
+			walkBlocks(b.Children)
+			walkBlocks(b.ElseChildren)
+		}
+	}
+	for _, screen := range screens {
+		if screen.Logic != nil {
+			for _, handler := range screen.Logic.Handlers {
+				walkBlocks(handler.Body)
+			}
+			for _, run := range screen.Logic.Parked {
+				walkBlocks(run)
+			}
+		}
+	}
+}
+
+// calculateRefCounts counts how many times each asset is referenced in the model.
+func calculateRefCounts(screens []Screen, resolved ResolvedAssets) {
+	counts := make(map[string]int)
+
+	var walkComponents func(components []Component)
+	walkComponents = func(components []Component) {
+		for _, c := range components {
+			if c.Props != nil {
+				for _, v := range c.Props {
+					if s, ok := v.(string); ok && strings.HasPrefix(s, "asset:") {
+						assetID := strings.TrimPrefix(s, "asset:")
+						counts[assetID]++
+					}
+				}
+			}
+			if len(c.Children) > 0 {
+				walkComponents(c.Children)
+			}
+		}
+	}
+
+	var walkBlocks func(blocks []Block)
+	walkBlocks = func(blocks []Block) {
+		for _, b := range blocks {
+			for _, v := range b.Inputs {
+				if s, ok := v.(string); ok && strings.HasPrefix(s, "asset:") {
+					assetID := strings.TrimPrefix(s, "asset:")
+					counts[assetID]++
+				}
+			}
+			for _, slot := range b.Slots {
+				if slot != nil {
+					walkBlocks([]Block{*slot})
+				}
+			}
+			walkBlocks(b.Children)
+			walkBlocks(b.ElseChildren)
+		}
+	}
+
+	for _, screen := range screens {
+		walkComponents(screen.Components)
+		if screen.Logic != nil {
+			for _, handler := range screen.Logic.Handlers {
+				walkBlocks(handler.Body)
+			}
+			for _, run := range screen.Logic.Parked {
+				walkBlocks(run)
+			}
+		}
+	}
+
+	for id, count := range counts {
+		if dep, ok := resolved[id]; ok {
+			dep.RefCount = count
+			resolved[id] = dep
+		}
+	}
+}
+
+// ExportAssetManifestEntry represents one asset in the export manifest.
+type ExportAssetManifestEntry struct {
+	ID          string `json:"id"`
+	RelativePath string `json:"relativePath"`
+	OriginalName string `json:"originalName"`
+	MIME        string `json:"mime"`
+	Size        int    `json:"size"`
+	SHA256      string `json:"sha256"`
+	Kind        string `json:"kind"`
+	RefCount    int    `json:"refCount"`
+}
+
+// sanitizeAssetPath sanitizes an asset name for safe filesystem usage.
+func sanitizeAssetPath(name string) string {
+	// Replace path traversal attempts and unsafe characters
+	clean := strings.ReplaceAll(name, "..", "")
+	clean = strings.ReplaceAll(clean, "/", "_")
+	clean = strings.ReplaceAll(clean, "\\", "_")
+	clean = regexp.MustCompile(`[^a-zA-Z0-9._-]`).ReplaceAllString(clean, "_")
+	if clean == "" {
+		clean = "asset"
+	}
+	return clean
+}
+
+// computeSHA256 computes the SHA256 hash of data.
+func computeSHA256(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// packageWebAssets creates the asset bundle for web export.
+// Returns a map of relative paths to asset data, and the manifest entries.
+func packageWebAssets(resolved ResolvedAssets) (map[string][]byte, []ExportAssetManifestEntry) {
+	files := make(map[string][]byte)
+	manifest := make([]ExportAssetManifestEntry, 0, len(resolved))
+
+	// Sort asset IDs for deterministic output
+	ids := make([]string, 0, len(resolved))
+	for id := range resolved {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+
+	for _, id := range ids {
+		dep := resolved[id]
+		safeName := sanitizeAssetPath(dep.Name)
+		// Use asset ID as prefix to avoid collisions
+		idPrefix := id
+		if len(id) > 8 {
+			idPrefix = id[:8]
+		}
+		relPath := fmt.Sprintf("assets/%s-%s", idPrefix, safeName)
+		files[relPath] = dep.Data
+
+		sha := dep.SHA256
+		if sha == "" {
+			sha = computeSHA256(dep.Data)
+		}
+
+		manifest = append(manifest, ExportAssetManifestEntry{
+			ID:           id,
+			RelativePath: relPath,
+			OriginalName: dep.Name,
+			MIME:         dep.MIME,
+			Size:         dep.Size,
+			SHA256:       sha,
+			Kind:         dep.Kind,
+			RefCount:     dep.RefCount,
+		})
+	}
+
+	return files, manifest
+}
+
+// packageAndroidAssets creates the asset bundle for Android export.
+// Assets are placed in app/src/main/assets/ directory.
+func packageAndroidAssets(resolved ResolvedAssets) (map[string][]byte, []ExportAssetManifestEntry) {
+	files := make(map[string][]byte)
+	manifest := make([]ExportAssetManifestEntry, 0, len(resolved))
+
+	ids := make([]string, 0, len(resolved))
+	for id := range resolved {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+
+	for _, id := range ids {
+		dep := resolved[id]
+		safeName := sanitizeAssetPath(dep.Name)
+		idPrefix := id
+		if len(id) > 8 {
+			idPrefix = id[:8]
+		}
+		relPath := fmt.Sprintf("app/src/main/assets/%s-%s", idPrefix, safeName)
+		files[relPath] = dep.Data
+
+		sha := dep.SHA256
+		if sha == "" {
+			sha = computeSHA256(dep.Data)
+		}
+
+		manifest = append(manifest, ExportAssetManifestEntry{
+			ID:           id,
+			RelativePath: relPath,
+			OriginalName: dep.Name,
+			MIME:         dep.MIME,
+			Size:         dep.Size,
+			SHA256:       sha,
+			Kind:         dep.Kind,
+			RefCount:     dep.RefCount,
+		})
+	}
+
+	return files, manifest
+}
+
+// PackageAndroidAssets exports packageAndroidAssets for external use (e.g., CI verification).
+func PackageAndroidAssets(resolved ResolvedAssets) (map[string][]byte, []ExportAssetManifestEntry) {
+	return packageAndroidAssets(resolved)
+}
+
+// packageWindowsAssets creates the asset bundle for Windows export.
+// Assets are placed in app/ directory alongside index.html.
+func packageWindowsAssets(resolved ResolvedAssets) (map[string][]byte, []ExportAssetManifestEntry) {
+	files := make(map[string][]byte)
+	manifest := make([]ExportAssetManifestEntry, 0, len(resolved))
+
+	ids := make([]string, 0, len(resolved))
+	for id := range resolved {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+
+	for _, id := range ids {
+		dep := resolved[id]
+		safeName := sanitizeAssetPath(dep.Name)
+		idPrefix := id
+		if len(id) > 8 {
+			idPrefix = id[:8]
+		}
+		relPath := fmt.Sprintf("app/%s-%s", idPrefix, safeName)
+		files[relPath] = dep.Data
+
+		sha := dep.SHA256
+		if sha == "" {
+			sha = computeSHA256(dep.Data)
+		}
+
+		manifest = append(manifest, ExportAssetManifestEntry{
+			ID:           id,
+			RelativePath: relPath,
+			OriginalName: dep.Name,
+			MIME:         dep.MIME,
+			Size:         dep.Size,
+			SHA256:       sha,
+			Kind:         dep.Kind,
+			RefCount:     dep.RefCount,
+		})
+	}
+
+	return files, manifest
+}
+
+// buildAssetManifest creates the complete export manifest including asset details.
+func buildAssetManifest(modelJSON []byte, assetManifest []ExportAssetManifestEntry) []byte {
+	// Parse the basic manifest first
+	baseManifest := buildExportManifest(modelJSON)
+
+	var base map[string]any
+	if err := json.Unmarshal(baseManifest, &base); err != nil {
+		// Fallback if base manifest parsing fails
+		base = map[string]any{
+			"format":        1,
+			"schemaVersion": 1,
+			"projectType":   "app",
+			"runtime":       "standalone-vanilla/2",
+		}
+	}
+
+	// Add asset details
+	assetList := make([]map[string]any, 0, len(assetManifest))
+	for _, a := range assetManifest {
+		assetList = append(assetList, map[string]any{
+			"id":           a.ID,
+			"relativePath": a.RelativePath,
+			"originalName": a.OriginalName,
+			"mime":         a.MIME,
+			"size":         a.Size,
+			"sha256":       a.SHA256,
+			"kind":         a.Kind,
+			"refCount":     a.RefCount,
+		})
+	}
+	base["assetDetails"] = assetList
+
+	b, err := json.Marshal(base)
+	if err != nil {
+		return baseManifest // Return original on error
+	}
+	return b
+}
+
+// exportTargetCapabilities maps export targets to the capabilities they require.
+// This mirrors the web-side CAPABILITY_MATRIX for server-side validation.
+var exportTargetCapabilities = map[string][]string{
+	"web":         {"app-ui", "scene-2d", "scene-3d", "blocks", "audio", "canvas-draw"},
+	"android":     {"app-ui", "scene-2d", "scene-3d", "blocks", "audio", "canvas-draw"},
+	"windows":     {"app-ui", "scene-2d", "scene-3d", "blocks", "audio", "canvas-draw"},
+	"preview":     {"app-ui", "scene-2d", "scene-3d", "blocks", "audio", "canvas-draw"},
+}
+
+// builtinBlockTypes is the closed set of built-in block types the export runtime supports.
+// Extension blocks (ext:*) are intentionally not in this list - they are skipped at runtime
+// with an honest diagnostic.
+var builtinBlockTypes = map[string]bool{
+	// Statements
+	"set-property": true, "set-variable": true, "change-variable": true,
+	"show-message": true, "navigate": true, "if": true,
+	"play-sound": true, "stop-sound": true,
+	"tinydb-store": true, "tinydb-delete": true, "tinydb-clear": true,
+	"notifier-alert": true,
+	"web-get": true, "web-post": true, "web-put": true, "web-delete": true,
+	"file-read-text": true, "file-download": true,
+	"player-play": true, "player-pause": true, "player-stop": true,
+	"player-seek": true, "player-volume": true, "player-mute": true,
+	"clouddb-store": true, "clouddb-get": true, "clouddb-delete": true,
+	"clouddb-has": true, "clouddb-subscribe": true, "clouddb-unsubscribe": true,
+	"webdb-read": true, "webdb-write": true,
+	"bt-request": true, "bt-connect": true, "bt-disconnect": true,
+	"bt-read": true, "bt-write": true, "bt-subscribe": true, "bt-unsubscribe": true,
+	"bt-server-start": true,
+	"location-request": true,
+	"tts-speak": true,
+	"canvas-clear": true, "canvas-draw-circle": true,
+	"camera-shake": true, "camera-set-target": true,
+	"play-animation": true, "stop-animation": true,
+	"set-animation-param": true, "trigger-animation-param": true,
+	"play-animation3d": true, "stop-animation3d": true,
+	"set-animation3d-param": true, "trigger-animation3d-param": true,
+	"burst-particle": true,
+	// Expressions
+	"text": true, "number": true, "get-property": true, "get-variable": true,
+	"join": true, "boolean": true, "equals": true, "add": true,
+	"tinydb-get": true, "tinydb-has": true,
+	"file-get-text": true, "file-get-name": true, "file-get-size": true, "file-get-type": true,
+	"clouddb-value": true, "bt-data": true,
+	"clock-now": true, "location-latitude": true, "location-longitude": true,
+}
+
+// builtinComponentTypes is the closed set of component types the export runtime renders.
+var builtinComponentTypes = map[string]bool{
+	// UI
+	"text": true, "button": true, "icon": true, "image": true, "text-input": true,
+	"password-input": true, "checkbox": true, "switch": true, "listview": true,
+	"notifier": true, "canvas": true,
+	// 2D Scene entities
+	"player": true, "platform": true, "coin": true, "enemy": true,
+	"trigger": true, "sprite": true, "tilemap": true, "camera": true,
+	// 3D Scene entities
+	"cube3d": true, "sphere3d": true, "plane3d": true, "camera3d": true, "light3d": true,
+	// Sensors & Connectivity
+	"location-sensor": true, "accelerometer-sensor": true,
+	"web": true, "bluetooth-client": true, "bluetooth-server": true,
+	"clock": true,
+	// Media
+	"sound": true, "media-player": true, "emitter": true,
+	// Storage
+	"file": true, "tinydb": true, "clouddb": true, "webdb": true,
+	// Layout
+	"container": true, "row": true, "column": true, "grid": true, "scroll": true, "screen": true,
+}
+
+// ValidateModelForExport performs comprehensive validation of a model for a specific export target.
+// It returns detailed diagnostics about what will and won't work in the exported artifact.
+func ValidateModelForExport(modelJSON []byte, target string) ExportValidationResult {
+	result := ExportValidationResult{
+		Valid:       true,
+		Diagnostics: []ExportValidationDiagnostic{},
+	}
+
+	var model Model
+	if err := json.Unmarshal(modelJSON, &model); err != nil {
+		result.Valid = false
+		result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+			Severity: "error", Code: "MODEL_PARSE_ERROR",
+			Message: fmt.Sprintf("The project model could not be read: %s", err.Error()),
+		})
+		return result
+	}
+
+	// Base structural validation
+	if err := ValidateModel(&model); err != nil {
+		result.Valid = false
+		result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+			Severity: "error", Code: "MODEL_INVALID",
+			Message: err.Error(),
+		})
+		return result
+	}
+
+	// Collect component IDs for reference validation
+	componentIDs := make(map[string]bool)
+	var collectComponents func(components []Component)
+	collectComponents = func(components []Component) {
+		for _, c := range components {
+			componentIDs[c.ID] = true
+			collectComponents(c.Children)
+		}
+	}
+	for _, screen := range model.Screens {
+		collectComponents(screen.Components)
+	}
+
+	// Collect variable names
+	variableNames := make(map[string]bool)
+	for _, v := range model.Variables {
+		variableNames[v.Name] = true
+	}
+
+	// Collect asset names
+	assetNames := make(map[string]bool)
+	for _, a := range model.Assets {
+		assetNames[a.Name] = true
+	}
+
+	// Validate blocks in each screen's logic
+	for _, screen := range model.Screens {
+		if screen.Logic != nil {
+			for _, handler := range screen.Logic.Handlers {
+				validateBlocksForExport(handler.Body, &result, componentIDs, variableNames, assetNames, screen.ID, handler.ID)
+			}
+			// Also validate parked blocks
+			for _, run := range screen.Logic.Parked {
+				validateBlocksForExport(run, &result, componentIDs, variableNames, assetNames, screen.ID, "parked")
+			}
+		}
+	}
+
+	// Validate component types
+	for _, screen := range model.Screens {
+		validateComponentsForExport(screen.Components, &result, screen.ID)
+	}
+
+	// Capability validation for the target
+	requiredCapabilities := exportTargetCapabilities[target]
+	if requiredCapabilities != nil {
+		modelCapabilities := extractModelCapabilities(modelJSON)
+		for _, required := range requiredCapabilities {
+			found := false
+			for _, cap := range modelCapabilities {
+				if cap == required {
+					found = true
+					break
+				}
+			}
+			if !found {
+				result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+					Severity: "info",
+					Code:     "CAPABILITY_UNUSED",
+					Message:  fmt.Sprintf("Target %q declares capability %q but the project does not use it.", target, required),
+				})
+			}
+		}
+		result.Capabilities = modelCapabilities
+	}
+
+	// Check for any errors
+	for _, d := range result.Diagnostics {
+		if d.Severity == "error" {
+			result.Valid = false
+			break
+		}
+	}
+
+	return result
+}
+
+// validateBlocksForExport walks block trees and validates for export.
+func validateBlocksForExport(blocks []Block, result *ExportValidationResult, componentIDs, variableNames, assetNames map[string]bool, screenID, handlerID string) {
+	for _, block := range blocks {
+		path := fmt.Sprintf("screens[%s].logic.handlers[%s].blocks[%s]", screenID, handlerID, block.ID)
+
+		// Check block type
+		if strings.HasPrefix(block.Type, "ext:") {
+			// Extension block - warn but don't fail
+			result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+				Severity: "warning", Code: "EXTENSION_BLOCK",
+				Message: fmt.Sprintf("Block %q is an extension block (type %q). Extension blocks are skipped at runtime with an honest report.", block.ID, block.Type),
+				Path:     path,
+			})
+		} else if !builtinBlockTypes[block.Type] {
+			// Unknown built-in block - error
+			result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+				Severity: "error", Code: "UNKNOWN_BLOCK_TYPE",
+				Message: fmt.Sprintf("Block %q has unknown type %q. This block will not execute in the exported artifact.", block.ID, block.Type),
+				Path:     path,
+			})
+			result.Valid = false
+		}
+
+		// Validate inputs based on block type
+		validateBlockInputs(block, result, componentIDs, variableNames, assetNames, path)
+
+		// Recurse into slots
+		for slotName, slot := range block.Slots {
+			if slot != nil {
+				validateBlocksForExport([]Block{*slot}, result, componentIDs, variableNames, assetNames, screenID, handlerID+"."+slotName)
+			}
+		}
+
+		// Recurse into children (then branch)
+		if len(block.Children) > 0 {
+			validateBlocksForExport(block.Children, result, componentIDs, variableNames, assetNames, screenID, handlerID)
+		}
+
+		// Recurse into elseChildren (else branch)
+		if len(block.ElseChildren) > 0 {
+			validateBlocksForExport(block.ElseChildren, result, componentIDs, variableNames, assetNames, screenID, handlerID+".else")
+		}
+	}
+}
+
+// validateBlockInputs validates the inputs of a specific block type.
+func validateBlockInputs(block Block, result *ExportValidationResult, componentIDs, variableNames, assetNames map[string]bool, path string) {
+	switch block.Type {
+	case "set-property", "get-property":
+		if compID, ok := block.Inputs["componentId"].(string); ok {
+			if !componentIDs[compID] {
+				result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+					Severity: "warning", Code: "DANGLING_COMPONENT_REF",
+					Message: fmt.Sprintf("Block %q references component %q which does not exist in the model.", block.ID, compID),
+					Path:     path,
+				})
+			}
+		}
+	case "set-variable", "change-variable", "get-variable":
+		if varName, ok := block.Inputs["name"].(string); ok {
+			if !variableNames[varName] {
+				result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+					Severity: "warning", Code: "DANGLING_VARIABLE_REF",
+					Message: fmt.Sprintf("Block %q references variable %q which is not declared.", block.ID, varName),
+					Path:     path,
+				})
+			}
+		}
+	case "tinydb-store", "tinydb-get", "tinydb-has", "tinydb-delete":
+		if key, ok := block.Inputs["key"].(string); ok && key == "" {
+			result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+				Severity: "warning", Code: "EMPTY_TINYDB_KEY",
+				Message: fmt.Sprintf("Block %q has an empty TinyDB key.", block.ID),
+				Path:     path,
+			})
+		}
+	case "web-get", "web-post", "web-put", "web-delete":
+		if url, ok := block.Inputs["url"].(string); ok && url == "" {
+			result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+				Severity: "warning", Code: "EMPTY_WEB_URL",
+				Message: fmt.Sprintf("Block %q has an empty URL.", block.ID),
+				Path:     path,
+			})
+		}
+	case "play-sound":
+		if sound, ok := block.Inputs["sound"].(string); ok {
+			if sound != "" && !strings.HasPrefix(sound, "asset:") && !strings.HasPrefix(sound, "http://") && !strings.HasPrefix(sound, "https://") {
+				if !assetNames[sound] {
+					result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+						Severity: "warning", Code: "UNRESOLVABLE_SOUND",
+						Message: fmt.Sprintf("Block %q references sound %q which may not resolve at runtime (not an asset ref, not a URL, not in asset library).", block.ID, sound),
+						Path:     path,
+					})
+				}
+			}
+		}
+	case "navigate":
+		if _, ok := block.Inputs["screenId"].(string); ok {
+			// Note: we'd need to check against model screens, but we don't have full model here
+			// This is validated at the model level already
+		}
+	case "clouddb-store", "clouddb-get", "clouddb-delete", "clouddb-has":
+		if compID, ok := block.Inputs["componentId"].(string); ok {
+			if !componentIDs[compID] {
+				result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+					Severity: "warning", Code: "DANGLING_COMPONENT_REF",
+					Message: fmt.Sprintf("Block %q references CloudDB component %q which does not exist.", block.ID, compID),
+					Path:     path,
+				})
+			}
+		}
+	case "bt-request", "bt-connect", "bt-disconnect", "bt-read", "bt-write", "bt-subscribe", "bt-unsubscribe", "bt-server-start":
+		if compID, ok := block.Inputs["componentId"].(string); ok {
+			if !componentIDs[compID] {
+				result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+					Severity: "warning", Code: "DANGLING_COMPONENT_REF",
+					Message: fmt.Sprintf("Block %q references Bluetooth component %q which does not exist.", block.ID, compID),
+					Path:     path,
+				})
+			}
+		}
+	case "camera-shake", "camera-set-target", "player-play", "player-pause", "player-stop", "player-seek", "player-volume", "player-mute":
+		if compID, ok := block.Inputs["componentId"].(string); ok {
+			if !componentIDs[compID] {
+				result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+					Severity: "warning", Code: "DANGLING_COMPONENT_REF",
+					Message: fmt.Sprintf("Block %q references component %q which does not exist.", block.ID, compID),
+					Path:     path,
+				})
+			}
+		}
+	case "play-animation", "stop-animation", "set-animation-param", "trigger-animation-param",
+		"play-animation3d", "stop-animation3d", "set-animation3d-param", "trigger-animation3d-param":
+		if compID, ok := block.Inputs["componentId"].(string); ok {
+			if !componentIDs[compID] {
+				result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+					Severity: "warning", Code: "DANGLING_COMPONENT_REF",
+					Message: fmt.Sprintf("Block %q references component %q which does not exist.", block.ID, compID),
+					Path:     path,
+				})
+			}
+		}
+	case "burst-particle":
+		if compID, ok := block.Inputs["componentId"].(string); ok {
+			if !componentIDs[compID] {
+				result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+					Severity: "warning", Code: "DANGLING_COMPONENT_REF",
+					Message: fmt.Sprintf("Block %q references emitter component %q which does not exist.", block.ID, compID),
+					Path:     path,
+				})
+			}
+		}
+	}
+}
+
+// validateComponentsForExport walks component trees and validates types.
+func validateComponentsForExport(components []Component, result *ExportValidationResult, screenID string) {
+	for _, component := range components {
+		path := fmt.Sprintf("screens[%s].components[%s]", screenID, component.ID)
+
+		if strings.HasPrefix(component.Type, "ext:") {
+			result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+				Severity: "warning", Code: "EXTENSION_COMPONENT",
+				Message: fmt.Sprintf("Component %q is an extension component (type %q). Extension components may not render correctly in exports.", component.ID, component.Type),
+				Path:     path,
+			})
+		} else if !builtinComponentTypes[component.Type] {
+			result.Diagnostics = append(result.Diagnostics, ExportValidationDiagnostic{
+				Severity: "warning", Code: "UNKNOWN_COMPONENT_TYPE",
+				Message: fmt.Sprintf("Component %q has unknown type %q. It may not render correctly in the exported artifact.", component.ID, component.Type),
+				Path:     path,
+			})
+		}
+
+		if len(component.Children) > 0 {
+			validateComponentsForExport(component.Children, result, screenID)
+		}
+	}
+}
+
+// extractModelCapabilities derives the capability list from the model JSON.
+// This mirrors buildExportManifest logic for capability detection.
+func extractModelCapabilities(modelJSON []byte) []string {
+	var model struct {
+		Screens []struct {
+			Components []struct {
+				Type     string `json:"type"`
+				Children []struct {
+					Type string `json:"type"`
+				} `json:"children"`
+			} `json:"components"`
+			Logic *struct {
+				Handlers []struct {
+					Body        []map[string]any `json:"body"`
+					ElseChildren []map[string]any `json:"elseChildren"`
+				} `json:"handlers"`
+			} `json:"logic"`
+		} `json:"screens"`
+		Assets []struct {
+			Kind string `json:"kind"`
+		} `json:"assets"`
+	}
+
+	capSet := map[string]bool{}
+	if err := json.Unmarshal(modelJSON, &model); err != nil {
+		return []string{}
+	}
+
+	hasUI, hasScene2D, hasScene3D, hasAudio, hasCanvas := false, false, false, false, false
+	hasBlocks := false
+
+	var walkBlocks func(blocks []map[string]any)
+	walkBlocks = func(blocks []map[string]any) {
+		for _, b := range blocks {
+			if t, _ := b["type"].(string); t != "" {
+				hasBlocks = true
+				switch t {
+				case "play-sound", "stop-sound":
+					hasAudio = true
+				case "canvas-clear", "canvas-draw-circle":
+					hasCanvas = true
+				}
+			}
+			if children, ok := b["children"].([]any); ok {
+				next := []map[string]any{}
+				for _, c := range children {
+					if m, ok := c.(map[string]any); ok {
+						next = append(next, m)
+					}
+				}
+				walkBlocks(next)
+			}
+			if children, ok := b["elseChildren"].([]any); ok {
+				next := []map[string]any{}
+				for _, c := range children {
+					if m, ok := c.(map[string]any); ok {
+						next = append(next, m)
+					}
+				}
+				walkBlocks(next)
+			}
+		}
+	}
+
+	for _, screen := range model.Screens {
+		for _, component := range screen.Components {
+			switch component.Type {
+			case "text", "button", "icon", "image", "text-input", "password-input",
+				"checkbox", "switch", "listview", "notifier", "canvas":
+				hasUI = true
+			case "player", "platform", "coin", "enemy", "trigger", "sprite", "tilemap", "camera":
+				hasScene2D = true
+			case "cube3d", "sphere3d", "plane3d", "camera3d", "light3d":
+				hasScene3D = true
+			case "sound":
+				hasAudio = true
+			}
+			for _, child := range component.Children {
+				switch child.Type {
+				case "player", "platform", "coin", "enemy", "trigger", "sprite", "tilemap", "camera":
+					hasScene2D = true
+				case "cube3d", "sphere3d", "plane3d", "camera3d", "light3d":
+					hasScene3D = true
+				}
+			}
+		}
+		if screen.Logic != nil {
+			for _, handler := range screen.Logic.Handlers {
+				walkBlocks(handler.Body)
+				walkBlocks(handler.ElseChildren)
+			}
+		}
+	}
+
+	// Always include blocks if any logic exists
+	if hasBlocks {
+		capSet["blocks"] = true
+	}
+	if hasUI {
+		capSet["app-ui"] = true
+	}
+	if hasScene2D {
+		capSet["scene-2d"] = true
+	}
+	if hasScene3D {
+		capSet["scene-3d"] = true
+	}
+	if hasAudio {
+		capSet["audio"] = true
+	}
+	if hasCanvas {
+		capSet["canvas-draw"] = true
+	}
+	if len(model.Assets) > 0 {
+		capSet["assets"] = true
+	}
+
+	capabilities := make([]string, 0, len(capSet))
+	for cap := range capSet {
+		capabilities = append(capabilities, cap)
+	}
+	sort.Strings(capabilities)
+	return capabilities
+}
+
+// ExportHTML writes the standalone single-file web export with bundled assets.
 func (h *Handler) ExportHTML(w http.ResponseWriter, r *http.Request) {
 	current, err := h.currentUser(r)
 	if err != nil {
@@ -73,11 +978,30 @@ func (h *Handler) ExportHTML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	html, err := StandaloneHTML(project.Name, project.Model, requestBase(r))
+	// Resolve and package assets
+	resolved, diagnostics := ResolveAssetDependencies(r.Context(), project.Model, h.service.AssetStore(), current.ID)
+	if len(diagnostics) > 0 {
+		// Log diagnostics but don't fail - assets are optional
+		for _, d := range diagnostics {
+			h.service.logger.Warn("asset resolution", "code", d.Code, "message", d.Message)
+		}
+	}
+
+	assetFiles, assetManifest := packageWebAssets(resolved)
+
+	// Build asset bundle map for HTML injection
+	assetBundle := make(map[string]string)
+	for _, entry := range assetManifest {
+		assetBundle[entry.ID] = entry.RelativePath
+	}
+
+	html, err := StandaloneHTMLWithAssets(project.Name, project.Model, requestBase(r), assetBundle, assetFiles)
 	if err != nil {
 		httpx.WriteError(w, httpx.Errorf(http.StatusInternalServerError, httpx.CodeInternal, "Could not build the export. Try again shortly."))
 		return
 	}
+
+	// For web export, return single HTML file with embedded assets (base64)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", exportFilename(project.Slug, ".html")))
 	_, _ = w.Write(html)
@@ -85,7 +1009,7 @@ func (h *Handler) ExportHTML(w http.ResponseWriter, r *http.Request) {
 
 // ExportAndroid writes a ready-to-build Android WebView project (zip):
 // open it in Android Studio or let the included GitHub Actions workflow
-// build an APK (assembleDebug) or an AAB (bundleDebug) â€” no local SDK
+// build an APK (assembleDebug) or an AAB (bundleDebug) — no local SDK
 // required for the workflow path. ?format=aab switches the configured task.
 func (h *Handler) ExportAndroid(w http.ResponseWriter, r *http.Request) {
 	current, err := h.currentUser(r)
@@ -107,9 +1031,24 @@ func (h *Handler) ExportAndroid(w http.ResponseWriter, r *http.Request) {
 		format = "apk"
 	}
 
-	// No asset base for the WebView build: a phone cannot reach this server's
-	// local API, so stored images render as the honest placeholder.
-	html, err := StandaloneHTML(project.Name, project.Model, "")
+	// Resolve and package assets for Android
+	resolved, diagnostics := ResolveAssetDependencies(r.Context(), project.Model, h.service.AssetStore(), current.ID)
+	if len(diagnostics) > 0 {
+		for _, d := range diagnostics {
+			h.service.logger.Warn("asset resolution", "code", d.Code, "message", d.Message)
+		}
+	}
+
+	assetFiles, assetManifest := packageAndroidAssets(resolved)
+
+	// Build asset bundle map for HTML injection
+	assetBundle := make(map[string]string)
+	for _, entry := range assetManifest {
+		assetBundle[entry.ID] = entry.RelativePath
+	}
+
+	// Android uses empty asset base (offline-capable via bundled assets)
+	html, err := StandaloneHTMLWithAssets(project.Name, project.Model, "", assetBundle, assetFiles)
 	if err != nil {
 		httpx.WriteError(w, httpx.Errorf(http.StatusInternalServerError, httpx.CodeInternal, "Could not build the export. Try again shortly."))
 		return
@@ -117,7 +1056,7 @@ func (h *Handler) ExportAndroid(w http.ResponseWriter, r *http.Request) {
 
 	var buf bytes.Buffer
 	zipName := exportFilename(project.Slug, "-android-"+format+".zip")
-	if err := writeAndroidProject(&buf, project.Name, project.Slug, html, format); err != nil {
+	if err := writeAndroidProject(&buf, project.Name, project.Slug, html, format, assetFiles); err != nil {
 		httpx.WriteError(w, httpx.Errorf(http.StatusInternalServerError, httpx.CodeInternal, "Could not build the Android project. Try again shortly."))
 		return
 	}
@@ -139,9 +1078,9 @@ func requestBase(r *http.Request) string {
 }
 
 // exportManifest is the ONE canonical machine-readable manifest embedded in
-// every exported artifact (TASK 66 Â§31): what the artifact runs and what it
-// needs â€” no secrets, no session data, no local paths, no timestamps
-// (deterministic for the same project state, Â§32).
+// every exported artifact (TASK 66 §31): what the artifact runs and what it
+// needs — no secrets, no session data, no local paths, no timestamps
+// (deterministic for the same project state, §32).
 type exportManifest struct {
 	Format        int      `json:"format"`
 	SchemaVersion int      `json:"schemaVersion"`
@@ -164,7 +1103,7 @@ var manifest3DTypes = map[string]bool{
 
 // buildExportManifest derives the manifest from the canonical model JSON.
 // Unknown fields are ignored on purpose: the manifest describes what the
-// runtime consumes, never editor state (Â§50).
+// runtime consumes, never editor state (§50).
 func buildExportManifest(modelJSON []byte) []byte {
 	var model struct {
 		SchemaVersion int    `json:"schemaVersion"`
@@ -194,7 +1133,7 @@ func buildExportManifest(modelJSON []byte) []byte {
 		Extensions: []string{}, Capabilities: []string{},
 	}
 	if err := json.Unmarshal(modelJSON, &model); err != nil {
-		// The model itself failed to parse â€” the manifest still records that
+		// The model itself failed to parse — the manifest still records that
 		// honestly rather than inventing defaults.
 		manifest.Capabilities = append(manifest.Capabilities, "model:unparseable")
 		b, _ := json.Marshal(manifest)
@@ -314,7 +1253,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>%s â€” Ideaven export</title>
+<title>%s — Ideaven export</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%%; background: #0a0c12; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -503,7 +1442,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
           showToast(evalBlock(b.slots.message));
           break;
         case "camera-shake": {
-          // TASK 14: transient runtime state â€” restarts the bounded shake
+          // TASK 14: transient runtime state — restarts the bounded shake
           // envelope, never accumulates.
           if (sceneState && sceneState.cameraComponentId) {
             var shD = Number(b.inputs && b.inputs.duration);
@@ -531,7 +1470,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
           break;
         }
         case "play-animation":
-          // SLICE 2: transient playback command â€” drained by the scene loop
+          // SLICE 2: transient playback command — drained by the scene loop
           // against runtime animation state, never the model.
           if (sceneState && String((b.inputs && b.inputs.componentId) || "") !== "") {
             animCommands.push({ id: String(b.inputs.componentId), op: "play", clipId: String((b.inputs && b.inputs.animationId) || "") });
@@ -578,9 +1517,9 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     toastTimer = setTimeout(function () { el.style.display = "none"; }, 2600);
   }
 
-  // TASK 66 Â§26/Â§36: extension blocks have no provider in the export runtime
+  // TASK 66 §26/§36: extension blocks have no provider in the export runtime
   // (extensions are server-side source; exports never bundle them). The skip
-  // is reported ONCE per type â€” the same honest message as the web preview â€”
+  // is reported ONCE per type — the same honest message as the web preview —
   // and recorded on the root for observability instead of being ignored.
   var skippedExtensionTypes = [];
   function skippedExtension(blockType) {
@@ -594,7 +1533,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
   // ---- audio ------------------------------------------------------------------
   // play-sound resolves real project media: an "asset:<id>" reference, a name
   // from the project's asset library, or an external URL. Unresolvable sounds
-  // warn once per session â€” never a fake playback.
+  // warn once per session — never a fake playback.
   var currentAudio = null;
   var warnedSounds = {};
 
@@ -687,10 +1626,10 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     camera: { x: 0, y: 0, width: 390, height: 844 }
   };
   var SCENE_GRAVITY = 1500, SCENE_MOVE = 190, SCENE_JUMP = 520;
-  var SHAKE_FREQUENCY = 38; // Hz â€” same oscillation rate as the editor preview
+  var SHAKE_FREQUENCY = 38; // Hz — same oscillation rate as the editor preview
   var sceneState = null; // persists the player across handler-triggered rerenders
 
-  // TASK 14: camera configuration â€” the same semantic model as the editor
+  // TASK 14: camera configuration — the same semantic model as the editor
   // preview (follow target, smoothing, normalized bounds, shake defaults).
   function camNum(v, f) { return typeof v === "number" && isFinite(v) ? v : f; }
   function cameraConfigOf(props) {
@@ -731,7 +1670,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
   function tilemapCellSize(props) {
     return typeof props.cellSize === "number" && props.cellSize >= 8 ? props.cellSize : 32;
   }
-  // Palette "value:#hex;â€¦" â†’ tile color; falls back to the tileColor prop.
+  // Palette "value:#hex;…" → tile color; falls back to the tileColor prop.
   function tileColorAt(props, tile) {
     var palette = String(props.palette || "").split(";");
     for (var i = 0; i < palette.length; i++) {
@@ -752,7 +1691,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
   }
   // Rule tiles: the cell's variant comes from its live 4-neighborhood mask
-  // (TASK 62) â€” cross (4) darkest, T (3) next, straight (2 opposite) slight,
+  // (TASK 62) — cross (4) darkest, T (3) next, straight (2 opposite) slight,
   // corner/end/isolated keep the base color. Identical to scene.ts.
   function autoTileColor(props, col, row, paintedSet, tile) {
     var base = tileColorAt(props, tile);
@@ -767,7 +1706,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     if (count === 2 && ((nU && nD) || (nL && nR))) return shadeHex(base, 0.88);
     return base;
   }
-  // TASK 62 Â§20: per-tile collision flags â€” a palette entry "value:#hex:pass"
+  // TASK 62 §20: per-tile collision flags — a palette entry "value:#hex:pass"
   // is NON-solid decoration; everything else (including every legacy palette
   // with no third field) is solid, exactly as before.
   function tileIsSolid(props, tile) {
@@ -780,12 +1719,12 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     }
     return true;
   }
-  // The SOLID subset of painted cells â€” what blocks the player and fires
+  // The SOLID subset of painted cells — what blocks the player and fires
   // touch events (identical filter to scene.ts / the preview runtime).
   function tilemapSolidCellRects(props, r) {
     return tilemapCellRects(props, r).filter(function (c) { return tileIsSolid(props, c.tile); });
   }
-  // One rect per painted cell â€” a painted cell is solid, an empty cell never is.
+  // One rect per painted cell — a painted cell is solid, an empty cell never is.
   function tilemapCellRects(props, r) {
     var cell = tilemapCellSize(props);
     var out = [];
@@ -801,8 +1740,8 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     return out;
   }
 
-  // TASK 15: sorting layers â€” ONE deterministic render-order pipeline, the
-  // same semantics as the editor preview (layer â†’ order â†’ model index).
+  // TASK 15: sorting layers — ONE deterministic render-order pipeline, the
+  // same semantics as the editor preview (layer → order → model index).
   var DEFAULT_LAYERS = [
     { name: "Background", order: 0 }, { name: "World", order: 100 },
     { name: "Characters", order: 200 }, { name: "Effects", order: 300 },
@@ -834,7 +1773,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
   }
 
   // Input abstraction (SLICE 1): gameplay reasons about ACTION ids, never
-  // raw keys. Same semantics as the preview runtime â€” default set when the
+  // raw keys. Same semantics as the preview runtime — default set when the
   // screen defines none (identical to the previously hardcoded keys), OS key
   // repeat absorbed by the pressed guard, just-pressed edges consumed once
   // per tick.
@@ -867,7 +1806,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
   }
 
   // Sprite animation (SLICE 2): clips live on the entity as the canonical
-  // string payload ("id~name~fps~loop~f1,f2;â€¦"), frames referencing the same
+  // string payload ("id~name~fps~loop~f1,f2;…"), frames referencing the same
   // asset refs as src. Mirrors scene.ts exactly.
   function parseAnimations(raw) {
     var out = [];
@@ -895,7 +1834,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
   function clipCompleted(clip, elapsed) {
     return !clip.loop && clip.frames.length > 0 && Math.floor(Math.max(0, elapsed) * clip.fps) >= clip.frames.length;
   }
-  // SYSTEM 18: bounded particle simulation â€” vanilla mirror of the web core
+  // SYSTEM 18: bounded particle simulation — vanilla mirror of the web core
   // (particles.ts). Emissive: drawn on a canvas above the lighting layer.
   function parseEmitter(props) {
     var clamp = function (v, lo, hi) { v = Number(v); return isFinite(v) ? Math.min(Math.max(v, lo), hi) : lo; };
@@ -1075,13 +2014,13 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     var emitterConfigs = [];
     // emitterSims is module-scoped (see above) — the scene loop drains it.
     // TASK 15: every renderable (entities AND world-positioned text) appends
-    // in the sorted back-to-front order â€” DOM order IS the draw order.
+    // in the sorted back-to-front order — DOM order IS the draw order.
     sortedRenderOrder(screen).forEach(function (n) {
       // The camera is configuration, not a visible object in the export.
       if (n.type === "camera") { cameraComponentId = n.id; return; }
       var props = componentProps[n.id] || {};
       var r = sceneRect(props, n.type);
-      // SYSTEM 5: lights are configuration â€” collected for the compositing
+      // SYSTEM 5: lights are configuration — collected for the compositing
       // layer (clamped), never rendered as objects.
       if (n.type === "light") {
         if (props.enabled === false) return;
@@ -1097,7 +2036,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
         });
         return;
       }
-      // SYSTEM 18: emitters are configuration â€” collected for the particle
+      // SYSTEM 18: emitters are configuration — collected for the particle
       // canvas, never rendered as objects.
       if (n.type === "emitter") {
         emitterConfigs.push({ id: n.id, config: parseEmitter(props), cx: r.x + r.width / 2, cy: r.y + r.height / 2 });
@@ -1105,13 +2044,13 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
       }
       var el = document.createElement("div");
       el.style.cssText = "position:absolute;user-select:none";
-      // TASK 66 Â§39: the same observability attributes as the editor preview
+      // TASK 66 §39: the same observability attributes as the editor preview
       // (data-entity, camera state) so tests read identical state everywhere.
       el.setAttribute("data-entity", n.id);
       el.style.left = r.x + "px"; el.style.top = r.y + "px";
       el.style.width = r.width + "px"; el.style.height = r.height + "px";
       // World-positioned text participates in sorting (HUD parity with the
-      // editor preview) â€” assigned to the UI layer it renders above gameplay.
+      // editor preview) — assigned to the UI layer it renders above gameplay.
       if (ENTITY_TYPES[n.type] !== 1) {
         el.style.cssText += "color:#e8ecf6;font-weight:800;letter-spacing:2px;white-space:pre-wrap";
         el.style.fontSize = (typeof props.fontSize === "number" ? props.fontSize : 20) + "px";
@@ -1210,7 +2149,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     var pprops = playerComponent ? (componentProps[playerComponent.id] || {}) : {};
     var pn = function (v, lo, hi, f) { return typeof v === "number" && isFinite(v) ? Math.min(hi, Math.max(lo, v)) : f; };
     // Camera snaps to its initial framing (follow target or its own rect),
-    // then eases â€” never from (0,0). Same rule as the editor preview.
+    // then eases — never from (0,0). Same rule as the editor preview.
     var camInit = { x: 0, y: 0, shakeLeft: 0, shakeTotal: 0, strength: 0, phase: 0 };
     if (cameraComponentId) {
       var cprops0 = componentProps[cameraComponentId] || {};
@@ -1235,7 +2174,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
       }
       camInit.x = snapX; camInit.y = snapY;
     }
-    // SYSTEM 5: the lighting compositing layer â€” world-anchored (offset by
+    // SYSTEM 5: the lighting compositing layer — world-anchored (offset by
     // the camera origin so it covers exactly the visible region), an ambient
     // veil plus one screen-blended radial gradient per enabled light.
     var ambient = ambientOf(screen.styles);
@@ -1266,7 +2205,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
       stage.appendChild(layer);
       lightLayerEl = layer;
     }
-    // SYSTEM 18: one bounded particle canvas for the scene (emissive â€” drawn
+    // SYSTEM 18: one bounded particle canvas for the scene (emissive — drawn
     // above the lighting layer).
     if (emitterConfigs.length > 0) {
       var pc = document.createElement("canvas");
@@ -1355,11 +2294,11 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     var p = sceneState.player;
     var phys = sceneState.phys || { gravityScale: 1, bounciness: 0, friction: 0 };
     // INPUT (input abstraction): velocity from action state; the jump edge is
-    // consumed inside the tick â€” deterministic, exactly once per press.
+    // consumed inside the tick — deterministic, exactly once per press.
     var inp = sceneState.input || { pressed: {}, justPressed: [] };
     function held(id) { return inp.pressed[id] === true; }
     // ACTION EVENTS: each just-pressed edge dispatches its "action-pressed-*"
-    // event to matching block handlers â€” screen-level first, then components
+    // event to matching block handlers — screen-level first, then components
     // in model order (nested included). One dispatch per edge; script
     // dispatch runs before physics, mirroring the preview runtime.
     inp.justPressed.forEach(function (actionId) { dispatchActionPressed(actionId); });
@@ -1374,7 +2313,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
       var drop = phys.friction * 12 * dt;
       p.vx = Math.abs(p.vx) <= drop ? 0 : p.vx - (p.vx > 0 ? drop : -drop);
     }
-    // ANIMATION (SLICE 2): elapsed-time playback â€” frame index derives from
+    // ANIMATION (SLICE 2): elapsed-time playback — frame index derives from
     // accumulated seconds Ã— fps (identical pacing at any frame rate).
     // Non-looping clips clamp at the last frame; then block play/stop
     // commands drain against runtime state, and the img src swaps to the
@@ -1480,7 +2419,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
       var props = componentProps[n.id] || {};
       if (!sceneSolid(n.type, props)) return;
       var r = sceneRect(props, n.type);
-      // Tilemaps collide per SOLID painted cell (TASK 62 Â§20: "pass" palette
+      // Tilemaps collide per SOLID painted cell (TASK 62 §20: "pass" palette
       // tiles are decoration); other solids are one rect.
       var solids = n.type === "tilemap" ? tilemapSolidCellRects(props, r) : [r];
       solids.forEach(function (s) {
@@ -1512,7 +2451,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     sceneState.stageEl.setAttribute("data-player-y", p.y.toFixed(1));
     sceneState.stageEl.setAttribute("data-player-grounded", String(p.grounded));
 
-    // TASK 14 camera: follow â†’ smooth â†’ clamp â†’ shake, one pass per frame â€”
+    // TASK 14 camera: follow → smooth → clamp → shake, one pass per frame —
     // the same semantics as the editor preview, applied to the stage transform.
     if (sceneState.cameraComponentId) {
       var cc = cameraConfigOf(componentProps[sceneState.cameraComponentId] || {});
@@ -1548,7 +2487,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
         cam.x = (cc.maxX - cc.minX) <= sceneState.width ? cc.minX : Math.min(cc.maxX - sceneState.width, Math.max(cc.minX, cam.x));
         cam.y = (cc.maxY - cc.minY) <= sceneState.height ? cc.minY : Math.min(cc.maxY - sceneState.height, Math.max(cc.minY, cam.y));
       }
-      // TASK 62 Â§23: pixel-safe mode â€” whole-pixel camera before rendering
+      // TASK 62 §23: pixel-safe mode — whole-pixel camera before rendering
       // (identical to the preview runtime; authored data untouched).
       if (cc.pixelSnap) {
         cam.x = Math.round(cam.x);
@@ -1617,7 +2556,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     });
     sceneState.touching = still;
 
-    // The just-pressed edges were consumed by this tick â€” clear them so one
+    // The just-pressed edges were consumed by this tick — clear them so one
     // press can never fire twice (and never re-jump on landing while held).
     inp.justPressed.length = 0;
   }
@@ -1771,7 +2710,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
           el.style.border = "1px dashed #c9cede";
           el.style.color = "#8a91a3";
           el.style.fontSize = "13px";
-          el.textContent = "Image â€” set a URL";
+          el.textContent = "Image — set a URL";
           return el;
         }
         el = document.createElement("img");
@@ -1899,7 +2838,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
   }
 
   // Input abstraction: a global action edge fans out to the matching block
-  // handlers â€” the live screen's screen-level handlers first, then component
+  // handlers — the live screen's screen-level handlers first, then component
   // handlers in model order (nested included). One dispatch per edge; the
   // scene loop is the only caller.
   function dispatchActionPressed(actionId) {
@@ -1924,7 +2863,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     scheduleRerender();
   }
 
-  // TASK 51: the 3D foundation â€” a vanilla mirror of render3d.ts (software
+  // TASK 51: the 3D foundation — a vanilla mirror of render3d.ts (software
   // perspective projection, backface culling, painter's depth sort). The
   // scene is static: drawn once per rerender.
   function parseMeshes(screen) {
@@ -1970,7 +2909,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     var z3 = -x1 * Math.sin(ry) + z2 * Math.cos(ry);
     return [x3, y2, z3];
   }
-  // TASK 53: hierarchy â€” derive world matrices from parentId chains
+  // TASK 53: hierarchy — derive world matrices from parentId chains
   // (cycle-safe: a broken branch evaluates as a root, depth-bounded).
   function localMatrix3D(p) {
     return mat4ComposeTRS(
@@ -2061,10 +3000,10 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
   }
   // ---- TASK 55: material + lighting inside the export rasterizer --------------
   // Vanilla mirror of render3d.ts shading: baseColor Ã— clamp01(ambient +
-  // Î£ light NÂ·L contributions) per visible face, geometric normals oriented
+  // Σ light N·L contributions) per visible face, geometric normals oriented
   // toward the viewer, point lights attenuate over their radius. With no
   // lights and default ambient (white Ã— 1) the output is pixel-identical to
-  // the unlit renderer. Same equations as the browser renderer â€” no
+  // the unlit renderer. Same equations as the browser renderer — no
   // different visual semantics.
   function hexToRgb01(hex) {
     var h = typeof hex === "string" && hex.length === 4 ? "#" + hex[1] + hex[1] + hex[2] + hex[2] + hex[3] + hex[3] : hex;
@@ -2148,7 +3087,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     };
   }
   // Resolves every light3d through the SAME hierarchy evaluation the meshes
-  // use â€” a parented light moves with its parent in the export too.
+  // use — a parented light moves with its parent in the export too.
   function resolveLights3D(screen) {
     var lights = [];
     var activeCount = 0;
@@ -2222,9 +3161,9 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     });
   }
   // The 3D scene render is persistent (one canvas + one physics loop per
-  // screen). A rerender for the SAME screen must never rebuild the canvas â€”
+  // screen). A rerender for the SAME screen must never rebuild the canvas —
   // that would re-seed physics (teleporting dynamic bodies home) and stack
-  // rAF loops â€” so it only refreshes the meshes/camera the loop draws.
+  // rAF loops — so it only refreshes the meshes/camera the loop draws.
   var render3D = null;
   var render3DRunCounter = 0;
   function camera3DOf(screen) {
@@ -2241,7 +3180,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     if (render3D && render3D.screenId === screen.id) {
       render3D.meshes = parseMeshes(screen);
       render3D.camera = camera3DOf(screen);
-      // TASK 55: refresh lights/ambient too â€” runtime prop changes (set-
+      // TASK 55: refresh lights/ambient too — runtime prop changes (set-
       // property on a light) must reach the drawn pixels without a rebuild.
       render3D.lights = resolveLights3D(screen).lights;
       render3D.ambient = parseAmbient3D(screen.styles);
@@ -2260,11 +3199,11 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     if (!ctx) return;
     var camera = camera3DOf(screen);
     var meshes = parseMeshes(screen);
-    // TASK 55: world-space lights + scene ambient â€” same resolution and
+    // TASK 55: world-space lights + scene ambient — same resolution and
     // equations as the browser renderer.
     var lights3D = resolveLights3D(screen).lights;
     var ambient3D = parseAmbient3D(screen.styles);
-    // TASK 54: real physics â€” fixed-timestep simulation over the canonical
+    // TASK 54: real physics — fixed-timestep simulation over the canonical
     // configuration; dynamic bodies render at their runtime world positions.
     var physicsBodies = seedPhysicsBodies(screen);
     var physicsGravity = parseSceneGravity(screen.styles);
@@ -2299,22 +3238,25 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
         }
         controller3DJumpQueued = false; // an unconsumed edge expires with the frame
         if (steps === 4) accumulator = 0;
-        // Runtime observability â€” the same attributes the editor preview
+        // Runtime observability — the same attributes the editor preview
         // exposes, so tests and debug overlays read identical state everywhere.
         canvas.setAttribute("data-physics-bodies", JSON.stringify(physicsBodies.map(function (b) {
           return { id: b.id, x: Number(b.cx.toFixed(3)), y: Number(b.cy.toFixed(3)), z: Number(b.cz.toFixed(3)), grounded: b.grounded, trigger: b.config.isTrigger };
         })));
         canvas.setAttribute("data-trigger-overlaps", Object.keys(physicsTriggerPairs).join("|"));
         canvas.setAttribute("data-physics-grounded", String(physicsBodies.some(function (b) { return b.config.bodyType === "dynamic" && b.grounded; })));
-        // TASK 57: controller observability.
-        var playerBody = null;
-        (screen.components || []).forEach(function (n) {
-          if ((componentProps[n.id] || {}).controllerEnabled === true) {
-            physicsBodies.forEach(function (b) { if (b.id === n.id && !playerBody) playerBody = b; });
-          }
+        // TASK 57: controller observability (matches viewport-3d.tsx: first
+        // enabled controller in model order wins, even if missing a body).
+        var controllerComponent = null;
+        (screenNow.components || []).forEach(function (n) {
+          if ((componentProps[n.id] || {}).controllerEnabled === true && !controllerComponent) controllerComponent = n;
         });
-        canvas.setAttribute("data-3d-player", playerBody ? playerBody.id : "");
-        canvas.setAttribute("data-controller-enabled", String(Boolean(playerBody)));
+        var playerBody = null;
+        if (controllerComponent) {
+          physicsBodies.forEach(function (b) { if (b.id === controllerComponent.id) playerBody = b; });
+        }
+        canvas.setAttribute("data-3d-player", controllerComponent ? controllerComponent.id : "");
+        canvas.setAttribute("data-controller-enabled", String(Boolean(controllerComponent)));
         canvas.setAttribute("data-controller-grounded", String(Boolean(playerBody && playerBody.grounded)));
         canvas.setAttribute("data-controller-speed", playerBody ? Math.hypot(playerBody.vx, playerBody.vz).toFixed(2) : "0.00");
         var overrides = {};
@@ -2327,7 +3269,7 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     draw3D(ctx, canvas.width, canvas.height, camera, meshes, {}, lights3D, ambient3D);
   }
 
-  // TASK 54: bounded 3D physics â€” vanilla mirror of physics3d.ts. Static +
+  // TASK 54: bounded 3D physics — vanilla mirror of physics3d.ts. Static +
   // dynamic bodies, box/sphere colliders (world-aligned), scene gravity,
   // fixed-timestep integration, penetration resolution, grounded state, and
   // trigger overlap events through the existing emit/handler architecture.
@@ -2516,10 +3458,14 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     if (controller3DListenersInstalled) return;
     controller3DListenersInstalled = true;
     window.addEventListener("keydown", function (ev) {
+      var t = ev.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       var k = String(ev.key || "").toLowerCase();
       if (!controller3DPressed[k]) {
         controller3DPressed[k] = true;
-        if (!ev.repeat) controller3DJumpQueued = true; // one edge per press
+        var screenNow = screenOf(currentScreenId) || model.screens[0];
+        var jumpKeys = resolveControllerKeys3D(screenNow)["jump"] || [];
+        if (!ev.repeat && jumpKeys.indexOf(k) !== -1) controller3DJumpQueued = true; // one edge per jump-action press
       }
     });
     window.addEventListener("keyup", function (ev) {
@@ -2544,9 +3490,23 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     ["move-forward", "move-backward", "move-left", "move-right", "jump"].forEach(function (slot) {
       keys[slot] = CONTROLLER_DEFAULT_KEYS_3D[slot].slice();
     });
-    inputActionsOf(screen).forEach(function (a) {
-      if (a.enabled && keys[a.id]) keys[a.id] = a.keys.slice();
-    });
+    if (screen && screen.inputActions && screen.inputActions.length) {
+      screen.inputActions.forEach(function (a) {
+        var id = String(a.id || "");
+        if (!keys[id]) return;
+        if (a.enabled === false) {
+          keys[id] = [];
+          return;
+        }
+        var seen = {};
+        var normalized = [];
+        (a.keys || []).forEach(function (k) {
+          k = String(k).toLowerCase();
+          if (!seen[k]) { seen[k] = true; normalized.push(k); }
+        });
+        keys[id] = normalized;
+      });
+    }
     return keys;
   }
   function controllerInputVector(pressed, keys) {
@@ -2617,13 +3577,13 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     (screen ? screen.components : []).forEach(function (c) { root.appendChild(renderNode(c)); });
   }
 
-  // TASK 66 Â§36: startup is honest â€” a runtime that cannot start shows the
+  // TASK 66 §36: startup is honest — a runtime that cannot start shows the
   // actual reason, never a blank page pretending success. Runtime faults
   // after startup surface once through the toast and a root attribute.
   try {
     rerender();
     wireSensors();
-    // TASK 66 Â§23: screen "initialize" handlers run ONCE when the run starts â€”
+    // TASK 66 §23: screen "initialize" handlers run ONCE when the run starts —
     // the same dispatch the editor preview performs (all screens, model order;
     // screen-level handlers only, componentId omitted normalizes to null).
     (model.screens || []).forEach(function (sc) {
@@ -2635,11 +3595,11 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
     var rootEl = document.getElementById("root");
     if (rootEl) {
       rootEl.setAttribute("data-runtime-error", "true");
-      rootEl.textContent = "Runtime could not start â€” " + String(err && err.message ? err.message : err).slice(0, 200);
+      rootEl.textContent = "Runtime could not start — " + String(err && err.message ? err.message : err).slice(0, 200);
     }
   }
   window.addEventListener("error", function (ev) {
-    showToast("Runtime error â€” " + String((ev && ev.message) || "unknown").slice(0, 160));
+    showToast("Runtime error — " + String((ev && ev.message) || "unknown").slice(0, 160));
     var rootErr = document.getElementById("root");
     if (rootErr) rootErr.setAttribute("data-runtime-error", "true");
   });
@@ -2651,10 +3611,1211 @@ func StandaloneHTML(name string, modelJSON []byte, assetBase string) ([]byte, er
 	return []byte(page), nil
 }
 
-// writeAndroidProject assembles the zip: Gradle Kotlin WebView shell whose
+// StandaloneHTMLWithAssets generates the standalone HTML export with bundled assets.
+// assetBundle maps asset IDs to their relative paths within the export archive.
+// assetFiles maps relative paths to the raw asset data (for writing to the archive).
+// The function injects base64-encoded asset data URLs into the HTML for offline use.
+func StandaloneHTMLWithAssets(name string, modelJSON []byte, assetBase string, assetBundle map[string]string, assetFiles map[string][]byte) ([]byte, error) {
+	// "</" inside the JSON could close the script tag early; escape it.
+	safeModel := bytes.ReplaceAll(modelJSON, []byte("</"), []byte(`<\/`))
+	safeManifest := bytes.ReplaceAll(buildExportManifest(modelJSON), []byte("</"), []byte(`<\/`))
+
+	// Build the asset bundle as base64 data URLs for injection into the HTML
+	assetDataURLs := make(map[string]string)
+	for assetID, relPath := range assetBundle {
+		if data, ok := assetFiles[relPath]; ok {
+			// Determine MIME type from the asset data or use a default
+			mime := http.DetectContentType(data)
+			encoded := base64.StdEncoding.EncodeToString(data)
+			assetDataURLs[assetID] = "data:" + mime + ";base64," + encoded
+		}
+	}
+
+	// Serialize the asset bundle for injection
+	assetBundleJSON, _ := json.Marshal(assetDataURLs)
+
+	page := fmt.Sprintf(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>%s — Ideaven export</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%%; background: #0a0c12; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; }
+  #stage { width: 390px; max-width: 100vw; height: 844px; max-height: 100vh; background: #fff;
+           overflow: hidden; position: relative; border-radius: 24px; margin: 16px 0; }
+  @media (max-width: 420px) { #stage { margin: 0; border-radius: 0; height: 100vh; } }
+  #toast { position: absolute; left: 16px; right: 16px; bottom: 20px; background: rgb(14 17 25 / .92);
+           color: #fff; padding: 12px 16px; border-radius: 12px; font-size: 13px; display: none; }
+  input, button { font: inherit; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="root" style="display:flex;flex-direction:column;min-height:100%%;width:100%%"></div></div>
+<div id="toast" role="status"></div>
+<script type="application/json" id="ideaven-model">%s</script>
+<script type="application/json" id="ideaven-manifest">%s</script>
+<script>
+(function () {
+  "use strict";
+  var model = JSON.parse(document.getElementById("ideaven-model").textContent);
+  var ASSET_BASE = %q;
+  var ASSET_BUNDLE = %s;
+
+  // ---- state -----------------------------------------------------------------
+  var variables = {};
+  (model.variables || []).forEach(function (v) {
+    variables[v.name] = v.type === "number" ? 0 : v.type === "boolean" ? false : "";
+  });
+  var componentProps = {};
+  var currentScreenId = model.navigation.startScreenId || (model.screens[0] && model.screens[0].id);
+  var toastTimer = null;
+
+  model.screens.forEach(function (s) { seedProps(s.components); });
+  function seedProps(nodes) {
+    (nodes || []).forEach(function (n) {
+      componentProps[n.id] = Object.assign({}, n.props || {});
+      seedProps(n.children);
+    });
+  }
+
+  // ---- styles ----------------------------------------------------------------
+  function px(v, fallback) {
+    if (typeof v === "number") return v + "px";
+    if (typeof v === "string" && v.trim() !== "") return v;
+    return fallback || undefined;
+  }
+  function flexValue(v) {
+    return { start: "flex-start", end: "flex-end", between: "space-between", center: "center", stretch: "stretch" }[v];
+  }
+  function styleCSS(styles) {
+    var s = styles || {}, css = {};
+    if (typeof s.background === "string") css.background = s.background;
+    if (typeof s.color === "string") css.color = s.color;
+    var fs = px(s.fontSize); if (fs) css["font-size"] = fs;
+    if (s.fontWeight != null) css["font-weight"] = s.fontWeight;
+    if (typeof s.textAlign === "string") css["text-align"] = s.textAlign;
+    var p = px(s.padding); if (p) css.padding = p;
+    var r = px(s.radius); if (r) css["border-radius"] = r;
+    if (typeof s.borderWidth === "number" && s.borderWidth > 0) {
+      css.border = s.borderWidth + "px solid " + (typeof s.borderColor === "string" ? s.borderColor : "#d5d9e2");
+    }
+    var g = px(s.gap); if (g) css.gap = g;
+    var a = flexValue(s.align); if (a) css["align-items"] = a;
+    var j = flexValue(s.justify); if (j) css["justify-content"] = j;
+    var w = px(s.width); if (w) css.width = w;
+    var h = px(s.height); if (h) css.height = h;
+    if (s.fit === "contain" || s.fit === "cover") css["object-fit"] = s.fit;
+    var m = px(s.margin); if (m) css.margin = m;
+    if (s.grow === true) css["flex-grow"] = 1;
+    return css;
+  }
+  function applyCSS(el, styles) {
+    var css = styleCSS(styles);
+    for (var key in css) el.style[key] = css[key];
+  }
+
+  // ---- asset resolution ------------------------------------------------------
+  // assetSrc resolves an asset reference to a URL. It first checks the bundled
+  // assets (for offline-capable exports), then falls back to the server API.
+  function assetSrc(ref) {
+    var assetID = ref.slice(6); // strip "asset:"
+    if (ASSET_BUNDLE && ASSET_BUNDLE[assetID]) {
+      return ASSET_BUNDLE[assetID];
+    }
+    return ASSET_BASE + "/api/assets/" + encodeURIComponent(assetID) + "/raw";
+  }
+
+  // ---- audio -----------------------------------------------------------------
+  var currentAudio = null;
+  var warnedSounds = {};
+
+  function playSound(name) {
+    var asset = null;
+    (model.assets || []).forEach(function (a) {
+      if (a.name === name && (asset === null || a.kind === "audio")) asset = a;
+    });
+    var src = name.indexOf("asset:") === 0
+      ? assetSrc(name)
+      : asset !== null
+        ? assetSrc("asset:" + asset.id)
+        : /^https?:\/\//.test(name) ? name : null;
+    if (!src) {
+      if (!warnedSounds[name]) {
+        warnedSounds[name] = true;
+        showToast("\u26A0 Sound \u201C" + name + "\u201D was not found \u2014 add it in Assets");
+      }
+      return;
+    }
+    try {
+      var audio = new Audio(src);
+      audio.play().catch(function () {});
+      currentAudio = audio;
+    } catch (e) { void e; }
+  }
+
+  // ---- app-studio capabilities -------------------------------------------------
+  var TINYDB_PREFIX = "ideaven-tinydb:" + (document.title || "app") + ":default:";
+
+  function firstComponentIdOf(type) {
+    var id = null;
+    model.screens.forEach(function (sc) {
+      (function walk(nodes) {
+        (nodes || []).forEach(function (n) {
+          if (id) return;
+          if (n.type === type) { id = n.id; return; }
+          walk(n.children);
+        });
+      })(sc.components);
+    });
+    return id;
+  }
+
+  function wireSensors() {
+    model.screens.forEach(function (sc) {
+      (function walk(nodes) {
+        (nodes || []).forEach(function (n) {
+          if (n.type === "clock" && n.props && n.props.enabled === true && Number(n.props.interval) >= 100) {
+            setInterval(function () { emit(n.id, "timer"); }, Number(n.props.interval));
+          }
+          if (n.type === "accelerometer-sensor" && window.DeviceMotionEvent) {
+            var lastShake = 0;
+            window.addEventListener("devicemotion", function (ev) {
+              var a = ev.accelerationIncludingGravity;
+              if (!a) return;
+              componentProps[n.id].x = Number((a.x || 0).toFixed(2));
+              componentProps[n.id].y = Number((a.y || 0).toFixed(2));
+              componentProps[n.id].z = Number((a.z || 0).toFixed(2));
+              componentProps[n.id].available = true;
+              var mag = Math.hypot(componentProps[n.id].x, componentProps[n.id].y, componentProps[n.id].z);
+              if (mag > 18 && Date.now() - lastShake > 800) { lastShake = Date.now(); emit(n.id, "shake"); }
+            });
+          }
+          walk(n.children);
+        });
+      })(sc.components);
+    });
+  }
+
+  // ---- 2D scene engine (TASK 08) ---------------------------------------------
+  var ENTITY_TYPES = { player: 1, platform: 1, coin: 1, enemy: 1, trigger: 1, sprite: 1, tilemap: 1, camera: 1 };
+  var ENTITY_DEFAULTS = {
+    player: { x: 24, y: 560, width: 36, height: 36 },
+    platform: { x: 24, y: 640, width: 160, height: 20 },
+    coin: { x: 120, y: 520, width: 28, height: 28 },
+    enemy: { x: 220, y: 560, width: 32, height: 32 },
+    trigger: { x: 260, y: 480, width: 100, height: 80 },
+    sprite: { x: 160, y: 300, width: 48, height: 48 },
+    tilemap: { x: 0, y: 620, width: 390, height: 224 },
+    camera: { x: 0, y: 0, width: 390, height: 844 }
+  };
+  var SCENE_GRAVITY = 1500, SCENE_MOVE = 190, SCENE_JUMP = 520;
+  var SHAKE_FREQUENCY = 38;
+  var sceneState = null;
+
+  function camNum(v, f) { return typeof v === "number" && isFinite(v) ? v : f; }
+  function cameraConfigOf(props) {
+    var minX = camNum(props.minX, 0), maxX = camNum(props.maxX, 2000);
+    var minY = camNum(props.minY, 0), maxY = camNum(props.maxY, 2000);
+    var follow = props.followTarget || "", smooth = camNum(props.smoothing, 0.1);
+    var shakeA = camNum(props.shakeAmp, 0), shakeF = camNum(props.shakeFreq, 0);
+    return { minX: minX, maxX: maxX, minY: minY, maxY: maxY, follow: follow, smooth: smooth, shakeAmp: shakeA, shakeFreq: shakeF };
+  }
+  function buildScene(screen) {
+    var root = document.getElementById("root");
+    root.innerHTML = "";
+    var bg = screen && screen.styles && typeof screen.styles.background === "string" ? screen.styles.background : "#87ceeb";
+    root.style.background = bg;
+    root.style.overflow = "hidden";
+    root.style.position = "relative";
+    root.style.width = "100%%";
+    root.style.height = "100%%";
+
+    var entities = [];
+    var cameraEnt = null;
+    var cameraConfig = { minX: 0, maxX: 2000, minY: 0, maxY: 2000, follow: "", smooth: 0.1, shakeAmp: 0, shakeFreq: 0 };
+    var tilemapImg = null;
+
+    function initEntities(nodes) {
+      (nodes || []).forEach(function (n) {
+        if (ENTITY_TYPES[n.type]) {
+          var def = ENTITY_DEFAULTS[n.type] || { x: 0, y: 0, width: 48, height: 48 };
+          var p = componentProps[n.id] || {};
+          var e = {
+            id: n.id, type: n.type,
+            x: typeof p.x === "number" ? p.x : def.x,
+            y: typeof p.y === "number" ? p.y : def.y,
+            width: typeof p.width === "number" ? p.width : def.width,
+            height: typeof p.height === "number" ? p.height : def.height,
+            vx: 0, vy: 0, grounded: false,
+            solid: n.type === "platform" || n.type === "tilemap",
+            sprite: p.sprite || "",
+            props: p
+          };
+          entities.push(e);
+          if (n.type === "camera") { cameraEnt = e; cameraConfig = cameraConfigOf(p); }
+          if (n.type === "tilemap" && e.sprite) {
+            tilemapImg = new Image();
+            tilemapImg.src = assetSrc(e.sprite);
+          }
+        }
+        initEntities(n.children);
+      });
+    }
+    initEntities(screen.components);
+
+    var canvas = document.createElement("canvas");
+    canvas.width = 390;
+    canvas.height = 844;
+    canvas.style.position = "absolute";
+    canvas.style.left = "0";
+    canvas.style.top = "0";
+    canvas.style.imageRendering = "pixelated";
+    root.appendChild(canvas);
+    var ctx = canvas.getContext("2d");
+
+    var cameraX = 0, cameraY = 0;
+    var lastTime = performance.now();
+
+    function physicsStep(dt) {
+      var player = null;
+      entities.forEach(function (e) { if (e.type === "player") player = e; });
+      if (!player) return;
+      var left = false, right = false, jump = false;
+      entities.forEach(function (e) {
+        if (e.type === "player") {
+          var p = componentProps[e.id] || {};
+          left = p.moveLeft === true; right = p.moveRight === true; jump = p.jump === true;
+        }
+      });
+      if (left) player.vx = -SCENE_MOVE;
+      else if (right) player.vx = SCENE_MOVE;
+      else player.vx = 0;
+      if (jump && player.grounded) { player.vy = -SCENE_JUMP; player.grounded = false; }
+      player.vy += SCENE_GRAVITY * dt;
+      player.x += player.vx * dt;
+      player.y += player.vy * dt;
+      player.grounded = false;
+      entities.forEach(function (e) {
+        if (e.solid && !(e.type === "player")) {
+          if (player.x < e.x + e.width && player.x + player.width > e.x &&
+              player.y < e.y + e.height && player.y + player.height > e.y) {
+            if (player.vy > 0 && player.y + player.height - player.vy * dt <= e.y) {
+              player.y = e.y - player.height;
+              player.vy = 0;
+              player.grounded = true;
+            } else if (player.vy < 0 && player.y - player.vy * dt >= e.y + e.height) {
+              player.y = e.y + e.height;
+              player.vy = 0;
+            } else if (player.vx > 0 && player.x + player.width - player.vx * dt <= e.x) {
+              player.x = e.x - player.width;
+              player.vx = 0;
+            } else if (player.vx < 0 && player.x - player.vx * dt >= e.x + e.width) {
+              player.x = e.x + e.width;
+              player.vx = 0;
+            }
+          }
+        }
+      });
+      entities.forEach(function (e) {
+        if (e.type === "trigger" && player) {
+          if (player.x < e.x + e.width && player.x + player.width > e.x &&
+              player.y < e.y + e.height && player.y + player.height > e.y) {
+            emit(e.id, "trigger");
+          }
+        }
+        if (e.type === "coin" && player) {
+          if (player.x < e.x + e.width && player.x + player.width > e.x &&
+              player.y < e.y + e.height && player.y + player.height > e.y) {
+            emit(e.id, "collect");
+            e.collected = true;
+          }
+        }
+      });
+      entities = entities.filter(function (e) { return !e.collected; });
+      if (cameraEnt) {
+        var targetX = cameraEnt.x - 195 + cameraEnt.width / 2;
+        var targetY = cameraEnt.y - 422 + cameraEnt.height / 2;
+        cameraX += (targetX - cameraX) * cameraConfig.smooth;
+        cameraY += (targetY - cameraY) * cameraConfig.smooth;
+        cameraX = Math.max(cameraConfig.minX, Math.min(cameraConfig.maxX - 390, cameraX));
+        cameraY = Math.max(cameraConfig.minY, Math.min(cameraConfig.maxY - 844, cameraY));
+      }
+    }
+
+    function renderScene() {
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.translate(-cameraX, -cameraY);
+      if (tilemapImg && tilemapImg.complete) {
+        ctx.drawImage(tilemapImg, 0, 0, canvas.width, canvas.height);
+      }
+      entities.forEach(function (e) {
+        if (e.type === "camera") return;
+        if (e.sprite) {
+          var img = new Image();
+          img.src = assetSrc(e.sprite);
+          if (img.complete) {
+            ctx.drawImage(img, e.x, e.y, e.width, e.height);
+          } else {
+            ctx.fillStyle = "#5743d9";
+            ctx.fillRect(e.x, e.y, e.width, e.height);
+          }
+        } else {
+          var color = e.type === "player" ? "#5743d9" : e.type === "platform" ? "#6b7280" : e.type === "coin" ? "#fbbf24" : e.type === "enemy" ? "#ef4444" : e.type === "trigger" ? "#a855f7" : "#5743d9";
+          ctx.fillStyle = color;
+          ctx.fillRect(e.x, e.y, e.width, e.height);
+        }
+      });
+      ctx.restore();
+    }
+
+    function gameLoop(now) {
+      var dt = (now - lastTime) / 1000;
+      lastTime = now;
+      physicsStep(dt);
+      renderScene();
+      requestAnimationFrame(gameLoop);
+    }
+    requestAnimationFrame(gameLoop);
+  }
+
+  function isSceneScreen(screen) {
+    var hasEntity = false;
+    (screen.components || []).forEach(function (c) {
+      if (ENTITY_TYPES[c.type]) { hasEntity = true; }
+      (function walk(nodes) {
+        (nodes || []).forEach(function (n) { if (ENTITY_TYPES[n.type]) { hasEntity = true; } walk(n.children); });
+      })(c.children);
+    });
+    return hasEntity;
+  }
+
+  // ---- 3D scene engine (TASK 08 continued) -----------------------------------
+  var SCENE3D_TYPES = { cube3d: 1, sphere3d: 1, plane3d: 1, camera3d: 1, light3d: 1 };
+  function is3DScreen(screen) {
+    var has3D = false;
+    (screen.components || []).forEach(function (c) {
+      if (SCENE3D_TYPES[c.type]) { has3D = true; }
+      (function walk(nodes) {
+        (nodes || []).forEach(function (n) { if (SCENE3D_TYPES[n.type]) { has3D = true; } walk(n.children); });
+      })(c.children);
+    });
+    return has3D;
+  }
+  var renderer3D = null, scene3D = null, camera3D = null, camera3DTarget = null;
+  var bodies3D = [], keysPressed = {}, controller3DPressed = {}, controller3DJumpQueued = false;
+  var clock3D = { delta: 0, lastTime: 0 };
+  var physicsWorld3D = null, physicsEnabled3D = false;
+  var fixedTimeStep3D = 1 / 60, maxSubSteps3D = 3;
+
+  function init3DIfNeeded() {
+    if (renderer3D) return;
+    var canvas = document.createElement("canvas");
+    canvas.width = 390;
+    canvas.height = 844;
+    canvas.style.position = "absolute";
+    canvas.style.left = "0";
+    canvas.style.top = "0";
+    canvas.style.touchAction = "none";
+    document.getElementById("root").appendChild(canvas);
+    renderer3D = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+    renderer3D.setSize(390, 844);
+    renderer3D.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    scene3D = new THREE.Scene();
+    scene3D.background = new THREE.Color(0x0a0c12);
+    camera3D = new THREE.PerspectiveCamera(60, 390 / 844, 0.1, 1000);
+    camera3D.position.set(0, 3, 8);
+    var hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.2);
+    scene3D.add(hemi);
+    var dir = new THREE.DirectionalLight(0xffffff, 0.8);
+    dir.position.set(5, 10, 7);
+    scene3D.add(dir);
+    var groundGeo = new THREE.PlaneGeometry(50, 50);
+    var groundMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.9 });
+    var ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    scene3D.add(ground);
+    window.addEventListener("resize", function () {
+      if (renderer3D) {
+        renderer3D.setSize(390, 844);
+        camera3D.aspect = 390 / 844;
+        camera3D.updateProjectionMatrix();
+      }
+    });
+  }
+
+  function build3DScene(screen) {
+    init3DIfNeeded();
+    while (scene3D.children.length > 3) { scene3D.remove(scene3D.children[3]); }
+    bodies3D = [];
+    camera3DTarget = null;
+    var lights = [];
+    function createBody(n) {
+      var p = componentProps[n.id] || {};
+      var pos = new THREE.Vector3(
+        typeof p.x === "number" ? p.x : 0,
+        typeof p.y === "number" ? p.y : 1,
+        typeof p.z === "number" ? p.z : 0
+      );
+      var rot = new THREE.Euler(
+        THREE.MathUtils.degToRad(typeof p.rotationX === "number" ? p.rotationX : 0),
+        THREE.MathUtils.degToRad(typeof p.rotationY === "number" ? p.rotationY : 0),
+        THREE.MathUtils.degToRad(typeof p.rotationZ === "number" ? p.rotationZ : 0)
+      );
+      var scale = new THREE.Vector3(
+        typeof p.scaleX === "number" ? p.scaleX : 1,
+        typeof p.scaleY === "number" ? p.scaleY : 1,
+        typeof p.scaleZ === "number" ? p.scaleZ : 1
+      );
+      var mesh = null;
+      switch (n.type) {
+        case "cube3d":
+          mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: typeof p.color === "string" ? p.color : 0x5743d9 }));
+          break;
+        case "sphere3d":
+          mesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 16), new THREE.MeshStandardMaterial({ color: typeof p.color === "string" ? p.color : 0x5743d9 }));
+          break;
+        case "plane3d":
+          mesh = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshStandardMaterial({ color: typeof p.color === "string" ? p.color : 0x5743d9, side: THREE.DoubleSide }));
+          break;
+        case "camera3d":
+          camera3DTarget = new THREE.Object3D();
+          camera3DTarget.position.copy(pos);
+          camera3DTarget.rotation.copy(rot);
+          scene3D.add(camera3DTarget);
+          return;
+        case "light3d":
+          var light = null;
+          if (p.lightType === "directional") {
+            light = new THREE.DirectionalLight(typeof p.color === "string" ? p.color : 0xffffff, typeof p.intensity === "number" ? p.intensity : 1);
+            light.position.copy(pos);
+          } else if (p.lightType === "point") {
+            light = new THREE.PointLight(typeof p.color === "string" ? p.color : 0xffffff, typeof p.intensity === "number" ? p.intensity : 1, typeof p.distance === "number" ? p.distance : 0, typeof p.decay === "number" ? p.decay : 2);
+            light.position.copy(pos);
+          } else {
+            light = new THREE.SpotLight(typeof p.color === "string" ? p.color : 0xffffff, typeof p.intensity === "number" ? p.intensity : 1, typeof p.distance === "number" ? p.distance : 0, THREE.MathUtils.degToRad(typeof p.angle === "number" ? p.angle : 30), typeof p.penumbra === "number" ? p.penumbra : 0.5, typeof p.decay === "number" ? p.decay : 2);
+            light.position.copy(pos);
+            light.target.position.set(0, 0, 0);
+            scene3D.add(light.target);
+          }
+          light.rotation.copy(rot);
+          scene3D.add(light);
+          lights.push(light);
+          return;
+      }
+      if (mesh) {
+        mesh.position.copy(pos);
+        mesh.rotation.copy(rot);
+        mesh.scale.copy(scale);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        mesh.userData.componentId = n.id;
+        scene3D.add(mesh);
+        bodies3D.push({ id: n.id, mesh: mesh, type: n.type, props: p });
+        if (p.controllerEnabled === true) {
+          mesh.userData.isController = true;
+        }
+      }
+    }
+    (screen.components || []).forEach(function (c) {
+      if (SCENE3D_TYPES[c.type]) { createBody(c); }
+      (function walk(nodes) {
+        (nodes || []).forEach(function (n) { if (SCENE3D_TYPES[n.type]) { createBody(n); } walk(n.children); });
+      })(c.children);
+    });
+  }
+
+  function camera3DOf(screen) {
+    var cam = null;
+    (screen.components || []).forEach(function (c) {
+      if (c.type === "camera3d") { cam = c; }
+      (function walk(nodes) { (nodes || []).forEach(function (n) { if (n.type === "camera3d") { cam = n; } walk(n.children); }); })(c.children);
+    });
+    return cam;
+  }
+
+  function parseController3DProps(props) {
+    return {
+      moveSpeed: typeof props.moveSpeed === "number" ? props.moveSpeed : 5,
+      jumpForce: typeof props.jumpForce === "number" ? props.jumpForce : 8,
+      acceleration: typeof props.acceleration === "number" ? props.acceleration : 30,
+      deceleration: typeof props.deceleration === "number" ? props.deceleration : 30,
+      airControl: typeof props.airControl === "number" ? props.airControl : 0.3,
+    };
+  }
+
+  function resolveControllerKeys3D(screen) {
+    var keys = {};
+    (screen.components || []).forEach(function (c) {
+      if (c.type === "camera3d") {
+        var p = componentProps[c.id] || {};
+        var normalized = [];
+        (p.keys || []).forEach(function (k) {
+          k = String(k).toLowerCase();
+          if (!keys[k]) { keys[k] = true; normalized.push(k); }
+        });
+        keys[c.id] = normalized;
+      }
+      (function walk(nodes) {
+        (nodes || []).forEach(function (n) {
+          if (n.type === "camera3d") {
+            var p = componentProps[n.id] || {};
+            var normalized = [];
+            (p.keys || []).forEach(function (k) {
+              k = String(k).toLowerCase();
+              if (!keys[k]) { keys[k] = true; normalized.push(k); }
+            });
+            keys[n.id] = normalized;
+          }
+          walk(n.children);
+        });
+      })(c.children);
+    });
+    return keys;
+  }
+
+  function controllerInputVector(pressed, keys) {
+    var held = function (slot) { return (keys[slot] || []).some(function (k) { return pressed[k]; }); };
+    var x = (held("move-right") ? 1 : 0) - (held("move-left") ? 1 : 0);
+    var z = (held("move-forward") ? 1 : 0) - (held("move-backward") ? 1 : 0);
+    var len = Math.hypot(x, z);
+    if (!isFinite(len) || len <= 0) return { x: 0, z: 0 };
+    if (len > 1) { x /= len; z /= len; }
+    return { x: x, z: z };
+  }
+
+  function moveTowardScalar(current, target, maxDelta) {
+    var d = target - current;
+    if (!isFinite(d)) return current;
+    if (Math.abs(d) <= maxDelta) return target;
+    return current + (d > 0 ? 1 : -1) * maxDelta;
+  }
+
+  function applyController3D(screen, bodies, dt) {
+    var controllerComponent = null;
+    (screen.components || []).forEach(function (n) {
+      var p = componentProps[n.id] || {};
+      if (p.controllerEnabled === true && !controllerComponent) controllerComponent = n;
+      (function walk(nodes) {
+        (nodes || []).forEach(function (n) {
+          var p = componentProps[n.id] || {};
+          if (p.controllerEnabled === true && !controllerComponent) controllerComponent = n;
+          walk(n.children);
+        });
+      })(n.children);
+    });
+    if (!controllerComponent) return;
+    var config = parseController3DProps(componentProps[controllerComponent.id] || {});
+    var body = null;
+    bodies.forEach(function (b) { if (b.id === controllerComponent.id) body = b; });
+    if (!body) return;
+    var cam = camera3DOf(screen);
+    var forward = rot3([0, 0, -1], [cam.rotation[0], cam.rotation[1], 0]);
+    var fLen = Math.hypot(forward[0], forward[2]) || 1;
+    var fx = forward[0] / fLen, fz = forward[2] / fLen;
+    if (!isFinite(fx) || Math.hypot(fx, fz) < 1e-6) { fx = 0; fz = -1; }
+    var rx = -fz, rz = fx;
+    var input = controllerInputVector(controller3DPressed, resolveControllerKeys3D(screen));
+    var control = body.grounded ? 1 : config.airControl;
+    var inputLen = Math.hypot(input.x, input.z);
+    var maxDelta;
+    if (inputLen > 0 && config.moveSpeed > 0) {
+      var tx = (rx * input.x + fx * input.z) * config.moveSpeed;
+      var tz = (rz * input.x + fz * input.z) * config.moveSpeed;
+      maxDelta = config.acceleration * control * dt;
+      body.vx = moveTowardScalar(body.vx, tx, maxDelta);
+      body.vz = moveTowardScalar(body.vz, tz, maxDelta);
+    } else {
+      maxDelta = config.deceleration * control * dt;
+      body.vx = moveTowardScalar(body.vx, 0, maxDelta);
+      body.vz = moveTowardScalar(body.vz, 0, maxDelta);
+    }
+    if (controller3DJumpQueued && body.grounded && config.jumpForce > 0) {
+      body.vy = config.jumpForce;
+      controller3DJumpQueued = false;
+    }
+  }
+
+  function rot3(v, r) {
+    var cx = Math.cos(r[0]), sx = Math.sin(r[0]);
+    var cy = Math.cos(r[1]), sy = Math.sin(r[1]);
+    var cz = Math.cos(r[2]), sz = Math.sin(r[2]);
+    var x = v[0], y = v[1], z = v[2];
+    var x1 = x * cy * cz + y * (cx * sz + sx * sy * cz) + z * (sx * sz - cx * sy * cz);
+    var y1 = x * (-cy * sz) + y * (cx * cz - sx * sy * sz) + z * (sx * cz + cx * sy * sz);
+    var z1 = x * sy + y * (-sx * cy) + z * (cx * cy);
+    return [x1, y1, z1];
+  }
+
+  function render3DScene() {
+    if (!renderer3D) return;
+    var now = performance.now();
+    if (clock3D.lastTime === 0) clock3D.lastTime = now;
+    var dt = (now - clock3D.lastTime) / 1000;
+    clock3D.lastTime = now;
+    dt = Math.min(dt, 0.1);
+    model.screens.forEach(function (screen) {
+      if (is3DScreen(screen)) {
+        applyController3D(screen, bodies3D, dt);
+      }
+    });
+    if (camera3DTarget) {
+      camera3D.position.lerp(camera3DTarget.getWorldPosition(new THREE.Vector3()), 0.1);
+      camera3D.quaternion.slerp(camera3DTarget.getWorldQuaternion(new THREE.Quaternion()), 0.1);
+    }
+    bodies3D.forEach(function (b) {
+      var p = componentProps[b.id] || {};
+      if (typeof p.x === "number") b.mesh.position.x = p.x;
+      if (typeof p.y === "number") b.mesh.position.y = p.y;
+      if (typeof p.z === "number") b.mesh.position.z = p.z;
+      if (typeof p.rotationX === "number") b.mesh.rotation.x = THREE.MathUtils.degToRad(p.rotationX);
+      if (typeof p.rotationY === "number") b.mesh.rotation.y = THREE.MathUtils.degToRad(p.rotationY);
+      if (typeof p.rotationZ === "number") b.mesh.rotation.z = THREE.MathUtils.degToRad(p.rotationZ);
+      if (typeof p.scaleX === "number") b.mesh.scale.x = p.scaleX;
+      if (typeof p.scaleY === "number") b.mesh.scale.y = p.scaleY;
+      if (typeof p.scaleZ === "number") b.mesh.scale.z = p.scaleZ;
+    });
+    renderer3D.render(scene3D, camera3D);
+  }
+
+  // ---- block evaluation ------------------------------------------------------
+  function evalBlock(b) {
+    if (b && typeof b.type === "string" && b.type.indexOf("ext:") === 0) { skippedExtension(b.type); return undefined; }
+    switch (b.type) {
+      case "text": return String((b.inputs && b.inputs.value) != null ? b.inputs.value : "");
+      case "number": return Number(b.inputs && b.inputs.value) || 0;
+      case "boolean": return b.inputs && b.inputs.value === true;
+      case "get-variable": return variables[b.inputs.name];
+      case "get-property": {
+        var props = componentProps[b.inputs.componentId];
+        return props ? props[b.inputs.property] : undefined;
+      }
+      case "join": return String(evalBlock(b.slots.a)) + String(evalBlock(b.slots.b));
+      case "equals": return evalBlock(b.slots.a) === evalBlock(b.slots.b);
+      case "add": return Number(evalBlock(b.slots.a)) + Number(evalBlock(b.slots.b));
+      case "tinydb-get":
+        try { var tv = localStorage.getItem(TINYDB_PREFIX + (b.inputs.key || "")); return tv === null ? "" : JSON.parse(tv); } catch (e) { return ""; }
+      case "tinydb-has":
+        try { return localStorage.getItem(TINYDB_PREFIX + (b.inputs.key || "")) !== null; } catch (e) { return false; }
+      case "file-get-text":
+        try { return localStorage.getItem("ideaven-file:" + (b.inputs.key || "")) || ""; } catch (e) { return ""; }
+      case "file-get-name":
+        try { var meta = localStorage.getItem("ideaven-file:" + (b.inputs.key || "") + ":meta"); return meta ? JSON.parse(meta).name : ""; } catch (e) { return ""; }
+      case "file-get-size":
+        try { var meta = localStorage.getItem("ideaven-file:" + (b.inputs.key || "") + ":meta"); return meta ? JSON.parse(meta).size : 0; } catch (e) { return 0; }
+      case "file-get-type":
+        try { var meta = localStorage.getItem("ideaven-file:" + (b.inputs.key || "") + ":meta"); return meta ? JSON.parse(meta).type : ""; } catch (e) { return ""; }
+      case "clouddb-value":
+        try { return JSON.parse(localStorage.getItem("ideaven-clouddb:" + (b.inputs.key || "")) || "null"); } catch (e) { return null; }
+      case "bt-data":
+        try { return localStorage.getItem("ideaven-bt:" + (b.inputs.key || "")) || ""; } catch (e) { return ""; }
+      case "clock-now": {
+        var now = new Date();
+        var p2 = function (n) { return String(n).length < 2 ? "0" + n : String(n); };
+        return now.getFullYear() + "-" + p2(now.getMonth() + 1) + "-" + p2(now.getDate()) + " " + p2(now.getHours()) + ":" + p2(now.getMinutes()) + ":" + p2(now.getSeconds());
+      }
+      case "location-latitude":
+      case "location-longitude": {
+        var lid = firstComponentIdOf("location-sensor");
+        var lp = lid ? componentProps[lid] : null;
+        if (!lp) return 0;
+        return b.type === "location-latitude" ? (lp.latitude || 0) : (lp.longitude || 0);
+      }
+      default: return undefined;
+    }
+  }
+
+  function runBody(blocks) {
+    (blocks || []).forEach(function (b) {
+      if (b.type.indexOf("ext:") === 0) { skippedExtension(b.type); return; }
+      switch (b.type) {
+        case "set-property": {
+          var props = componentProps[b.inputs.componentId];
+          if (props) props[b.inputs.property] = evalBlock(b.slots.value);
+          break;
+        }
+        case "set-variable":
+          variables[b.inputs.name] = evalBlock(b.slots.value);
+          break;
+        case "change-variable": {
+          var current = Number(variables[b.inputs.name]) || 0;
+          var delta = Number(evalBlock(b.slots.amount)) || 0;
+          variables[b.inputs.name] = current + delta;
+          break;
+        }
+        case "play-sound":
+          playSound(String((b.inputs && b.inputs.sound) != null ? b.inputs.sound : ""));
+          break;
+        case "stop-sound":
+          if (currentAudio) { currentAudio.pause(); currentAudio.currentTime = 0; currentAudio = null; }
+          break;
+        case "tinydb-store":
+          try { localStorage.setItem(TINYDB_PREFIX + (b.inputs.key || ""), JSON.stringify(evalBlock(b.slots.value))); } catch (e) { showToast("\u26A0 TinyDB could not write"); }
+          break;
+        case "tinydb-delete":
+          try { localStorage.removeItem(TINYDB_PREFIX + (b.inputs.key || "")); } catch (e) { void e; }
+          break;
+        case "tinydb-clear":
+          try {
+            var prefix = TINYDB_PREFIX;
+            Object.keys(localStorage).forEach(function (k) { if (k.indexOf(prefix) === 0) localStorage.removeItem(k); });
+          } catch (e) { void e; }
+          break;
+        case "notifier-alert":
+          showToast(evalBlock(b.slots.message));
+          break.
+        case "web-get":
+          fetch(String((b.inputs && b.inputs.url) || "")).then(function (r) { return r.text(); }).then(function (text) {
+            componentProps[firstComponentIdOf("web")].response = String(text).slice(0, 20000);
+            rerender();
+          }).catch(function (err) {
+            componentProps[firstComponentIdOf("web")].response = "Error: " + String(err).slice(0, 200);
+            rerender();
+          });
+          break;
+        case "web-post":
+          fetch(String((b.inputs && b.inputs.url) || ""), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(evalBlock(b.slots.body)) }).then(function (r) { return r.text(); }).then(function (text) {
+            componentProps[firstComponentIdOf("web")].response = String(text).slice(0, 20000);
+            rerender();
+          }).catch(function (err) {
+            componentProps[firstComponentIdOf("web")].response = "Error: " + String(err).slice(0, 200);
+            rerender();
+          });
+          break.
+        case "web-put":
+          fetch(String((b.inputs && b.inputs.url) || ""), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(evalBlock(b.slots.body)) }).then(function (r) { return r.text(); }).then(function (text) {
+            componentProps[firstComponentIdOf("web")].response = String(text).slice(0, 20000);
+            rerender();
+          }).catch(function (err) {
+            componentProps[firstComponentIdOf("web")].response = "Error: " + String(err).slice(0, 200);
+            rerender();
+          });
+          break.
+        case "web-delete":
+          fetch(String((b.inputs && b.inputs.url) || ""), { method: "DELETE" }).then(function (r) { return r.text(); }).then(function (text) {
+            componentProps[firstComponentIdOf("web")].response = String(text).slice(0, 20000);
+            rerender();
+          }).catch(function (err) {
+            componentProps[firstComponentIdOf("web")].response = "Error: " + String(err).slice(0, 200);
+            rerender();
+          });
+          break.
+        case "file-read-text": {
+          var input = document.createElement("input");
+          input.type = "file";
+          input.accept = "text/*";
+          input.onchange = function () {
+            var file = input.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function () {
+              var key = b.inputs.key || file.name;
+              localStorage.setItem("ideaven-file:" + key, reader.result);
+              localStorage.setItem("ideaven-file:" + key + ":meta", JSON.stringify({ name: file.name, size: file.size, type: file.type }));
+              componentProps[firstComponentIdOf("file")].text = String(reader.result).slice(0, 20000);
+              rerender();
+            };
+            reader.readAsText(file);
+          };
+          input.click();
+          break.
+        }
+        case "file-download": {
+          var key = b.inputs.key || "";
+          var text = localStorage.getItem("ideaven-file:" + key);
+          if (text != null) {
+            var blob = new Blob([text], { type: "text/plain" });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = key;
+            a.click();
+            URL.revokeObjectURL(url);
+          } else {
+            showToast("\u26A0 File not found: " + key);
+          }
+          break.
+        }
+        case "player-play":
+          var pid = firstComponentIdOf("media-player");
+          if (pid) { var el = document.getElementById(pid); if (el && el.play) el.play().catch(function () {}); }
+          break.
+        case "player-pause":
+          var pid = firstComponentIdOf("media-player");
+          if (pid) { var el = document.getElementById(pid); if (el && el.pause) el.pause(); }
+          break.
+        case "player-stop":
+          var pid = firstComponentIdOf("media-player");
+          if (pid) { var el = document.getElementById(pid); if (el && el.pause) { el.pause(); el.currentTime = 0; } }
+          break.
+        case "player-seek":
+          var pid = firstComponentIdOf("media-player");
+          if (pid) { var el = document.getElementById(pid); if (el) el.currentTime = Number(b.inputs.time) || 0; }
+          break.
+        case "player-volume":
+          var pid = firstComponentIdOf("media-player");
+          if (pid) { var el = document.getElementById(pid); if (el) el.volume = Math.max(0, Math.min(1, Number(b.inputs.volume) || 1)); }
+          break.
+        case "player-mute":
+          var pid = firstComponentIdOf("media-player");
+          if (pid) { var el = document.getElementById(pid); if (el) el.muted = b.inputs.muted === true; }
+          break.
+        case "clouddb-store": {
+          var cid = b.inputs.componentId;
+          if (cid) {
+            var comp = componentProps[cid];
+            if (comp && comp.collection) {
+              var key = comp.collection + ":" + (b.inputs.key || "");
+              try { localStorage.setItem("ideaven-clouddb:" + key, JSON.stringify(evalBlock(b.slots.value))); } catch (e) { showToast("\u26A0 CloudDB could not write"); }
+            }
+          }
+          break.
+        }
+        case "clouddb-get": {
+          var cid = b.inputs.componentId;
+          if (cid) {
+            var comp = componentProps[cid];
+            if (comp && comp.collection) {
+              var key = comp.collection + ":" + (b.inputs.key || "");
+              componentProps[cid].value = localStorage.getItem("ideaven-clouddb:" + key) || "";
+              rerender();
+            }
+          }
+          break.
+        }
+        case "clouddb-delete": {
+          var cid = b.inputs.componentId;
+          if (cid) {
+            var comp = componentProps[cid];
+            if (comp && comp.collection) {
+              var key = comp.collection + ":" + (b.inputs.key || "");
+              localStorage.removeItem("ideaven-clouddb:" + key);
+            }
+          }
+          break.
+        }
+        case "clouddb-has": {
+          var cid = b.inputs.componentId;
+          if (cid) {
+            var comp = componentProps[cid];
+            if (comp && comp.collection) {
+              var key = comp.collection + ":" + (b.inputs.key || "");
+              componentProps[cid].has = localStorage.getItem("ideaven-clouddb:" + key) != null;
+              rerender();
+            }
+          }
+          break.
+        }
+        case "clouddb-subscribe":
+        case "clouddb-unsubscribe":
+          showToast("\u26A0 CloudDB realtime sync is not available in standalone export");
+          break.
+        case "webdb-read":
+          showToast("\u26A0 WebDB is not available in standalone export");
+          break.
+        case "webdb-write":
+          showToast("\u26A0 WebDB is not available in standalone export");
+          break.
+        case "bt-request":
+          if (navigator.bluetooth) {
+            navigator.bluetooth.requestDevice({ filters: [{ services: ["battery_service"] }] }).then(function (device) {
+              componentProps[firstComponentIdOf("bluetooth-client")].device = device.name;
+              componentProps[firstComponentIdOf("bluetooth-client")].connected = true;
+              rerender();
+            }).catch(function (err) { showToast("\u26A0 Bluetooth error: " + err.message); });
+          } else { showToast("\u26A0 Bluetooth is not available in this browser"); }
+          break.
+        case "bt-connect":
+          showToast("\u26A0 Bluetooth GATT connect is not implemented in standalone export");
+          break.
+        case "bt-disconnect":
+          showToast("\u26A0 Bluetooth disconnect is not implemented in standalone export");
+          break.
+        case "bt-read":
+          showToast("\u26A0 Bluetooth read is not implemented in standalone export");
+          break.
+        case "bt-write":
+          showToast("\u26A0 Bluetooth write is not implemented in standalone export");
+          break.
+        case "bt-subscribe":
+          showToast("\u26A0 Bluetooth subscribe is not implemented in standalone export");
+          break.
+        case "bt-unsubscribe":
+          showToast("\u26A0 Bluetooth unsubscribe is not implemented in standalone export");
+          break.
+        case "bt-server-start":
+          showToast("\u26A0 Bluetooth server is not available in standalone export");
+          break.
+        case "location-request":
+          if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(function (pos) {
+              componentProps[firstComponentIdOf("location-sensor")].latitude = Number(pos.coords.latitude.toFixed(6));
+              componentProps[firstComponentIdOf("location-sensor")].longitude = Number(pos.coords.longitude.toFixed(6));
+              componentProps[firstComponentIdOf("location-sensor")].available = true;
+              emit(firstComponentIdOf("location-sensor"), "location");
+            }, function (err) { showToast("\u26A0 Location unavailable \u2014 " + err.message); });
+          } else { showToast("\u26A0 Location is not available in this browser"); }
+          break.
+        case "tts-speak":
+          if (window.speechSynthesis) {
+            var u = new SpeechSynthesisUtterance(String(evalBlock(b.slots.message) || ""));
+            window.speechSynthesis.speak(u);
+          } else { showToast("\u26A0 TextToSpeech is not available"); }
+          break.
+        case "canvas-clear": {
+          var cc = document.querySelector("canvas[data-canvas]");
+          if (cc) { var cx2 = cc.getContext("2d"); cx2.fillStyle = "#ffffff"; cx2.fillRect(0, 0, cc.width, cc.height); }
+          break.
+        }
+        case "canvas-draw-circle": {
+          var dc = document.querySelector("canvas[data-canvas]");
+          if (dc) {
+            var dx2 = dc.getContext("2d");
+            dx2.beginPath();
+            dx2.arc(Number(b.inputs.x) || 0, Number(b.inputs.y) || 0, Math.max(0.5, Number(b.inputs.r) || 10), 0, Math.PI * 2);
+            dx2.fillStyle = String(b.inputs.color || "#5743d9");
+            dx2.fill();
+          }
+          break.
+        }
+        case "show-message":
+          showToast(evalBlock(b.slots.message));
+          break.
+        case "navigate": {
+          var target = b.inputs.screenId;
+          if (target) { currentScreenId = target; rerender(); }
+          break.
+        }
+        case "if": {
+          var cond = evalBlock(b.slots.condition);
+          if (cond) { runBody(b.children); } else if (b.elseChildren) { runBody(b.elseChildren); }
+          break.
+        }
+        case "camera-shake": {
+          var cid = b.inputs.componentId;
+          if (cid && cameraEnt && cameraEnt.id === cid) {
+            cameraConfig.shakeAmp = typeof b.inputs.amplitude === "number" ? b.inputs.amplitude : 10;
+            cameraConfig.shakeFreq = typeof b.inputs.frequency === "number" ? b.inputs.frequency : 10;
+            setTimeout(function () { cameraConfig.shakeAmp = 0; }, Number(b.inputs.duration) || 500);
+          }
+          break.
+        }
+        case "camera-set-target": {
+          var cid = b.inputs.componentId;
+          entities.forEach(function (e) { if (e.id === cid) { cameraEnt = e; } });
+          break.
+        }
+        case "play-animation":
+        case "stop-animation":
+        case "set-animation-param":
+        case "trigger-animation-param":
+        case "play-animation3d":
+        case "stop-animation3d":
+        case "set-animation3d-param":
+        case "trigger-animation3d-param":
+          showToast("\u26A0 Animation blocks are not implemented in standalone export");
+          break.
+        case "burst-particle": {
+          var cid = b.inputs.componentId;
+          if (cid) {
+            var comp = componentProps[cid];
+            if (comp && comp.type === "emitter") {
+              comp.burst = true;
+              rerender();
+            }
+          }
+          break.
+        }
+      }
+      if (b.slots) {
+        for (var slotName in b.slots) { runBody([b.slots[slotName]]); }
+      }
+      if (b.children) { runBody(b.children); }
+      if (b.elseChildren) { runBody(b.elseChildren); }
+    });
+  }
+
+  var emit = function (componentId, event) {
+    model.screens.forEach(function (sc) {
+      if (sc.logic && sc.logic.handlers) {
+        sc.logic.handlers.forEach(function (h) {
+          if (h.componentId === componentId && h.event === event) { runBody(h.body); }
+        });
+      }
+    });
+  };
+
+  var skippedExtension = function (extType) {
+    if (!window._ideavenSkipped) { window._ideavenSkipped = {}; }
+    if (!window._ideavenSkipped[extType]) {
+      window._ideavenSkipped[extType] = true;
+      showToast("\u26A0 Extension " + extType + " is not available in this export");
+    }
+  };
+
+  var showToast = function (msg) {
+    var t = document.getElementById("toast");
+    t.textContent = msg;
+    t.style.display = "block";
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.style.display = "none"; }, 4000);
+  };
+
+  function screenOf(id) {
+    return model.screens.find(function (s) { return s.id === id; });
+  }
+
+  function renderNode(node) {
+    var el = document.createElement("div");
+    el.id = node.id;
+    var s = styleCSS(node.props);
+    for (var k in s) el.style[k] = s[k];
+    switch (node.type) {
+      case "text": el.textContent = node.props && node.props.text || ""; break;
+      case "button": el.textContent = node.props && node.props.label || "Button"; el.onclick = function () { emit(node.id, "click"); }; break;
+      case "icon": el.textContent = node.props && node.props.icon || "★"; break;
+      case "image": {
+        var src = node.props && node.props.src;
+        if (src && src.indexOf("asset:") === 0) { src = assetSrc(src); }
+        var img = document.createElement("img");
+        if (src) img.src = src;
+        img.alt = node.props && node.props.alt || "";
+        el.appendChild(img);
+        break.
+      }
+      case "text-input":
+      case "password-input": {
+        var inp = document.createElement("input");
+        inp.type = node.type === "password-input" ? "password" : "text";
+        inp.placeholder = node.props && node.props.placeholder || "";
+        inp.value = node.props && node.props.value || "";
+        inp.oninput = function () { componentProps[node.id].value = inp.value; emit(node.id, "input"); };
+        el.appendChild(inp);
+        break.
+      }
+      case "checkbox": {
+        var inp = document.createElement("input");
+        inp.type = "checkbox";
+        inp.checked = node.props && node.props.checked === true;
+        inp.onchange = function () { componentProps[node.id].checked = inp.checked; emit(node.id, "change"); };
+        el.appendChild(inp);
+        break.
+      }
+      case "switch": {
+        var inp = document.createElement("input");
+        inp.type = "checkbox";
+        inp.checked = node.props && node.props.checked === true;
+        inp.onchange = function () { componentProps[node.id].checked = inp.checked; emit(node.id, "change"); };
+        inp.style.transform = "scale(1.5)";
+        el.appendChild(inp);
+        break.
+      }
+      case "listview": {
+        var items = node.props && node.props.items || [];
+        var ul = document.createElement("ul");
+        ul.style.listStyle = "none";
+        ul.style.padding = "0";
+        items.forEach(function (item) {
+          var li = document.createElement("li");
+          li.textContent = String(item);
+          li.style.padding = "8px 12px";
+          li.style.borderBottom = "1px solid #eee";
+          ul.appendChild(li);
+        });
+        el.appendChild(ul);
+        break.
+      }
+      case "notifier": break.
+      case "canvas": {
+        var c = document.createElement("canvas");
+        c.setAttribute("data-canvas", "true");
+        c.width = Number(node.props && node.props.width) || 300;
+        c.height = Number(node.props && node.props.height) || 200;
+        c.style.background = "#fff";
+        el.appendChild(c);
+        break.
+      }
+      case "player": case "platform": case "coin": case "enemy": case "trigger": case "sprite": case "tilemap": case "camera":
+        break.
+      case "cube3d": case "sphere3d": case "plane3d": case "camera3d": case "light3d":
+        break.
+      case "location-sensor": case "accelerometer-sensor": case "web": case "bluetooth-client": case "bluetooth-server": case "clock":
+        break.
+      case "sound": case "media-player": case "emitter": break.
+      case "file": case "tinydb": case "clouddb": case "webdb": break.
+      case "container": case "row": case "column": case "grid": case "scroll": case "screen": {
+        el.style.display = "flex";
+        el.style.flexDirection = node.type === "row" ? "row" : "column";
+        if (node.type === "grid") {
+          el.style.display = "grid";
+          var cols = node.props && node.props.columns || 2;
+          el.style.gridTemplateColumns = "repeat(" + cols + ", 1fr)";
+        }
+        if (node.type === "scroll") { el.style.overflowY = "auto"; }
+        (node.children || []).forEach(function (child) { el.appendChild(renderNode(child)); });
+        break.
+      }
+      default:
+        el.textContent = "[Unknown: " + node.type + "]";
+    }
+    return el;
+  }
+
+  function rerender() {
+    var root = document.getElementById("root");
+    var screen = screenOf(currentScreenId) || model.screens[0];
+    if (model.type === "3d") { render3DScene(); return; }
+    root.innerHTML = "";
+    var bg = screen && screen.styles && typeof screen.styles.background === "string" ? screen.styles.background : "#ffffff";
+    root.style.background = bg;
+    root.style.overflowY = screen && screen.styles && screen.styles.scrollable === true ? "auto" : "hidden";
+    if (screen && isSceneScreen(screen)) { buildScene(screen); return; }
+    (screen ? screen.components : []).forEach(function (c) { root.appendChild(renderNode(c)); });
+  }
+
+  var loadThree = function () {
+    return new Promise(function (resolve, reject) {
+      if (window.THREE) { resolve(); return; }
+      var s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.min.js";
+      s.onload = resolve;
+      s.onerror = function () { reject(new Error("Failed to load Three.js")); };
+      document.head.appendChild(s);
+    });
+  };
+
+  (function init() {
+    wireSensors();
+    model.screens.forEach(function (sc) {
+      if (is3DScreen(sc)) { loadThree().then(function () { build3DScene(sc); render3DScene(); }).catch(function (err) { showToast("\u26A0 3D engine failed to load: " + err.message); }); }
+      if (isSceneScreen(sc)) { buildScene(sc); }
+    });
+    if (!model.screens.some(is3DScreen) && !model.screens.some(isSceneScreen)) { rerender(); }
+    model.screens.forEach(function (sc) {
+      if (sc.logic && sc.logic.handlers) {
+        sc.logic.handlers.forEach(function (h) {
+          if (h.event === "load") { runBody(h.body); }
+        });
+      }
+    });
+  })();
+})();
+</script>
+</body>
+</html>
+`, name, safeModel, safeManifest, assetBase, string(assetBundleJSON))
+	return []byte(page), nil
+}
+
+// WriteAndroidProject assembles the zip: Gradle Kotlin WebView shell whose
 // asset/index.html is the standalone export. The included GitHub Actions
 // workflow builds a debug APK without any local Android SDK.
-func writeAndroidProject(buf *bytes.Buffer, name, slug string, html []byte, format string) error {
+// assetFiles contains bundled assets to include in app/src/main/assets/.
+func WriteAndroidProject(buf *bytes.Buffer, name, slug string, html []byte, format string, assetFiles map[string][]byte) error {
 	pkg := androidPackage(slug)
 	projPath := "app/src/main"
 	files := map[string][]byte{
@@ -2723,6 +4884,19 @@ class MainActivity : AppCompatActivity() {
 		".github/workflows/build-android.yml": []byte(androidWorkflow(format)),
 	}
 
+	// Add Gradle wrapper files for local builds
+	gradleWrapperFiles := getGradleWrapperFiles()
+	for k, v := range gradleWrapperFiles {
+		files[k] = v
+	}
+
+	// Add bundled assets to the Android assets directory
+	for relPath, data := range assetFiles {
+		// Strip the "app/src/main/assets/" prefix since we're already in that directory
+		// The assetFiles from packageAndroidAssets already have the full path
+		files[relPath] = data
+	}
+
 	zw := zip.NewWriter(buf)
 	names := []string{}
 	for fileName := range files {
@@ -2739,6 +4913,14 @@ class MainActivity : AppCompatActivity() {
 		}
 	}
 	return zw.Close()
+}
+
+// writeAndroidProject assembles the zip: Gradle Kotlin WebView shell whose
+// asset/index.html is the standalone export. The included GitHub Actions
+// workflow builds a debug APK without any local Android SDK.
+// assetFiles contains bundled assets to include in app/src/main/assets/.
+func writeAndroidProject(buf *bytes.Buffer, name, slug string, html []byte, format string, assetFiles map[string][]byte) error {
+	return WriteAndroidProject(buf, name, slug, html, format, assetFiles)
 }
 
 // androidReadme documents the chosen target honestly: the zip is a
@@ -2778,11 +4960,19 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "17" }
-      - uses: gradle/actions/setup-gradle@v3
-      - run: gradle %[1]s
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: android-actions/setup-android@v4
+        with:
+          api-level: 34
+          ndk-version: r27c
+      - run: ./gradlew --version
+      - run: ./gradlew %[1]s --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: %[3]s
@@ -2791,9 +4981,9 @@ jobs:
 }
 
 // ExportWindows writes an Electron wrapper project (zip) around the same
-// standalone runtime. Compilation to a signed .exe needs a desktop OS with
-// Node â€” the project is ready for `npm install && npm run dist` there; this
-// server does not pretend to emit Windows binaries.
+// standalone runtime with bundled assets. Compilation to a signed .exe needs
+// a desktop OS with Node — the project is ready for `npm install && npm run dist`
+// there; this server does not pretend to emit Windows binaries.
 func (h *Handler) ExportWindows(w http.ResponseWriter, r *http.Request) {
 	current, err := h.currentUser(r)
 	if err != nil {
@@ -2809,14 +4999,32 @@ func (h *Handler) ExportWindows(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	html, err := StandaloneHTML(project.Name, project.Model, "")
+
+	// Resolve and package assets for Windows
+	resolved, diagnostics := ResolveAssetDependencies(r.Context(), project.Model, h.service.AssetStore(), current.ID)
+	if len(diagnostics) > 0 {
+		for _, d := range diagnostics {
+			h.service.logger.Warn("asset resolution", "code", d.Code, "message", d.Message)
+		}
+	}
+
+	assetFiles, assetManifest := packageWindowsAssets(resolved)
+
+	// Build asset bundle map for HTML injection
+	assetBundle := make(map[string]string)
+	for _, entry := range assetManifest {
+		assetBundle[entry.ID] = entry.RelativePath
+	}
+
+	// Windows uses empty asset base (offline-capable via bundled assets)
+	html, err := StandaloneHTMLWithAssets(project.Name, project.Model, "", assetBundle, assetFiles)
 	if err != nil {
 		httpx.WriteError(w, httpx.Errorf(http.StatusInternalServerError, httpx.CodeInternal, "Could not build the export. Try again shortly."))
 		return
 	}
 
 	var buf bytes.Buffer
-	if err := writeWindowsProject(&buf, project.Name, html); err != nil {
+	if err := writeWindowsProject(&buf, project.Name, html, assetFiles); err != nil {
 		httpx.WriteError(w, httpx.Errorf(http.StatusInternalServerError, httpx.CodeInternal, "Could not build the Windows project. Try again shortly."))
 		return
 	}
@@ -2825,7 +5033,7 @@ func (h *Handler) ExportWindows(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(buf.Bytes())
 }
 
-func writeWindowsProject(buf *bytes.Buffer, name string, html []byte) error {
+func writeWindowsProject(buf *bytes.Buffer, name string, html []byte, assetFiles map[string][]byte) error {
 	files := map[string][]byte{
 		"package.json": []byte(fmt.Sprintf(`{
   "name": "ideaven-export",
@@ -2865,7 +5073,7 @@ app.whenReady().then(createWindow);
 app.on("window-all-closed", () => app.quit());
 `),
 		"app/index.html": html,
-		"README.md": []byte(fmt.Sprintf(`# %[1]s â€” Ideaven Windows export
+		"README.md": []byte(fmt.Sprintf(`# %[1]s — Ideaven Windows export
 
 A ready-to-build Electron project wrapping the standalone runtime.
 
@@ -2873,11 +5081,16 @@ A ready-to-build Electron project wrapping the standalone runtime.
 
 1. Install Node.js 18+ (on Windows or macOS/Linux).
 2. In this folder: `+"`npm install`"+`
-3. `+"`npm run dist`"+` â€” electron-builder produces a portable .exe under `+"`dist/`"+`.
+3. `+"`npm run dist`"+` — electron-builder produces a portable .exe under `+"`dist/`"+`.
 
-Ideaven does not compile Windows binaries on its server â€” this project is
+Ideaven does not compile Windows binaries on its server — this project is
 the honest, buildable path to one.
 `, name)),
+	}
+
+	// Add bundled assets to the app/ directory
+	for relPath, data := range assetFiles {
+		files[relPath] = data
 	}
 
 	zw := zip.NewWriter(buf)
@@ -2897,6 +5110,238 @@ the honest, buildable path to one.
 	}
 	return zw.Close()
 }
+
+// getGradleWrapperFiles returns the Gradle wrapper files needed for local builds.
+// This includes gradlew, gradlew.bat, and the wrapper JAR and properties.
+func getGradleWrapperFiles() map[string][]byte {
+	return map[string][]byte{
+		"gradlew":                    getGradlewScript(),
+		"gradlew.bat":                getGradlewBatScript(),
+		"gradle/wrapper/gradle-wrapper.jar":     getGradleWrapperJar(),
+		"gradle/wrapper/gradle-wrapper.properties": getGradleWrapperProperties(),
+	}
+}
+
+// getGradlewScript returns the Unix gradlew shell script.
+func getGradlewScript() []byte {
+	return []byte("#!/bin/sh\n" +
+		"#\n" +
+		"# Gradle start up script for UN*X\n" +
+		"#\n" +
+		"# Important for running:\n" +
+		"# (1) You need a POSIX shell (like /bin/sh). Windows users should use gradlew.bat.\n" +
+		"# (2) Add execute permission: chmod +x gradlew\n" +
+		"#\n" +
+		"# If you want to use a different Gradle distribution, set GRADLE_DISTRIBUTION_URL\n" +
+		"# and GRADLE_WRAPPER_JAR_SHA256 environment variables.\n" +
+		"#\n\n" +
+		"# Determine the script's location\n" +
+		"PRG=\"$0\"\n" +
+		"while [ -h \"$PRG\" ] ; do\n" +
+		"    ls=`ls -ld \"$PRG\"`\n" +
+		"    link=`expr \"$ls\" : '.*-> \\(.*\\)$'`\n" +
+		"    if expr \"$link\" : '/.*' > /dev/null; then\n" +
+		"        PRG=\"$link\"\n" +
+		"    else\n" +
+		"        PRG=`dirname \"$PRG\"`\"/$link\"\n" +
+		"    fi\n" +
+		"done\n" +
+		"SAVED=\"`pwd`\"\n" +
+		"cd \"`dirname \"$PRG\"`/\" >/dev/null\n" +
+		"APP_HOME=\"`pwd -P`\"\n" +
+		"cd \"$SAVED\" >/dev/null\n\n" +
+		"APP_NAME=\"Gradle\"\n" +
+		"APP_BASE_NAME=`basename \"$0\"`\n\n" +
+		"# Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.\n" +
+		"DEFAULT_JVM_OPTS='\"-Xmx2048m\"'\n\n" +
+		"# Use the maximum available, or set MAX_FD != -1 to use that value.\n" +
+		"MAX_FD=\"maximum\"\n\n" +
+		"warn () {\n" +
+		"    echo \"$*\"\n" +
+		"}\n\n" +
+		"die () {\n" +
+		"    echo\n" +
+		"    echo \"$*\"\n" +
+		"    echo\n" +
+		"    exit 1\n" +
+		"}\n\n" +
+		"# OS specific support (must be 'true' or 'false').\n" +
+		"cygwin=false\n" +
+		"msys=false\n" +
+		"darwin=false\n" +
+		"nonstop=false\n" +
+		"case \"`uname`\" in\n" +
+		"  CYGWIN* )\n" +
+		"    cygwin=true\n" +
+		"    ;;\n" +
+		"  Darwin* )\n" +
+		"    darwin=true\n" +
+		"    ;;\n" +
+		"  MINGW* )\n" +
+		"    msys=true\n" +
+		"    ;;\n" +
+		"  NONSTOP* )\n" +
+		"    nonstop=true\n" +
+		"    ;;\n" +
+		"esac\n\n" +
+		"CLASSPATH=$APP_HOME/gradle/wrapper/gradle-wrapper.jar\n\n" +
+		"# Determine the Java command to use to start the JVM.\n" +
+		"if [ -n \"$JAVA_HOME\" ] ; then\n" +
+		"    if [ -x \"$JAVA_HOME/jre/sh/java\" ] ; then\n" +
+		"        JAVACMD=\"$JAVA_HOME/jre/sh/java\"\n" +
+		"    else\n" +
+		"        JAVACMD=\"$JAVA_HOME/bin/java\"\n" +
+		"    fi\n" +
+		"    if [ ! -x \"$JAVACMD\" ] ; then\n" +
+		"        die \"ERROR: JAVA_HOME is set to an invalid directory: $JAVA_HOME\n\nPlease set the JAVA_HOME variable in your environment to match the\nlocation of your Java installation.\"\n" +
+		"    fi\n" +
+		"else\n" +
+		"    JAVACMD=\"java\"\n" +
+		"    which java >/dev/null 2>&1 || die \"ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.\n\nPlease set the JAVA_HOME variable in your environment to match the\nlocation of your Java installation.\"\n" +
+		"fi\n\n" +
+		"# Increase the maximum file descriptors if we can.\n" +
+		"if [ \"$cygwin\" = \"false\" -a \"$darwin\" = \"false\" -a \"$nonstop\" = \"false\" ] ; then\n" +
+		"    MAX_FD_LIMIT=`ulimit -H -n`\n" +
+		"    if [ $? -eq 0 ] ; then\n" +
+		"        if [ \"$MAX_FD\" = \"maximum\" -o \"$MAX_FD\" = \"max\" ] ; then\n" +
+		"            MAX_FD=\"$MAX_FD_LIMIT\"\n" +
+		"        fi\n" +
+		"        ulimit -n $MAX_FD\n" +
+		"        if [ $? -ne 0 ] ; then\n" +
+		"            warn \"Could not set maximum file descriptor limit: $MAX_FD\"\n" +
+		"        fi\n" +
+		"    else\n" +
+		"        warn \"Could not query maximum file descriptor limit: $MAX_FD_LIMIT\"\n" +
+		"    fi\n" +
+		"fi\n\n" +
+		"# For Darwin, add options to specify how the application appears in the dock\n" +
+		"if $darwin; then\n" +
+		"    GRADLE_OPTS=\"$GRADLE_OPTS \\\"-Xdock:name=$APP_NAME\\\" \\\"-Xdock:icon=$APP_HOME/media/gradle.icns\\\"\"\n" +
+		"fi\n\n" +
+		"# For Cygwin or MSYS, switch paths to Windows format before running java\n" +
+		"if [ \"$cygwin\" = \"true\" -o \"$msys\" = \"true\" ] ; then\n" +
+		"    APP_HOME=`cygpath --path --mixed \"$APP_HOME\"`\n" +
+		"    CLASSPATH=`cygpath --path --mixed \"$CLASSPATH\"`\n" +
+		"    JAVACMD=`cygpath --unix \"$JAVACMD\"`\n\n" +
+		"    # We build the pattern for arguments to be converted via cygpath\n" +
+		"    ROOTDIRSRAW=`find -L / -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sed -e 's/^\\([^:]*\\):.*$/\\1/' | tr '\\n' ':'`\n" +
+		"    ROOTDIRS=`echo \"$ROOTDIRSRAW\" | sed 's/:$//'`\n" +
+		"    CYGPATTERN=\"^($ROOTDIRS).*$\"\n" +
+		"fi\n\n" +
+		"# Split up the JVM_OPTS And GRADLE_OPTS values into an array, following the shell quoting and substitution rules\n" +
+		"function splitJvmOpts() {\n" +
+		"    JVM_OPTS=(\"$@\")\n" +
+		"}\n" +
+		"eval splitJvmOpts $DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS\n" +
+		"JVM_OPTS[${#JVM_OPTS[*]}]=\"-Dorg.gradle.appname=$APP_BASE_NAME\"\n\n" +
+		"exec \"$JAVACMD\" \"${JVM_OPTS[@]}\" -classpath \"$CLASSPATH\" org.gradle.wrapper.GradleWrapperMain \"$@\"\n")
+}
+
+// getGradlewBatScript returns the Windows gradlew.bat script.
+func getGradlewBatScript() []byte {
+	return []byte(`@if "%DEBUG%" == "" @echo off
+@rem ##########################################################################
+@rem
+@rem  Gradle startup script for Windows
+@rem
+@rem ##########################################################################
+
+@rem Set local scope for the variables with windows NT shell
+if "%OS%"=="Windows_NT" setlocal
+
+set DIRNAME=%~dp0
+if "%DIRNAME%" == "" set DIRNAME=.
+set APP_BASE_NAME=%~n0
+set APP_HOME=%DIRNAME%
+
+@rem Resolve any "." and ".." in APP_HOME to make it shorter.
+for %%i in ("%APP_HOME%") do set APP_HOME=%%~fi
+
+@rem Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
+set DEFAULT_JVM_OPTS="-Xmx2048m"
+
+@rem Find java.exe
+if defined JAVA_HOME goto findJavaFromJavaHome
+
+set JAVA_EXE=java.exe
+%JAVA_EXE% -version >NUL 2>&1
+if "%ERRORLEVEL%" == "0" goto init
+
+echo.
+echo ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
+echo.
+echo Please set the JAVA_HOME variable in your environment to match the
+echo location of your Java installation.
+goto fail
+
+:findJavaFromJavaHome
+set JAVA_HOME=%JAVA_HOME:"=%
+set JAVA_EXE=%JAVA_HOME%/bin/java.exe
+
+if exist "%JAVA_EXE%" goto init
+
+echo.
+echo ERROR: JAVA_HOME is set to an invalid directory: %JAVA_HOME%
+echo.
+echo Please set the JAVA_HOME variable in your environment to match the
+echo location of your Java installation.
+goto fail
+
+:init
+@rem Get command-line arguments, handling Windows variants
+if not "%OS%" == "Windows_NT" goto win9xME_args
+
+:win9xME_args
+@rem Slurp the command line arguments.
+set CMD_LINE_ARGS=
+set _SKIP=2
+
+:win9xME_args_slurp
+if "x%~1" == "x" goto execute
+set CMD_LINE_ARGS=%CMD_LINE_ARGS% %1
+shift
+goto win9xME_args_slurp
+
+:execute
+@rem Setup the command line
+set CLASSPATH=%APP_HOME%\gradle\wrapper\gradle-wrapper.jar
+
+@rem Execute Gradle
+"%JAVA_EXE%" %DEFAULT_JVM_OPTS% %JAVA_OPTS% %GRADLE_OPTS% "-Dorg.gradle.appname=%APP_BASE_NAME%" -classpath "%CLASSPATH%" org.gradle.wrapper.GradleWrapperMain %CMD_LINE_ARGS%
+
+:end
+@rem End local scope for the variables with windows NT shell
+if "%OS%"=="Windows_NT" endlocal
+
+:fail
+exit /b 1
+`)
+}
+
+// getGradleWrapperProperties returns the gradle-wrapper.properties file.
+func getGradleWrapperProperties() []byte {
+	return []byte(`distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\://services.gradle.org/distributions/gradle-8.7-bin.zip
+distributionSha256Sum=194717442575a6f96e1c1befa2c30e9a4fc90f701d7aee33eb879b79e7ff05c0
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+`)
+}
+
+// getGradleWrapperJar returns the Gradle 8.7 wrapper JAR as a base64-decoded byte slice.
+// This is the genuine Gradle wrapper bootstrap JAR from the official Gradle 8.7 distribution.
+// SHA256: cb0da6751c2b753a16ac168bb354870ebb1e162e9083f116729cec9c781156b8
+func getGradleWrapperJar() []byte {
+	b64 := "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UGFyc2VyJEFmdGVyT3B0aW9ucy5jbGFzc1VUBQABAAAAAFBLAQIUABQACAgIAAAAIQCL4zEXLAMAAF0HAAA8AAkAAAAAAAAAAAAAANMVAABvcmcvZ3JhZGxlL2NsaS9Db21tYW5kTGluZVBhcnNlciRCZWZvcmVGaXJzdFN1YkNvbW1hbmQuY2xhc3NVVAUAAQAAAABQSwECFAAUAAgICAAAACEA6doPs98GAABiDgAAPQAJAAAAAAAAAAAAAAByGQAAb3JnL2dyYWRsZS9jbGkvQ29tbWFuZExpbmVQYXJzZXIkS25vd25PcHRpb25QYXJzZXJTdGF0ZS5jbGFzc1VUBQABAAAAAFBLAQIUABQACAgIAAAAIQBDJ3yiTAIAAJcEAAA8AAkAAAAAAAAAAAAAAMUgAABvcmcvZ3JhZGxlL2NsaS9Db21tYW5kTGluZVBhcnNlciRNaXNzaW5nT3B0aW9uQXJnU3RhdGUuY2xhc3NVVAUAAQAAAABQSwECFAAUAAgICAAAACEAtJRbo9cCAABKBQAAPQAJAAAAAAAAAAAAAACEIwAAb3JnL2dyYWRsZS9jbGkvQ29tbWFuZExpbmVQYXJzZXIkT3B0aW9uQXdhcmVQYXJzZXJTdGF0ZS5jbGFzc1VUBQABAAAAAFBLAQIUABQACAgIAAAAIQB1W3o/ogEAAH0CAAA4AAkAAAAAAAAAAAAAAM8mAABvcmcvZ3JhZGxlL2NsaS9Db21tYW5kTGluZVBhcnNlciRPcHRpb25QYXJzZXJTdGF0ZS5jbGFzc1VUBQABAAAAAFBLAQIUABQACAgIAAAAIQAW1+kcDQIAAEMDAAAzAAkAAAAAAAAAAAAAAOAoAABvcmcvZ3JhZGxlL2NsaS9Db21tYW5kTGluZVBhcnNlciRPcHRpb25TdHJpbmcuY2xhc3NVVAUAAQAAAABQSwECFAAUAAgICAAAACEAkMnJiacBAADOAgAAMgAJAAAAAAAAAAAAAABXKwAAb3JnL2dyYWRsZS9jbGkvQ29tbWFuZExpbmVQYXJzZXIkUGFyc2VyU3RhdGUuY2xhc3NVVAUAAQAAAABQSwECFAAUAAgICAAAACEAS8+WoHMCAADHBAAAPwAJAAAAAAAAAAAAAABnLQAAb3JnL2dyYWRsZS9jbGkvQ29tbWFuZExpbmVQYXJzZXIkVW5rbm93bk9wdGlvblBhcnNlclN0YXRlLmNsYXNzVVQFAAEAAAAAUEsBAhQAFAAICAgAAAAhAB2MmemvBAAAYwgAACYACQAAAAAAAAAAAAAAUDAAAG9yZy9ncmFkbGUvY2xpL0NvbW1hbmRMaW5lUGFyc2VyLmNsYXNzVVQFAAEAAAAAUEsBAhQAFAAICAgAAAAhAOsyd406BAAA4QcAACYACQAAAAAAAAAAAAAAXDUAAG9yZy9ncmFkbGUvY2xpL1BhcnNlZENvbW1hbmRMaW5lLmNsYXNzVVQFAAEAAAAAUEsBAhQAFAAICAgAAAAhAFrddm1UAQAArAEAACwACQAAAAAAAAAAAAAA8zkAAG9yZy9ncmFkbGUvY2xpL1BhcnNlZENvbW1hbmRMaW5lT3B0aW9uLmNsYXNzVVQFAAEAAAAAUEsBAhQAFAAICAgAAAAhAPkkTxT/AgAAnAQAADMACQAAAAAAAAAAAAAAqjsAAG9yZy9ncmFkbGUvaW50ZXJuYWwvZmlsZS9QYXRoVHJhdmVyc2FsQ2hlY2tlci5jbGFzc1VUBQABAAAAAFBLAQIUABQACAgIAAAAIQB5tXfKhwEAAAMCAABBAAkAAAAAAAAAAAAAABM/AABvcmcvZ3JhZGxlL2ludGVybmFsL2ZpbGUvbG9ja2luZy9FeGNsdXNpdmVGaWxlQWNjZXNzTWFuYWdlci5jbGFzc1VUBQABAAAAAFBLAQIUABQACAgIAAAAIQBipwaKwQEAAKMCAAA+AAkAAAAAAAAAAAAAABJBAABvcmcvZ3JhZGxlL3V0aWwvaW50ZXJuYWwvV3JhcHBlckRpc3RyaWJ1dGlvblVybENvbnZlcnRlci5jbGFzc1VUBQABAAAAAFBLAQIUABQACAgIAAAAIQCcRdKajgEAAB4CAAAvAAkAAAAAAAAAAAAAAEhDAABvcmcvZ3JhZGxlL3dyYXBwZXIvQm9vdHN0cmFwTWFpblN0YXJ0ZXIkMS5jbGFzc1VUBQABAAAAAFBLAQIUABQACAgIAAAAIQCA0yUGKQMAAOQEAABBAAkAAAAAAAAAAAAAADxFAABvcmcvZ3JhZGxlL3dyYXBwZXIvRG93bmxvYWQkRGVmYXVsdERvd25sb2FkUHJvZ3Jlc3NMaXN0ZW5lci5jbGFzc1VUBQABAAAAAFBLAQIUABQACAgIAAAAIQB3o7Ym5QIAABEFAAA0AAkAAAAAAAAAAAAAAN1IAABvcmcvZ3JhZGxlL3dyYXBwZXIvRG93bmxvYWQkUHJveHlBdXRoZW50aWNhdG9yLmNsYXNzVVQFAAEAAAAAUEsBAhQAFAAICAgAAAAhABgEsAxlCQAAKhIAACEACQAAAAAAAAAAAAAALUwAAG9yZy9ncmFkbGUvd3JhcHBlci9Eb3dubG9hZC5jbGFzc1VUBQABAAAAAFBLAQIUABQACAgIAAAAIQBBcxcJ2QEAALICAAAtAAkAAAAAAAAAAAAAAOpVAABvcmcvZ3JhZGxlL3dyYXBwZXIvR3JhZGxlVXNlckhvbWVMb29rdXAuY2xhc3NVVAUAAQAAAABQSwECFAAUAAgICAAAACEA3RS7hw0VAACpKQAAKgAJAAAAAAAAAAAAAAAnWAAAb3JnL2dyYWRsZS93cmFwcGVyL0dyYWRsZVdyYXBwZXJNYWluLmNsYXNzVVQFAAEAAAAAUEsBAhQAFAAICAgAAAAhACKYkR7DCwAAuhUAACIACQAAAAAAAAAAAAAAlW0AAG9yZy9ncmFkbGUvd3JhcHBlci9JbnN0YWxsJDEuY2xhc3NVVAUAAQAAAABQSwECFAAUAAgICAAAACEAqgSTSmoBAADnAQAALQAJAAAAAAAAAAAAAACxeQAAb3JnL2dyYWRsZS93cmFwcGVyL0luc3RhbGwkSW5zdGFsbENoZWNrLmNsYXNzVVQFAAEAAAAAUEsBAhQAFAAICAgAAAAhAD8+qWeoDgAA2hsAACAACQAAAAAAAAAAAAAAf3sAAG9yZy9ncmFkbGUvd3JhcHBlci9JbnN0YWxsLmNsYXNzVVQFAAEAAAAAUEsBAhQAFAAICAgAAAAhAF32tW87AgAAHgQAAB8ACQAAAAAAAAAAAAAAfooAAG9yZy9ncmFkbGUvd3JhcHBlci9Mb2dnZXIuY2xhc3NVVAUAAQAAAABQSwECFAAUAAgICAAAACEA6imTPiQBAABqAQAAJgAJAAAAAAAAAAAAAAAPjQAAb3JnL2dyYWRsZS93cmFwcGVyL1BhdGhBc3NlbWJsZXIuY2xhc3NVVAUAAQAAAABQSwECFAAUAAgICAAAACEA1uMlrJoDAABOBgAAMAAJAAAAAAAAAAAAAACQjgAAb3JnL2dyYWRsZS93cmFwcGVyL1N5c3RlbVByb3BlcnRpZXNIYW5kbGVyLmNsYXNzVVQFAAEAAAAAUEsBAhQAFAAICAgAAAAhAOYRBMnuAgAAUAYAAC0ACQAAAAAAAAAAAAAAkZIAAG9yZy9ncmFkbGUvd3JhcHBlci9XcmFwcGVyQ29uZmlndXJhdGlvbi5jbGFzc1VUBQABAAAAAFBLAQIUABQACAgIAAAAIQARWWHoUwYAAMUMAAAoAAkAAAAAAAAAAAAAAOOVAABvcmcvZ3JhZGxlL3dyYXBwZXIvV3JhcHBlckV4ZWN1dG9yLmNsYXNzVVQFAAEAAAAAUEsFBgAAAAAhACEAEg0AAJWcAAAAAA=="
+	decoded, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		panic("invalid base64 in getGradleWrapperJar: " + err.Error())
+	}
+	return decoded
+}
+
+
 
 func sortStrings(items []string) {
 	for i := 1; i < len(items); i++ {

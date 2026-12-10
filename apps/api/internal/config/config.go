@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -46,6 +48,13 @@ type Config struct {
 	AllowedOrigins []string
 	// DatabaseURL is the PostgreSQL DSN.
 	DatabaseURL string
+	// DevAdminEnabled provisions the local admin/admin test account.
+	DevAdminEnabled bool
+	// TrustedProxies lists the CIDRs (or bare IPs) whose forwarded-for
+	// headers may be honored. Empty means no proxy is trusted and the direct
+	// socket peer is always used — the safe default. Configured via
+	// API_TRUSTED_PROXIES (comma-separated).
+	TrustedProxies []*net.IPNet
 	// SessionSecret is the HMAC key applied to session and email-token
 	// verifiers before hashing. Dev-only fallback: a random key persisted to
 	// DataDir with 0600 permissions, so sessions survive restarts without a
@@ -73,7 +82,8 @@ func (c Config) IsProduction() bool { return c.Env == EnvProduction }
 //	API_ALLOWED_ORIGINS   comma-separated CORS origins (dev default localhost:3000)
 //	DATABASE_URL          PostgreSQL DSN             (dev default local podman DB)
 //	SESSION_SECRET        hex-encoded HMAC key       (dev: auto-generated)
-//	APP_URL               frontend origin for links  (default http://localhost:3000)
+//	API_DEV_ADMIN         true enables the development-only admin/admin account
+//	APP_URL               frontend origin for links (default http://localhost:3000)
 func Load() (Config, error) {
 	// apps/api/.env and apps/api/.env.local keep local secrets out of source;
 	// real environment variables always win over file values.
@@ -86,6 +96,19 @@ func Load() (Config, error) {
 	env := envOr("API_ENV", EnvDevelopment)
 	if env != EnvDevelopment && env != EnvProduction {
 		return Config{}, fmt.Errorf("config: API_ENV must be %q or %q, got %q", EnvDevelopment, EnvProduction, env)
+	}
+
+	devAdminEnabled, err := strconv.ParseBool(envOr("API_DEV_ADMIN", "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("config: API_DEV_ADMIN must be true or false: %w", err)
+	}
+	if devAdminEnabled && env == EnvProduction {
+		return Config{}, errors.New("config: API_DEV_ADMIN cannot be enabled in production")
+	}
+
+	trustedProxies, err := parseTrustedProxies(envOr("API_TRUSTED_PROXIES", ""))
+	if err != nil {
+		return Config{}, err
 	}
 
 	allowed := splitOrigins(envOr("API_ALLOWED_ORIGINS", "http://localhost:3000"))
@@ -119,16 +142,18 @@ func Load() (Config, error) {
 	return Config{
 		Env: env,
 		// Managed platforms (Vercel, Render) dictate the port via PORT.
-		Addr:           envOr("API_ADDR", envOr("PORT", ":8080")),
-		ReadTimeout:    10 * time.Second,
-		WriteTimeout:   10 * time.Second,
-		AllowedOrigins: allowed,
-		DatabaseURL:    databaseURL,
-		SessionSecret:  secret,
-		AppURL:         appURL,
-		SessionTTL:     7 * 24 * time.Hour,
-		ResetTokenTTL:  time.Hour,
-		VerifyTokenTTL: 24 * time.Hour,
+		Addr:            envOr("API_ADDR", envOr("PORT", ":8080")),
+		ReadTimeout:     10 * time.Second,
+		WriteTimeout:    10 * time.Second,
+		AllowedOrigins:  allowed,
+		DatabaseURL:     databaseURL,
+		DevAdminEnabled: devAdminEnabled,
+		TrustedProxies:  trustedProxies,
+		SessionSecret:   secret,
+		AppURL:          appURL,
+		SessionTTL:      7 * 24 * time.Hour,
+		ResetTokenTTL:   time.Hour,
+		VerifyTokenTTL:  24 * time.Hour,
 		Cookie: CookieConfig{
 			Name:     "ideaven_session",
 			Secure:   env == EnvProduction,
@@ -190,6 +215,38 @@ func splitOrigins(raw string) []string {
 		}
 	}
 	return origins
+}
+
+// parseTrustedProxies parses a comma-separated list of CIDRs or bare IPs into
+// networks. A bare IP is treated as a /32 (IPv4) or /128 (IPv6). Empty input
+// yields a nil slice (trust nothing). Any malformed entry is a hard error so a
+// typo cannot silently widen or drop trust.
+func parseTrustedProxies(raw string) ([]*net.IPNet, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	var nets []*net.IPNet
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if _, network, err := net.ParseCIDR(entry); err == nil {
+			nets = append(nets, network)
+			continue
+		}
+		ip := net.ParseIP(entry)
+		if ip == nil {
+			return nil, fmt.Errorf("config: API_TRUSTED_PROXIES: %q is not a valid IP or CIDR", entry)
+		}
+		bits := 32
+		if ip.To4() == nil {
+			bits = 128
+		}
+		nets = append(nets, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+	}
+	return nets, nil
 }
 
 func validateOrigin(origin string) error {

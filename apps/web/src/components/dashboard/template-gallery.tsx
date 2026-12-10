@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -6,6 +6,7 @@ import { projectApi, templateApi, type TemplateBrief } from "@/lib/api";
 import { ApiError } from "@/types/auth";
 import type { ProjectType } from "@/types/project";
 import { projectTypeLabel } from "@/lib/project-meta";
+import { useI18n } from "@/lib/i18n/i18n";
 
 /**
  * The template gallery (roadmap 32): every card is a real, valid model the
@@ -14,6 +15,7 @@ import { projectTypeLabel } from "@/lib/project-meta";
  */
 export function TemplateGallery() {
   const router = useRouter();
+  const { t } = useI18n();
   const [templates, setTemplates] = useState<TemplateBrief[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,21 +36,18 @@ export function TemplateGallery() {
       });
       router.push(`/builder/${project.id}`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not create the project. Try again shortly.");
+      setError(err instanceof ApiError ? err.message : t("dash.errCreateTemplate"));
       setBusyId(null);
     }
   };
 
   if (templates === null) {
-    return <p className="text-sm text-fog">Loading templates…</p>;
+    return <p className="text-sm text-fog">{t("template.loading")}</p>;
   }
   if (templates.length === 0) {
     return (
       <div className="rounded-2xl border border-line bg-card p-8 text-center">
-        <p className="text-sm text-fog">
-          No templates are installed on this server yet. Blank projects are
-          always available.
-        </p>
+        <p className="text-sm text-fog">{t("template.none")}</p>
       </div>
     );
   }
@@ -67,7 +66,7 @@ export function TemplateGallery() {
                 {projectTypeLabel(template.type)}
               </span>
               <span className="text-[11px] text-mist">
-                {template.screens} {template.screens === 1 ? "screen" : "screens"}
+                {template.screens} {template.screens === 1 ? t("template.screen") : t("template.screens")}
               </span>
             </div>
             <h2 className="mt-3 text-[15px] font-semibold text-ink">{template.name}</h2>
@@ -76,9 +75,9 @@ export function TemplateGallery() {
               type="button"
               onClick={() => void use(template)}
               disabled={busyId !== null}
-              className="mt-4 h-9 rounded-lg bg-violet-deep text-[12.5px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+              className="mt-4 h-9 rounded-lg bg-violet-deep text-[12.5px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet disabled:opacity-40"
             >
-              {busyId === template.id ? "Creating…" : "Use this template"}
+              {busyId === template.id ? t("template.creating") : t("template.use")}
             </button>
           </li>
         ))}

@@ -57,7 +57,7 @@ export function DropdownMenu({
         title={label}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          "flex h-8 w-8 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-60",
+          "flex h-8 w-8 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet disabled:opacity-60",
           triggerClassName,
         )}
       >
@@ -85,7 +85,7 @@ export function DropdownMenu({
                   item.onSelect();
                 }}
                 className={cn(
-                  "flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mint disabled:opacity-50",
+                  "flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] transition-colors focus-ring-violet disabled:opacity-50",
                   item.danger
                     ? "text-rose hover:bg-rose/10"
                     : "text-fog hover:bg-surface hover:text-ink",

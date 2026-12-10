@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -39,6 +39,13 @@ interface EnvironmentCard {
   action: string;
   icon: React.ReactNode;
   preview: React.ReactNode;
+  accentColor: string;
+  accentBg: string;
+  accentBorder: string;
+  accentText: string;
+  chipBg: string;
+  chipBorder: string;
+  chipText: string;
 }
 
 const ENVIRONMENTS: EnvironmentCard[] = [
@@ -52,9 +59,14 @@ const ENVIRONMENTS: EnvironmentCard[] = [
     chips: ["UI Components", "Blocks", "Code", "Navigation", "Device Preview"],
     action: "Start App",
     icon: <IconAppWindow size={24} />,
-    // TASK 61: ONE CreationPreview system — deterministic SVG in the real
-    // engines' visual language (replaces the old ad-hoc div compositions).
     preview: <CreationPreview type="app" className="h-28 w-full" />,
+    accentColor: "violet",
+    accentBg: "bg-violet-deep/20",
+    accentBorder: "border-violet/40",
+    accentText: "text-violet",
+    chipBg: "bg-violet/10",
+    chipBorder: "border-violet/30",
+    chipText: "text-violet",
   },
   {
     type: "game",
@@ -67,6 +79,13 @@ const ENVIRONMENTS: EnvironmentCard[] = [
     action: "Start 2D Game",
     icon: <IconGamepad size={24} />,
     preview: <CreationPreview type="game" className="h-28 w-full" />,
+    accentColor: "amber",
+    accentBg: "bg-amber/20",
+    accentBorder: "border-amber/40",
+    accentText: "text-amber",
+    chipBg: "bg-amber/10",
+    chipBorder: "border-amber/30",
+    chipText: "text-amber",
   },
   {
     type: "3d",
@@ -79,6 +98,13 @@ const ENVIRONMENTS: EnvironmentCard[] = [
     action: "Start 3D Game",
     icon: <IconCube3D size={24} />,
     preview: <CreationPreview type="3d" className="h-28 w-full" />,
+    accentColor: "sky",
+    accentBg: "bg-sky/20",
+    accentBorder: "border-sky/40",
+    accentText: "text-sky",
+    chipBg: "bg-sky/10",
+    chipBorder: "border-sky/30",
+    chipText: "text-sky",
   },
 ];
 
@@ -151,15 +177,10 @@ export function CreateProjectClient() {
 
   return (
     <div className="relative mx-auto w-full max-w-5xl px-4 pt-10 pb-24 sm:px-6 lg:pt-14">
-      <div
-        aria-hidden="true"
-        className="bg-dots pointer-events-none absolute inset-x-0 top-0 h-80 [mask-image:radial-gradient(70%_100%_at_50%_0%,black,transparent)]"
-      />
-
       <div className="relative">
         <Link
           href="/dashboard/projects"
-          className="inline-flex items-center gap-1.5 text-[13px] text-mist transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="inline-flex items-center gap-1.5 text-[13px] text-mist transition-colors hover:text-ink focus-ring-violet"
         >
           <IconChevronLeft size={14} />
           All projects
@@ -194,7 +215,7 @@ export function CreateProjectClient() {
                     key={t}
                     type="button"
                     onClick={() => chooseEnvironment(t)}
-                    className="rounded-full border border-line bg-card px-3 py-1.5 text-[12.5px] text-fog transition-colors hover:border-violet/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                    className="rounded-full border border-line bg-card px-3 py-1.5 text-[12.5px] text-fog transition-colors hover:border-violet/50 hover:text-ink focus-ring-violet"
                   >
                     {projectTypeLabel(t)}
                   </button>
@@ -266,7 +287,7 @@ export function CreateProjectClient() {
                                 setName(t.name);
                                 setStep(3);
                               }}
-                              className={`h-full w-full rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                              className={`h-full w-full rounded-xl border p-3 text-left transition-colors focus-ring-violet ${
                                 selectedTemplate?.id === t.id
                                   ? "border-violet bg-violet/10"
                                   : "border-line bg-panel hover:border-violet/50"
@@ -282,24 +303,15 @@ export function CreateProjectClient() {
                             </button>
                           </li>
                         ))}
-                    </ul>
+</ul>
                   )}
                 </div>
               ) : null}
-              <MethodCard
-                title="Generate with AI"
-                description="Describe your idea in a sentence and let Ideaven draft the first version."
-                icon={<IconSparkle size={22} />}
-                badge="Coming soon"
-                enabled={false}
-                onSelect={() => undefined}
-              />
             </div>
-
-            <button
+              <button
               type="button"
               onClick={() => setStep(1)}
-              className="mt-8 inline-flex items-center gap-1.5 text-[13px] text-mist transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="mt-8 inline-flex items-center gap-1.5 text-[13px] text-mist transition-colors hover:text-ink focus-ring-violet"
             >
               <IconChevronLeft size={14} />
               Change environment
@@ -337,7 +349,7 @@ export function CreateProjectClient() {
                   placeholder={projectType === "3d" ? "e.g. Cube Runner" : projectType === "game" ? "e.g. Sky Jumper" : "e.g. Habit Tracker"}
                   aria-invalid={Boolean(fieldError) || undefined}
                   aria-describedby={fieldError ? "project-name-error" : undefined}
-                  className="h-11 w-full rounded-lg border border-line bg-panel px-3.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-11 w-full rounded-lg border border-line bg-panel px-3.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-ring-violet"
                 />
                 {fieldError ? (
                   <p id="project-name-error" role="alert" className="text-[13px] text-rose">
@@ -357,7 +369,7 @@ export function CreateProjectClient() {
                   maxLength={280}
                   rows={3}
                   placeholder="A sentence about what this project will do."
-                  className="w-full rounded-lg border border-line bg-panel px-3.5 py-2.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="w-full rounded-lg border border-line bg-panel px-3.5 py-2.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-ring-violet"
                 />
               </div>
 
@@ -367,18 +379,17 @@ export function CreateProjectClient() {
                 </p>
               ) : null}
 
-              <div className="flex items-center gap-3">
+<div className="flex items-center gap-3">
                 <Button type="submit" size="lg" disabled={creating || name.trim() === ""}>
                   {creating
                     ? `Creating ${environment ? environment.title.toLowerCase() : "project"}…`
                     : "Create project"}
-                  {!creating ? <IconArrowRight size={16} /> : null}
                 </Button>
                 <button
                   type="button"
                   onClick={() => setStep(2)}
                   disabled={creating}
-                  className="inline-flex items-center gap-1.5 text-[13px] text-mist transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 text-[13px] text-mist transition-colors hover:text-ink focus-ring-violet disabled:opacity-60"
                 >
                   <IconChevronLeft size={14} />
                   Back
@@ -395,13 +406,15 @@ export function CreateProjectClient() {
 /** One creation-environment card: icon, honest env label, capability chips,
  * a preview derived from the real system, and the Start action. */
 function EnvironmentCardView({ env, onStart }: { env: EnvironmentCard; onStart: () => void }) {
+  const hoverBg = env.accentBg.replace("/20", "/30");
+
   return (
     <article
       aria-label={`${env.title} creation environment`}
       className="flex flex-col gap-4 rounded-2xl border border-line bg-card p-5 transition-colors hover:border-violet/40"
     >
       <div className="flex items-center justify-between">
-        <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-violet-deep/20 text-violet">
+        <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${env.accentBg} ${env.accentText}`}>
           {env.icon}
         </span>
         <span className="font-mono text-[9px] tracking-[0.16em] text-mist uppercase">{env.label}</span>
@@ -418,7 +431,7 @@ function EnvironmentCardView({ env, onStart }: { env: EnvironmentCard; onStart: 
         {env.chips.map((chip) => (
           <li
             key={chip}
-            className="rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-fog"
+            className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${env.chipBorder} ${env.chipBg} ${env.chipText}`}
           >
             {chip}
           </li>
@@ -428,7 +441,7 @@ function EnvironmentCardView({ env, onStart }: { env: EnvironmentCard; onStart: 
       <button
         type="button"
         onClick={onStart}
-        className="mt-auto inline-flex items-center justify-center gap-1.5 rounded-lg border border-violet/40 bg-violet/10 px-4 py-2.5 text-[13.5px] font-medium text-violet transition-colors hover:bg-violet/20 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className={`mt-auto inline-flex items-center justify-center gap-1.5 rounded-lg border px-4 py-2.5 text-[13.5px] font-medium transition-colors hover:text-ink focus-ring-violet ${env.accentBorder} ${env.accentBg} ${env.accentText} hover:${hoverBg}`}
       >
         {env.action}
         <IconArrowRight size={15} />
@@ -463,7 +476,7 @@ function MethodCard({
       onClick={onSelect}
       disabled={!enabled}
       aria-pressed={selected}
-      className={`flex items-center gap-4 rounded-2xl border border-line bg-card p-5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${interactive}`}
+      className={`flex items-center gap-4 rounded-2xl border border-line bg-card p-5 text-left transition-colors focus-ring-violet ${interactive}`}
     >
       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-surface text-fog">
         {icon}
@@ -479,7 +492,6 @@ function MethodCard({
         </span>
         <span className="mt-0.5 block text-[13px] leading-5 text-fog">{description}</span>
       </span>
-      {enabled ? <IconArrowRight size={16} className="shrink-0 text-mist" /> : null}
     </button>
   );
 }

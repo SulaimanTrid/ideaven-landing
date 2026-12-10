@@ -9,18 +9,18 @@ import { IconBolt } from "./icons";
 export function CollisionScriptBlocks() {
   return (
     <div className="flex w-fit flex-col items-start">
-      <div className="anim-rise-in">
+      <div>
         <Block color="var(--color-sky)" width={214}>
           <IconBolt size={12} className="shrink-0" />
           when <BlockInput>Screen</BlockInput> initializes
         </Block>
       </div>
-      <div className="anim-rise-in -mt-[4.5px]" style={{ animationDelay: "90ms" }}>
+      <div className="-mt-[4.5px]">
         <Block color="var(--color-rose)" width={196}>
           set variable <BlockInput>score</BlockInput> to <BlockInput>0</BlockInput>
         </Block>
       </div>
-      <div className="anim-rise-in -mt-[4.5px]" style={{ animationDelay: "180ms" }}>
+      <div className="-mt-[4.5px]">
         <Block color="var(--color-violet)" width={150}>
           navigate to <BlockInput>Game Over</BlockInput>
         </Block>

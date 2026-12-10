@@ -1,4 +1,5 @@
 import { ButtonLink, Chip } from "@ideaven/ui";
+import { useI18n } from "@/lib/i18n/i18n";
 
 /**
  * Shared placeholder for workspace routes whose feature ships in a later
@@ -14,6 +15,7 @@ export function WorkspacePlaceholder({
   title: string;
   description: string;
 }) {
+  const { t } = useI18n();
   return (
     <div className="relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-3xl flex-col items-center justify-center px-4 py-16 text-center sm:px-6">
       <div
@@ -29,7 +31,7 @@ export function WorkspacePlaceholder({
           {description}
         </p>
         <ButtonLink href="/dashboard" variant="secondary" className="mt-8">
-          Back to Home
+          {t("workspace.backToHome")}
         </ButtonLink>
       </div>
     </div>

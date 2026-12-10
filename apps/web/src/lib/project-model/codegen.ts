@@ -123,6 +123,14 @@ function emitStatement(
         { blockId: block.id },
       );
       return;
+    case "tinydb-delete":
+      push(`${pad}api.deleteValue(${JSON.stringify(str(block.inputs?.key))});`, {
+        blockId: block.id,
+      });
+      return;
+    case "tinydb-clear":
+      push(`${pad}api.clearStore();`, { blockId: block.id });
+      return;
     case "notifier-alert":
       push(`${pad}api.notify(${emitExpression(push, model, block.slots?.message)});`, {
         blockId: block.id,
@@ -132,6 +140,102 @@ function emitStatement(
       push(`${pad}api.webGet(${JSON.stringify(str(block.inputs?.url))});`, {
         blockId: block.id,
       });
+      return;
+    case "web-post":
+    case "web-put":
+    case "web-delete": {
+      const method = block.type === "web-post" ? "POST" : block.type === "web-put" ? "PUT" : "DELETE";
+      const body = emitExpression(push, model, block.slots?.body);
+      push(
+        `${pad}api.webRequest(${JSON.stringify(method)}, ${JSON.stringify(str(block.inputs?.url))}, undefined, ${body});`,
+        { blockId: block.id },
+      );
+      return;
+    }
+    case "file-read-text":
+      push(`${pad}api.fileReadText();`, { blockId: block.id });
+      return;
+    case "file-download":
+      push(
+        `${pad}api.fileDownload(${emitExpression(push, model, block.slots?.name)}, ${emitExpression(push, model, block.slots?.content)});`,
+        { blockId: block.id },
+      );
+      return;
+    case "player-play":
+    case "player-pause":
+    case "player-stop": {
+      const command = block.type === "player-play" ? "play" : block.type === "player-pause" ? "pause" : "stop";
+      push(
+        `${pad}api.playerCommand(${JSON.stringify(str(block.inputs?.componentId))}, ${JSON.stringify(command)});`,
+        { blockId: block.id },
+      );
+      return;
+    }
+    case "player-seek":
+      push(
+        `${pad}api.playerCommand(${JSON.stringify(str(block.inputs?.componentId))}, "seek", ${emitExpression(push, model, block.slots?.seconds)});`,
+        { blockId: block.id },
+      );
+      return;
+    case "player-volume":
+      push(
+        `${pad}api.playerCommand(${JSON.stringify(str(block.inputs?.componentId))}, "volume", ${emitExpression(push, model, block.slots?.volume)});`,
+        { blockId: block.id },
+      );
+      return;
+    case "player-mute":
+      push(
+        `${pad}api.playerCommand(${JSON.stringify(str(block.inputs?.componentId))}, "mute", ${emitExpression(push, model, block.slots?.muted)});`,
+        { blockId: block.id },
+      );
+      return;
+    case "clouddb-store":
+      push(`${pad}api.clouddbStore(${JSON.stringify(str(block.inputs?.key))}, ${emitExpression(push, model, block.slots?.value)});`, { blockId: block.id });
+      return;
+    case "clouddb-get":
+      push(`${pad}api.clouddbGet(${JSON.stringify(str(block.inputs?.key))});`, { blockId: block.id });
+      return;
+    case "clouddb-delete":
+      push(`${pad}api.clouddbDelete(${JSON.stringify(str(block.inputs?.key))});`, { blockId: block.id });
+      return;
+    case "clouddb-has":
+      push(`${pad}api.clouddbHas(${JSON.stringify(str(block.inputs?.key))});`, { blockId: block.id });
+      return;
+    case "clouddb-subscribe":
+      push(`${pad}api.clouddbSubscribe();`, { blockId: block.id });
+      return;
+    case "clouddb-unsubscribe":
+      push(`${pad}api.clouddbUnsubscribe();`, { blockId: block.id });
+      return;
+    case "webdb-read":
+      push(`${pad}api.webdbRead();`, { blockId: block.id });
+      return;
+    case "webdb-write":
+      push(`${pad}api.webdbWrite("", ${emitExpression(push, model, block.slots?.data)}, ${JSON.stringify(str(block.inputs?.method) || "POST")});`, { blockId: block.id });
+      return;
+    case "bt-request":
+      push(`${pad}api.btRequest();`, { blockId: block.id });
+      return;
+    case "bt-connect":
+      push(`${pad}api.btConnect();`, { blockId: block.id });
+      return;
+    case "bt-disconnect":
+      push(`${pad}api.btDisconnect();`, { blockId: block.id });
+      return;
+    case "bt-read":
+      push(`${pad}api.btRead(${JSON.stringify(str(block.inputs?.serviceId))}, ${JSON.stringify(str(block.inputs?.charId))});`, { blockId: block.id });
+      return;
+    case "bt-write":
+      push(`${pad}api.btWrite(${JSON.stringify(str(block.inputs?.serviceId))}, ${JSON.stringify(str(block.inputs?.charId))}, ${emitExpression(push, model, block.slots?.value)});`, { blockId: block.id });
+      return;
+    case "bt-subscribe":
+      push(`${pad}api.btSubscribe(${JSON.stringify(str(block.inputs?.serviceId))}, ${JSON.stringify(str(block.inputs?.charId))});`, { blockId: block.id });
+      return;
+    case "bt-unsubscribe":
+      push(`${pad}api.btUnsubscribe(${JSON.stringify(str(block.inputs?.serviceId))}, ${JSON.stringify(str(block.inputs?.charId))});`, { blockId: block.id });
+      return;
+    case "bt-server-start":
+      push(`${pad}api.btServerStart();`, { blockId: block.id });
       return;
     case "location-request":
       push(`${pad}api.requestLocation();`, { blockId: block.id });
@@ -193,6 +297,30 @@ function emitStatement(
         { blockId: block.id },
       );
       return;
+    // TASK 58: 3D animation blocks
+    case "play-animation3d":
+      push(
+        `${pad}api.playAnimation3D(${JSON.stringify(str(block.inputs?.componentId))}, ${JSON.stringify(str(block.inputs?.animationId))});`,
+        { blockId: block.id },
+      );
+      return;
+    case "stop-animation3d":
+      push(`${pad}api.stopAnimation3D(${JSON.stringify(str(block.inputs?.componentId))});`, {
+        blockId: block.id,
+      });
+      return;
+    case "set-animation3d-param":
+      push(
+        `${pad}api.setAnimation3DParam(${JSON.stringify(str(block.inputs?.componentId))}, ${JSON.stringify(str(block.inputs?.name))}, ${emitExpression(push, model, block.slots?.value)});`,
+        { blockId: block.id },
+      );
+      return;
+    case "trigger-animation3d-param":
+      push(
+        `${pad}api.triggerAnimation3DParam(${JSON.stringify(str(block.inputs?.componentId))}, ${JSON.stringify(str(block.inputs?.name))});`,
+        { blockId: block.id },
+      );
+      return;
     case "burst-particle":
       push(
         `${pad}api.burstParticle(${JSON.stringify(str(block.inputs?.componentId))}, ${JSON.stringify(typeof block.inputs?.count === "number" ? block.inputs.count : 10)});`,
@@ -249,6 +377,18 @@ function emitExpression(
       return `(Number(${emitExpression(push, model, block.slots?.a)}) + Number(${emitExpression(push, model, block.slots?.b)}))`;
     case "tinydb-get":
       return `api.getValue(${JSON.stringify(str(block.inputs?.key))})`;
+    case "file-get-text":
+      return `api.fileGetText(${JSON.stringify(str(block.inputs?.componentId))})`;
+    case "file-get-name":
+      return `api.fileGetName(${JSON.stringify(str(block.inputs?.componentId))})`;
+    case "file-get-size":
+      return `api.fileGetSize(${JSON.stringify(str(block.inputs?.componentId))})`;
+    case "file-get-type":
+      return `api.fileGetType(${JSON.stringify(str(block.inputs?.componentId))})`;
+    case "clouddb-value":
+      return `api.clouddbValue(${JSON.stringify(str(block.inputs?.componentId))})`;
+    case "bt-data":
+      return `api.btData(${JSON.stringify(str(block.inputs?.componentId))})`;
     case "clock-now":
       return `api.now()`;
     case "location-latitude":

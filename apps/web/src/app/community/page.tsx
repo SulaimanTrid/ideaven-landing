@@ -8,9 +8,9 @@ import { CommunityHome } from "@/components/community/community-home";
  */
 
 export const metadata: Metadata = {
-  title: "Community — Ideaven",
-  description:
-    "Ask questions, share what you build, and help fellow creators. Real projects, real answers, real remixes.",
+title: "Community",
+description:
+"Ask questions, share what you build, and help fellow creators. Real projects, real answers, real remixes.",
 };
 
 export const dynamic = "force-dynamic";

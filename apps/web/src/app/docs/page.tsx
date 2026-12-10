@@ -7,8 +7,8 @@ import type { Metadata } from "next";
  */
 
 export const metadata: Metadata = {
-  title: "Docs — Ideaven",
-  description: "The project model, the ScreenApi, the block vocabulary, and the HTTP API reference.",
+title: "Docs",
+description: "The project model, the ScreenApi, the block vocabulary, and the HTTP API reference.",
 };
 
 const API_ENDPOINTS: Array<[string, string, string]> = [
@@ -96,7 +96,7 @@ export default function DocsPage() {
             anything outside the block subset; generation never overwrites it.
           </li>
           <li>
-            <strong className="text-ink">Assets</strong> are references —
+            <strong className="text-ink">Assets</strong> are references.
             binaries live in storage, addressed as{" "}
             <code className="font-mono text-[12px]">asset:&lt;id&gt;</code>.
           </li>
@@ -107,7 +107,7 @@ export default function DocsPage() {
         <h2 className="text-xl font-semibold text-ink">The block vocabulary</h2>
         <p className="mt-2 text-[13.5px] leading-6 text-fog">
           Blocks compile deterministically to TypeScript and execute directly
-          in the runtime — one IR, three consumers.
+          in the runtime: one IR, three consumers.
         </p>
         <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
           <table className="w-full text-left text-[13px]">
@@ -174,13 +174,13 @@ api.onComponent("c2", "click", () => {
       <section className="mt-12">
         <h2 className="text-xl font-semibold text-ink">AI changesets</h2>
         <p className="mt-2 text-[13.5px] leading-6 text-fog">
-          The AI endpoint answers with a closed-vocabulary changeset —
+          The AI endpoint answers with a closed-vocabulary changeset:
           createScreen, createComponent, updateComponent, deleteComponent,
           createVariable, deleteVariable, setStartScreen, setScreenCode,
           deleteHandler, updateBlockInput. The server validates every
           operation before the client sees it; the client applies the set as
           one undoable commit and labels the snapshot it makes. Unknown or
-          malformed operations reject the whole response — a half-valid
+          malformed operations reject the whole response: a half-valid
           changeset can never reach the model.
         </p>
       </section>

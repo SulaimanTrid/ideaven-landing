@@ -12,6 +12,8 @@ import type {
 import type { PropsPatch } from "@/lib/project-model/ops";
 import type { StackTarget } from "@/lib/project-model/blocks";
 import type { SyncDiagnostic } from "@/lib/project-model/code-sync";
+import type { BlocklyAdapter, AdapterContext, AdapterResult } from "@/lib/project-model/adapters/contracts";
+import type { BlocklyWorkspaceSerialization } from "@/lib/project-model/adapters/blockly-adapter";
 
 /**
  * Shared builder state. One context keeps the canvas, tree, palette, and
@@ -19,7 +21,8 @@ import type { SyncDiagnostic } from "@/lib/project-model/code-sync";
  * the same commit path into model history and autosave.
  */
 
-/** Editor modes. All four operate on the same Project Model. */
+/** Editor modes. All operate on the same Project Model. "Blocks" is the
+ *  user-facing visual editor, implemented with Google Blockly. */
 export type BuilderMode = "design" | "blocks" | "code" | "preview" | "insights";
 
 /** Where a drag would insert: under parentId (null = screen root) at index. */
@@ -93,6 +96,8 @@ export interface BuilderContextValue {
     removeComponent: (componentId: string) => void;
     duplicateComponent: (componentId: string) => void;
     reorder: (componentId: string, direction: -1 | 1) => void;
+    /** Check if a component can be reordered in the given direction. */
+    canReorder: (componentId: string, direction: -1 | 1) => boolean;
     /** TASK 62 §27: z-order shortcuts — one undoable moveComponent each. */
     reorderTo: (componentId: string, position: "front" | "back" | "forward" | "backward") => void;
     /** TASK 62 §25/§26: multi-select group operations — ONE commit each. */
@@ -149,6 +154,9 @@ export interface BuilderContextValue {
     redo: () => void;
     canUndo: boolean;
     canRedo: boolean;
+    // Blockly ↔ Canonical IR sync
+    syncBlocklyToCanonical: (screenId: string, blocklyWorkspace: Record<string, unknown>) => Promise<AdapterResult<ProjectModel> | null>;
+    syncCanonicalToBlockly: (screenId: string) => Promise<AdapterResult<BlocklyWorkspaceSerialization> | null>;
   };
 }
 

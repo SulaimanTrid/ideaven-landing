@@ -27,20 +27,48 @@ var javaModifierPattern = regexp.MustCompile(
 	`\b(public|private|protected)\s+(static\s+)?(final\s+)?(void|class|int|long|boolean|double|float|String\b)`)
 var javaAnnotationPattern = regexp.MustCompile(`@(Override|SimpleFunction|SimpleProperty|SimpleEvent)`)
 
-// LooksLikeJava reports whether the source reads like Java/Kotlin (the
-// App-Inventor-style extension languages): it starts with typical headers
-// or contains class-level Java declarations.
+// javaImportPattern matches Java/Kotlin/Android imports only — a bare
+// `import` is ambiguous (JavaScript and TypeScript use it too), so it is NOT
+// a Java signal on its own. This is the fix for valid JS/TS extensions being
+// misclassified as Java and failed for "missing package".
+var javaImportPattern = regexp.MustCompile(`(?m)^\s*import\s+(java|javax|android|androidx|com|kotlin)\b`)
+
+// LooksLikeJava reports whether the source is confidently Java/Kotlin (the
+// App-Inventor-style extension language): a package declaration, a Java-only
+// import, an App-Inventor annotation, or a `public class/interface/enum`.
+// A plain `import` or a `class` (both valid in JS/TS) is deliberately NOT a
+// Java signal, so JavaScript and TypeScript extensions are not forced through
+// the Java package/type rules.
 func LooksLikeJava(source string) bool {
 	head := source
 	if len(head) > 4000 {
 		head = head[:4000]
 	}
-	if regexp.MustCompile(`(?m)^\s*(package\s|import\s)`).MatchString(head) {
+	if packagePattern.MatchString(head) || javaImportPattern.MatchString(head) {
 		return true
 	}
-	return classPattern.MatchString(head) ||
-		javaModifierPattern.MatchString(head) ||
-		javaAnnotationPattern.MatchString(head)
+	if javaAnnotationPattern.MatchString(head) {
+		return true
+	}
+	// `public/private/protected` followed by a Java type keyword (void, int,
+	// class, …) is a Java-only construct — TypeScript's `public`/`private`
+	// modifiers are followed by a member name, never `void`/`class`.
+	if javaModifierPattern.MatchString(head) {
+		return true
+	}
+	return regexp.MustCompile(`\bpublic\s+(final\s+)?(class|interface|enum|record)\b`).MatchString(head)
+}
+
+// AnalyzeAuto runs the structural compile with language detection: Java-like
+// sources get the package/type rules, everything else (JavaScript,
+// TypeScript, plain text) gets delimiter/UTF-8 checks only. This is what the
+// extension build worker and the package verifier use, so a valid JS/TS
+// extension is no longer misclassified as Java.
+func AnalyzeAuto(source string) []Problem {
+	if LooksLikeJava(source) {
+		return Analyze(source)
+	}
+	return AnalyzeJS(source)
 }
 
 // FileNameFor picks the packaged file name for authored source: .java for
@@ -79,6 +107,22 @@ func Analyze(source string) []Problem {
 			})
 		}
 	}
+	return problems
+}
+
+// AnalyzeJS runs the structural compile for JavaScript/TypeScript project
+// sources: UTF-8 validity and delimiter balance only. Unlike Analyze it never
+// applies the Java package/type rules, so a module that starts with `import`
+// is not misclassified. It still never executes code.
+func AnalyzeJS(source string) []Problem {
+	if strings.TrimSpace(source) == "" {
+		return nil
+	}
+	var problems []Problem
+	if !utf8.ValidString(source) {
+		return append(problems, Problem{Line: 1, Message: "source is not valid UTF-8 text"})
+	}
+	problems = append(problems, balanceProblems(source)...)
 	return problems
 }
 

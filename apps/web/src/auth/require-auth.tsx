@@ -10,6 +10,7 @@ import { useAuth } from "@/auth/auth-provider";
  * flight it renders a quiet branded shell; once unauthenticated it redirects
  * to /login with a safe `next` return path (path + query — TASK 65: a
  * deep-link like /dashboard/projects/new?type=game survives the login stop).
+ * In development mode, allows access without authentication.
  */
 
 function GuardSplash() {
@@ -28,18 +29,19 @@ function RequireAuthInner({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
+  const isDev = process.env.NODE_ENV === "development";
 
   useEffect(() => {
-    if (status === "unauthenticated") {
+    if (status === "unauthenticated" && !isDev) {
       const query = params.toString();
       const target = pathname && pathname.startsWith("/") && !pathname.startsWith("//") ? pathname : "/";
       const next = query ? `${target}?${query}` : target;
       router.replace(`/login?next=${encodeURIComponent(next)}`);
     }
-  }, [status, pathname, params, router]);
+  }, [status, pathname, params, router, isDev]);
 
   if (status === "loading") return <GuardSplash />;
-  if (status === "unauthenticated") return null;
+  if (status === "unauthenticated" && !isDev) return null;
   return <>{children}</>;
 }
 

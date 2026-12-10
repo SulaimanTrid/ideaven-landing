@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+﻿import type { Metadata } from "next";
 import Link from "next/link";
 import { LESSONS } from "@/lib/lessons";
 
@@ -6,8 +6,8 @@ import { LESSONS } from "@/lib/lessons";
  * Learn (roadmap 27): the index of real lessons about the actual editor.
  */
 export const metadata: Metadata = {
-  title: "Learn — Ideaven",
-  description: "Short, real lessons: design screens, wire blocks, write code, publish, and export.",
+title: "Learn",
+description: "Short, real lessons: design screens, wire blocks, write code, publish, and export.",
 };
 
 export default function LearnPage() {
@@ -16,7 +16,7 @@ export default function LearnPage() {
       <p className="font-mono text-[11px] tracking-[0.16em] text-mist uppercase">Learn</p>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight text-ink">From idea to live app</h1>
       <p className="mt-2 max-w-xl text-[15px] leading-7 text-fog">
-        Six short lessons cover the whole path — every step described here
+        Six short lessons cover the whole path: every step described here
         exists in the product today, not in a future roadmap.
       </p>
 
@@ -51,9 +51,9 @@ export default function LearnPage() {
       <div className="mt-8">
         <Link
           href="/start"
-          className="inline-flex h-10 items-center rounded-lg bg-violet-deep px-5 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="inline-flex h-10 items-center rounded-lg bg-violet-deep px-5 text-[13px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
         >
-          Start Building
+          Create your first project
         </Link>
       </div>
 

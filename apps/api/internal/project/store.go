@@ -61,6 +61,26 @@ type Store struct {
 // NewStore builds a Store.
 func NewStore(db *sql.DB) *Store { return &Store{db: db} }
 
+// WithTx executes a function within a database transaction.
+// If the function returns an error, the transaction is rolled back.
+// Otherwise, the transaction is committed.
+func (s *Store) WithTx(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("project: begin tx: %w", err)
+	}
+	if err := fn(tx); err != nil {
+		if rbErr := tx.Rollback(); rbErr != nil {
+			return fmt.Errorf("project: tx rollback: %v (original: %w)", rbErr, err)
+		}
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("project: tx commit: %w", err)
+	}
+	return nil
+}
+
 // ErrNotFound reports that no matching (and owned) project exists.
 var ErrNotFound = errors.New("project: not found")
 
@@ -252,6 +272,22 @@ func (s *Store) Delete(ctx context.Context, ownerID, id string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// GetLegacyWorkspace returns the raw Blockly workspace JSON for an owned project,
+// or nil when none has been saved yet. Used for one-time migration.
+func (s *Store) GetLegacyWorkspace(ctx context.Context, ownerID, id string) ([]byte, error) {
+	var workspace []byte
+	err := s.db.QueryRowContext(ctx,
+		`SELECT blockly_workspace FROM projects WHERE id = $1 AND owner_id = $2`, id, ownerID).
+		Scan(&workspace)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, fmt.Errorf("project: get legacy workspace: %w", err)
+	}
+	return workspace, nil
 }
 
 // isUniqueViolation reports whether err is a 23505 on the named index.

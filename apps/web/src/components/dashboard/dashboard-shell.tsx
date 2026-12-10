@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
 import { useI18n } from "@/lib/i18n/i18n";
@@ -70,7 +70,7 @@ function NavList({
               href={item.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={`group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+              className={`group relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors focus-ring-violet ${
                 active
                   ? "bg-surface-strong font-medium text-ink"
                   : "text-fog hover:bg-surface hover:text-ink"
@@ -105,6 +105,7 @@ function BrandLink({ className }: { className?: string }) {
 
 function UserBlock() {
   const { user, logout } = useAuth();
+  const { t } = useI18n();
   const [signingOut, setSigningOut] = useState(false);
 
   return (
@@ -127,7 +128,7 @@ function UserBlock() {
           }
         }}
         disabled={signingOut}
-        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-60"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet disabled:opacity-60"
       >
         <IconSignOut size={17} />
       </button>
@@ -137,6 +138,7 @@ function UserBlock() {
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "/";
+  const { t } = useI18n();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const firstDrawerLink = useRef<HTMLAnchorElement>(null);
 
@@ -168,15 +170,15 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </nav>
         <div className="shrink-0 border-t border-line p-3">
           <p className="px-1 pb-2 font-mono text-[10px] tracking-[0.18em] text-mist uppercase">
-            Phase 3 · Workspace
+            {t("dash.phaseBadge")}
           </p>
           <UserBlock />
           <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="px-1 text-[11.5px] text-mist">Theme</span>
+            <span className="px-1 text-[11.5px] text-mist">{t("common.theme")}</span>
             <ThemeToggle />
           </div>
           <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="px-1 text-[11.5px] text-mist">Language</span>
+            <span className="px-1 text-[11.5px] text-mist">{t("settings.language")}</span>
             <LanguageSwitcher compact />
           </div>
         </div>
@@ -189,7 +191,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <ThemeToggle compact />
           <button
           type="button"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line text-ink focus-ring-violet"
           aria-expanded={drawerOpen}
           aria-controls="workspace-drawer"
           aria-label={drawerOpen ? "Close menu" : "Open menu"}
@@ -216,7 +218,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <BrandLink />
               <button
                 type="button"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-line text-ink focus-ring-violet"
                 aria-label="Close menu"
                 onClick={() => setDrawerOpen(false)}
               >

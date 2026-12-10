@@ -19,7 +19,7 @@ export default function ErrorBoundary({
           A wire came loose.
         </h1>
         <p className="mt-4 text-pretty text-lg leading-8 text-fog">
-          An unexpected error interrupted this page. Try again — if it
+          An unexpected error interrupted this page. Try again: if it
           persists, the problem is on our side.
         </p>
         {error.digest ? (

@@ -1,5 +1,4 @@
-import type { ProjectModelInputAction, ProjectModelScreen, PropsMap } from "@/types/project";
-import { inputActionsOf } from "@/lib/project-model/scene";
+import type { ProjectModelScreen, PropsMap } from "@/types/project";
 
 /**
  * 3D character controller (TASK 57): ONE canonical controller configuration
@@ -83,13 +82,23 @@ export function parseController3D(props: PropsMap | undefined): Controller3DConf
 }
 
 /** Resolves the key lists for the five semantic slots from the screen's
- * canonical inputActions: an action with the slot's id wins (user rebindings
- * through the existing Input Actions panel), otherwise the built-in 3D
- * defaults apply. 2D scenes are unaffected (this is consumed by the 3D
- * runtime only). */
+ * canonical inputActions: when the screen defines custom inputActions, any
+ * matching slot wins (with enabled:false resolving to [] so disabling a
+ * control really disables it), while undefined slots keep the built-in 3D
+ * defaults. Note: we read screen.inputActions directly rather than
+ * inputActionsOf(screen) because the latter's fallback is the 2D platformer
+ * default set (where W/ArrowUp are bound to jump). */
 export function resolveControllerKeys(screen: ProjectModelScreen): Record<string, string[]> {
-  const actions: ProjectModelInputAction[] = inputActionsOf(screen);
-  const byId = new Map(actions.filter((a) => a.enabled).map((a) => [a.id, a.keys]));
+  const explicit = screen.inputActions?.length ? screen.inputActions : [];
+  const byId = new Map<string, string[]>();
+  for (const action of explicit) {
+    const id = String(action.id ?? "");
+    const enabled = action.enabled !== false;
+    const keys = enabled
+      ? [...new Set((action.keys ?? []).map((k) => String(k).toLowerCase()))]
+      : [];
+    byId.set(id, keys);
+  }
   const resolved: Record<string, string[]> = {};
   for (const slot of [
     CONTROLLER_ACTION_FORWARD,

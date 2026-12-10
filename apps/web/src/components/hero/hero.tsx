@@ -14,18 +14,10 @@ export function Hero() {
       aria-labelledby="hero-title"
       className="relative overflow-hidden pt-32 pb-20 sm:pt-36 sm:pb-24"
     >
-      <div
-        aria-hidden="true"
-        className="bg-dots absolute inset-0 [mask-image:radial-gradient(70%_55%_at_50%_18%,black,transparent)]"
-      />
       <div className="relative">
         <Container className="text-center">
           <Reveal>
             <Chip tone="mint">
-              <span
-                aria-hidden="true"
-                className="anim-pulse-dot h-1.5 w-1.5 rounded-full bg-mint"
-              />
               In active development
             </Chip>
           </Reveal>

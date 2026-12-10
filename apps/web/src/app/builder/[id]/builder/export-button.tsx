@@ -7,6 +7,9 @@ import { useBuilder } from "./builder-context";
 import { getAnyBlockDef } from "@/lib/project-model/block-registry";
 import { EXPORT_TARGET_NOTES } from "@/lib/capabilities";
 import { IconClose } from "@/components/visuals/icons";
+import { adapterRegistry } from "@/lib/project-model/adapters/contracts";
+import type { ExportAdapter, ExportTarget, ExportOptions } from "@/lib/project-model/adapters/contracts";
+import type { ProjectModel } from "@/types/project";
 
 /**
  * Export & compile (Task 04): a real build pipeline per target. Stages run
@@ -29,6 +32,8 @@ type Target = {
   output: string;
   where: string;
   primary?: boolean;
+  exportTarget: ExportTarget;
+  format?: string;
 };
 
 const TARGETS: Target[] = [
@@ -38,18 +43,23 @@ const TARGETS: Target[] = [
     output: ".html — runs anywhere, opens directly in a browser",
     where: "The standalone runtime is embedded in the file.",
     primary: true,
+    exportTarget: "web",
   },
   {
     id: "apk",
     title: "Android · APK",
     output: "gradle project zip → .apk via assembleDebug",
     where: "Android Studio, SDK CLI, or the included GitHub Actions workflow builds the .apk for you.",
+    exportTarget: "android",
+    format: "apk",
   },
   {
     id: "aab",
     title: "Android · AAB (Play)",
     output: "gradle project zip → .aab via bundleDebug",
     where: "Same project, preconfigured for the Play bundle; CI uploads the artifact.",
+    exportTarget: "android",
+    format: "aab",
   },
   {
     id: "package",
@@ -57,12 +67,14 @@ const TARGETS: Target[] = [
     output: ".zip — model + assets + metadata",
     where: "Re-importable from the Projects page as a new copy.",
     primary: false,
+    exportTarget: "preview",
   },
   {
     id: "exe",
     title: "Windows · .exe",
     output: "electron project zip → portable .exe via electron-builder",
     where: "Run npm install && npm run dist on a Windows machine with Node.",
+    exportTarget: "desktop",
   },
 ];
 
@@ -199,78 +211,99 @@ export function ExportButton() {
     await new Promise((r) => setTimeout(r, 250));
     setStage("assets", "done");
 
-    // Stage 3+4: fetch the artifact with real byte progress. The server does
-    // not stream percentages — the compile bar stays indeterminate and the
-    // package stage reports actual bytes.
+    // Stage 3+4: Use the ExportAdapter from the registry
     setStage("compile", "running");
-    const url =
-      target.id === "web"
-        ? projectApi.exportHTMLUrl(project.id)
-        : target.id === "exe"
-          ? projectApi.exportWindowsUrl(project.id)
-          : target.id === "package"
-            ? projectPackageUrl(project.id)
-            : projectApi.exportAndroidUrl(project.id, target.id);
+    
+    const exportAdapter = adapterRegistry.getExportAdapter(target.exportTarget);
+    if (!exportAdapter) {
+      setStage("compile", "failed");
+      setFailed(true);
+      setIssues([{ severity: "error", message: `No export adapter registered for target: ${target.exportTarget}` }]);
+      window.dispatchEvent(new CustomEvent("ideaven:open-diagnostics"));
+      return;
+    }
+
+    // Validate using the adapter
+    const validation = exportAdapter.validateForExport(model, target.exportTarget);
+    if (!validation.valid) {
+      setStage("compile", "failed");
+      setFailed(true);
+      setIssues(validation.diagnostics.map(d => ({ severity: d.severity as "error" | "warning", message: d.message })));
+      window.dispatchEvent(new CustomEvent("ideaven:open-diagnostics"));
+      return;
+    }
+    if (validation.diagnostics.length > 0) {
+      setIssues(validation.diagnostics.map(d => ({ severity: d.severity as "error" | "warning", message: d.message })));
+    }
+
+    const options: ExportOptions = {
+      minify: true,
+      sourceMaps: false,
+      includeRuntime: true,
+      customRuntimePath: target.format,
+    };
+
     try {
-      const res = await fetch(url, { credentials: "include" });
-      if (!res.ok) {
+      const result = await exportAdapter.export(model, target.exportTarget, options);
+      
+      if (result.diagnostics.some(d => d.severity === "error")) {
         setStage("compile", "failed");
         setFailed(true);
-        let message = `The server rejected the build (HTTP ${res.status}).`;
-        try {
-          const payload = await res.json();
-          if (payload?.error?.message) message = payload.error.message;
-        } catch {
-          /* non-JSON error body */
-        }
-        setIssues((current) => [...(current ?? []), { severity: "error", message }]);
+        setIssues(result.diagnostics.map(d => ({ severity: d.severity as "error" | "warning", message: d.message })));
         window.dispatchEvent(new CustomEvent("ideaven:open-diagnostics"));
         return;
       }
-      const lengthHeader = Number(res.headers.get("Content-Length"));
-      setTotalBytes(Number.isFinite(lengthHeader) && lengthHeader > 0 ? lengthHeader : null);
       setStage("compile", "done");
 
       setStage("package", "running");
-      const reader = res.body?.getReader();
-      const chunks: BlobPart[] = [];
-      let received = 0;
-      if (reader) {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) {
-            chunks.push(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength) as ArrayBuffer);
-            received += value.byteLength;
-            setBytes(received);
-          }
-        }
-      } else {
-        const blob = await res.blob();
-        setBytes(blob.size);
-        chunks.push(await blob.arrayBuffer());
+      
+      // Convert ExportBundle to downloadable blob
+      const files = result.data.files;
+      const fileEntries = Object.entries(files);
+      if (fileEntries.length === 0) {
+        setStage("package", "failed");
+        setFailed(true);
+        setIssues([{ severity: "error", message: "Export produced no files." }]);
+        window.dispatchEvent(new CustomEvent("ideaven:open-diagnostics"));
+        return;
       }
-      const blob = new Blob(chunks, {
-        type: target.id === "web" ? "text/html" : "application/zip",
-      });
-      // TASK 66 §46: verify the artifact BEFORE declaring success — an HTML
-      // export starts with a doctype, a zip with the PK magic. A wrong body
-      // is a FAILED build, never a fake download.
-      const headBytes = chunks[0] instanceof ArrayBuffer ? new Uint8Array((chunks[0] as ArrayBuffer).slice(0, 16)) : new Uint8Array(0);
+
+      // For single file exports (web), create blob directly
+      // For zip exports (android, windows), the file is already a zip
+      const firstEntry = fileEntries[0];
+      if (!firstEntry) {
+        setStage("package", "failed");
+        setFailed(true);
+        setIssues([{ severity: "error", message: "Export produced no files." }]);
+        window.dispatchEvent(new CustomEvent("ideaven:open-diagnostics"));
+        return;
+      }
+      const [fileName, fileData] = firstEntry;
+      let blob: Blob;
+      if (typeof fileData === "string") {
+        blob = new Blob([fileData], { type: target.exportTarget === "web" ? "text/html" : "application/zip" });
+      } else {
+        blob = new Blob([fileData as unknown as BlobPart], { type: "application/zip" });
+      }
+
+      // Verify artifact
+      const headBytes = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
       const magic = String.fromCharCode(...Array.from(headBytes.subarray(0, 8)));
       const expectedHtml = /^\s*<!DOCTYPE|^\s*<html|^\s*<\?xml/i.test(magic) || magic.startsWith("<");
       const expectedZip = magic.startsWith("PK");
-      const artifactOk = target.id === "web" ? expectedHtml : expectedZip;
+      const artifactOk = target.exportTarget === "web" ? expectedHtml : expectedZip;
+      
       if (!artifactOk || blob.size === 0) {
         setStage("package", "failed");
         setFailed(true);
         setIssues((current) => [
           ...(current ?? []),
-          { severity: "error", message: `The artifact did not pass verification (received ${blob.size} bytes, expected a valid ${target.id === "web" ? "HTML document" : "zip archive"}). Nothing was offered for download.` },
+          { severity: "error", message: `The artifact did not pass verification (received ${blob.size} bytes, expected a valid ${target.exportTarget === "web" ? "HTML document" : "zip archive"}). Nothing was offered for download.` },
         ]);
         window.dispatchEvent(new CustomEvent("ideaven:open-diagnostics"));
         return;
       }
+
       setStage("package", "done");
       const objectUrl = URL.createObjectURL(blob);
       objectUrlRef.current = objectUrl;
@@ -296,7 +329,7 @@ export function ExportButton() {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         title="Export & compile the saved model"
-        className="flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] font-medium text-fog transition-colors hover:bg-surface-strong hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] font-medium text-fog transition-colors hover:bg-surface-strong hover:text-ink focus-ring-violet"
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 5v14" />
@@ -324,7 +357,7 @@ export function ExportButton() {
                 <button
                   type="button"
                   onClick={() => void startExport(target)}
-                  className={`block w-full rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint ${
+                  className={`block w-full rounded-xl border p-3 text-left transition-colors focus-ring-violet ${
                     target.primary
                       ? "border-violet/50 bg-violet/[0.08] hover:border-violet"
                       : "border-line bg-panel hover:border-violet/40"
@@ -362,7 +395,7 @@ export function ExportButton() {
                 setActiveTarget(null);
                 setFailed(false);
               }}
-              className="rounded-md p-1 text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="rounded-md p-1 text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
             >
               <IconClose size={13} />
             </button>
@@ -383,9 +416,9 @@ export function ExportButton() {
               <li key={stage.id} className="flex items-start gap-2.5">
                 <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
                   {stage.state === "done" ? (
-                    <span className="text-[12px] text-mint">✓</span>
+                    <span className="text-[12px] text-mint">âœ“</span>
                   ) : stage.state === "failed" ? (
-                    <span className="text-[12px] text-rose">✕</span>
+                    <span className="text-[12px] text-rose">âœ•</span>
                   ) : stage.state === "running" ? (
                     <span className="anim-pulse-dot h-2 w-2 rounded-full bg-violet" />
                   ) : (
@@ -439,7 +472,7 @@ export function ExportButton() {
                     window.dispatchEvent(new CustomEvent("ideaven:open-diagnostics"));
                     setOpen(false);
                   }}
-                  className="mt-2 h-7 rounded-md border border-line bg-panel px-2.5 text-[11.5px] font-medium text-ink transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-mint"
+                  className="mt-2 h-7 rounded-md border border-line bg-panel px-2.5 text-[11.5px] font-medium text-ink transition-colors hover:bg-surface focus-ring-violet"
                 >
                   Open Diagnostics
                 </button>
@@ -451,9 +484,9 @@ export function ExportButton() {
             <a
               href={downloadUrl}
               download={`${project.slug}${activeTarget.id === "web" ? ".html" : "-" + activeTarget.id + ".zip"}`}
-              className="mt-3 block rounded-xl border border-mint/60 bg-mint/10 p-3 text-center transition-colors hover:bg-mint/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="mt-3 block rounded-xl border border-mint/60 bg-mint/10 p-3 text-center transition-colors hover:bg-mint/20 focus-ring-violet"
             >
-              <span className="block text-[13px] font-semibold text-ink">Build complete ✓</span>
+              <span className="block text-[13px] font-semibold text-ink">Build complete âœ“</span>
               <span className="mt-0.5 block font-mono text-[11px] text-fog">
                 Download {activeTarget.id === "web" ? ".html" : `.${activeTarget.id === "exe" ? "zip (Windows project)" : activeTarget.id === "package" ? "zip (project package)" : activeTarget.id}`}{bytes !== null ? ` · ${formatBytes(bytes)}` : ""}
               </span>

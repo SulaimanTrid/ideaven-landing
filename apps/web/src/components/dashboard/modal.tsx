@@ -1,9 +1,10 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@ideaven/ui";
 import { IconClose } from "@/components/visuals/icons";
+import { useI18n } from "@/lib/i18n/i18n";
 
 /**
  * Accessible modal dialog: portal-rendered, Escape to close, backdrop click
@@ -26,6 +27,7 @@ export function Modal({
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const restoreRef = useRef<HTMLElement | null>(null);
+  const { t } = useI18n();
 
   useEffect(() => {
     if (!open) return;
@@ -69,15 +71,15 @@ export function Modal({
         aria-label={title}
         tabIndex={-1}
         className={cn(
-          "relative w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint",
+          "relative w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-2xl focus-ring-violet",
           className,
         )}
       >
         <button
           type="button"
-          aria-label="Close dialog"
+          aria-label={t("modal.close")}
           onClick={onClose}
-          className="absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="absolute top-4 right-4 flex h-8 w-8 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
         >
           <IconClose size={16} />
         </button>

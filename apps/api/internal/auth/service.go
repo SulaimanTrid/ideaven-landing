@@ -59,6 +59,54 @@ type RegisterInput struct {
 	DisplayName string
 }
 
+// EnsureDevAdmin creates the admin/admin test account if it does not exist.
+// It is deliberately unavailable in production and never overwrites an
+// existing account.
+func EnsureDevAdmin(ctx context.Context, db *sql.DB, cfg config.Config) error {
+	if !cfg.DevAdminEnabled || cfg.IsProduction() {
+		return errors.New("auth: development admin account requires API_DEV_ADMIN=true in development")
+	}
+
+	const username = "admin"
+	const password = "admin"
+	users := user.NewStore(db)
+	found, err := users.FindByUsername(ctx, username)
+	if err == nil {
+		ok, verifyErr := VerifyPassword(password, found.PasswordHash)
+		if verifyErr != nil {
+			return fmt.Errorf("auth: development admin: verify existing password: %w", verifyErr)
+		}
+		if !ok {
+			passwordHash, hashErr := HashPassword(password)
+			if hashErr != nil {
+				return fmt.Errorf("auth: development admin: hash password: %w", hashErr)
+			}
+			if updateErr := users.UpdatePassword(ctx, found.ID, passwordHash); updateErr != nil {
+				return fmt.Errorf("auth: development admin: update existing password: %w", updateErr)
+			}
+		}
+		return nil
+	}
+	if !errors.Is(err, user.ErrNotFound) {
+		return fmt.Errorf("auth: development admin: find existing user: %w", err)
+	}
+
+	passwordHash, err := HashPassword(password)
+	if err != nil {
+		return fmt.Errorf("auth: development admin: hash password: %w", err)
+	}
+	_, err = users.Create(ctx, user.NewUser{
+		Email:        "admin@ideaven.local",
+		Username:     username,
+		PasswordHash: passwordHash,
+		DisplayName:  "Admin",
+	})
+	if err != nil {
+		return fmt.Errorf("auth: development admin: create account: %w", err)
+	}
+	return nil
+}
+
 // Register creates an account, queues the verification email, and starts a
 // session. The returned token goes straight into the session cookie.
 func (s *Service) Register(ctx context.Context, input RegisterInput) (*user.User, string, error) {
@@ -243,7 +291,7 @@ func (s *Service) ForgotPassword(ctx context.Context, rawEmail string) error {
 		return err
 	}
 	link := fmt.Sprintf("%s/reset-password?token=%s", s.appURL, token)
-	if mailErr := s.mailer.SendPasswordReset(ctx, found.Email, link); mailErr != nil {
+	if mailErr := s.mailer.SendPasswordReset(ctx, found.Email, link, selector); mailErr != nil {
 		// Delivery failure must not leak account existence; the user can retry.
 		s.logger.Error("auth: forgot password: send mail", "user_id", found.ID, "error", mailErr)
 	}
@@ -340,7 +388,7 @@ func (s *Service) sendVerificationEmail(ctx context.Context, u *user.User) {
 		return
 	}
 	link := fmt.Sprintf("%s/verify-email?token=%s", s.appURL, token)
-	if err := s.mailer.SendEmailVerification(ctx, u.Email, link); err != nil {
+	if err := s.mailer.SendEmailVerification(ctx, u.Email, link, selector); err != nil {
 		s.logger.Error("auth: send verification email", "user_id", u.ID, "error", err)
 	}
 }

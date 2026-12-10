@@ -117,8 +117,8 @@ func newHarness(t *testing.T) *harness {
 // silentMailer satisfies auth.Mailer without sending anything.
 type silentMailer struct{}
 
-func (silentMailer) SendEmailVerification(context.Context, string, string) error { return nil }
-func (silentMailer) SendPasswordReset(context.Context, string, string) error     { return nil }
+func (silentMailer) SendEmailVerification(context.Context, string, string, string) error { return nil }
+func (silentMailer) SendPasswordReset(context.Context, string, string, string) error     { return nil }
 
 func sessionCookie(t *testing.T, res *http.Response) *http.Cookie {
 	t.Helper()

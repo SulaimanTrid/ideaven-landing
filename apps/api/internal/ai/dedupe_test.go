@@ -8,7 +8,7 @@ import (
 
 func TestDedupeReplaysIdenticalCommand(t *testing.T) {
 	d := newCommandDeduper()
-	key := commandDeduperKey("user1", "proj1", "add a button", `[{"kind":"project"}]`)
+	key := commandDeduperKey("user1", "proj1", "standard", "add a button", `[{"kind":"project"}]`)
 	resp := map[string]any{"operations": []string{"op"}}
 
 	if _, ok := d.lookup(key); ok {
@@ -20,11 +20,11 @@ func TestDedupeReplaysIdenticalCommand(t *testing.T) {
 		t.Fatal("identical command did not replay")
 	}
 	// A different prompt/context must NOT hit.
-	other := commandDeduperKey("user1", "proj1", "add a label", `[{"kind":"project"}]`)
+	other := commandDeduperKey("user1", "proj1", "standard", "add a label", `[{"kind":"project"}]`)
 	if _, ok := d.lookup(other); ok {
 		t.Fatal("different prompt wrongly deduped")
 	}
-	otherUser := commandDeduperKey("user2", "proj1", "add a button", `[{"kind":"project"}]`)
+	otherUser := commandDeduperKey("user2", "proj1", "standard", "add a button", `[{"kind":"project"}]`)
 	if _, ok := d.lookup(otherUser); ok {
 		t.Fatal("different user wrongly deduped")
 	}
@@ -32,7 +32,7 @@ func TestDedupeReplaysIdenticalCommand(t *testing.T) {
 
 func TestDedupeWindowExpires(t *testing.T) {
 	d := newCommandDeduper()
-	key := commandDeduperKey("u", "p", "prompt", "ctx")
+	key := commandDeduperKey("u", "p", "standard", "prompt", "ctx")
 	d.remember(key, "x")
 	// Simulate age beyond the TTL.
 	d.mu.Lock()
@@ -50,7 +50,7 @@ func TestDedupeConcurrentSafe(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			key := commandDeduperKey("u", "p", "prompt", string(rune('a'+i%26)))
+			key := commandDeduperKey("u", "p", "standard", "prompt", string(rune('a'+i%26)))
 			d.remember(key, i)
 			_, _ = d.lookup(key)
 		}(i)

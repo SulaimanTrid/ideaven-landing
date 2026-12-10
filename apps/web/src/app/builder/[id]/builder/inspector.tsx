@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { eventsFor, getDef, EVENT_LABELS, type FieldDef } from "@/lib/project-model/registry";
+import { eventsFor, getDef, EVENT_LABELS, translatedComponentLabel, type FieldDef } from "@/lib/project-model/registry";
+import { useI18n } from "@/lib/i18n/i18n";
 import { genId, locateComponent } from "@/lib/project-model/ops";
 import {
   DEFAULT_SORTING_LAYER,
@@ -66,12 +67,12 @@ function ScreenInspector({ screenId }: { screenId: string }) {
 
   return (
     <div className="flex flex-col gap-4 p-3">
-      <Section title="Screen">
+      <Section title="Screen" description="Screen identity and component count">
         <StaticRow label="Name" value={screen.name} />
         <StaticRow label="ID" value={screen.id} mono />
         <StaticRow label="Components" value={String(screen.components.length)} />
       </Section>
-      <Section title="Appearance">
+      <Section title="Appearance" description="Background, scrolling, and scene lighting settings">
         <ColorField
           label="Background"
           value={typeof screen.styles?.background === "string" ? screen.styles.background : "#ffffff"}
@@ -122,7 +123,7 @@ function ScreenInspector({ screenId }: { screenId: string }) {
             </div>
             <p className="px-1 text-[10.5px] leading-4 text-mist">
               Applies to dynamic 3D physics bodies. The conventional default is
-              −9.81 on Y.
+              âˆ’9.81 on Y.
             </p>
           </>
         ) : null}
@@ -217,7 +218,7 @@ function InputActionsPanel({ screenId }: { screenId: string }) {
                   if (event.key === "Enter") event.currentTarget.blur();
                   event.stopPropagation();
                 }}
-                className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-ring-violet"
               />
               {builtinIds.has(action.id) ? (
                 <span
@@ -232,9 +233,9 @@ function InputActionsPanel({ screenId }: { screenId: string }) {
                 aria-label={`Delete action ${action.name}`}
                 title={`Delete ${action.name}${builtinIds.has(action.id) ? " — the player loses this control" : ""}`}
                 onClick={() => remove(index)}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet"
               >
-                ✕
+                âœ•
               </button>
             </div>
             <div className="flex items-center gap-1.5 pl-6">
@@ -248,7 +249,7 @@ function InputActionsPanel({ screenId }: { screenId: string }) {
                   if (event.key === "Enter") event.currentTarget.blur();
                   event.stopPropagation();
                 }}
-                className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-ring-violet"
               />
             </div>
           </li>
@@ -257,7 +258,7 @@ function InputActionsPanel({ screenId }: { screenId: string }) {
       <button
         type="button"
         onClick={add}
-        className="mt-2 h-7 w-full rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="mt-2 h-7 w-full rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-ring-violet"
       >
         + Add action
       </button>
@@ -348,14 +349,14 @@ function SortingLayerManager({ screenId }: { screenId: string }) {
                   if (event.key === "Enter") event.currentTarget.blur();
                   event.stopPropagation();
                 }}
-                className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-ring-violet"
               />
               {inUse > 0 ? (
                 <span
                   title={`${inUse} ${inUse === 1 ? "entity uses" : "entities use"} this layer`}
                   className="rounded border border-line px-1 py-0.5 font-mono text-[9.5px] text-mist"
                 >
-                  {inUse}×
+                  {inUse}Ã—
                 </span>
               ) : null}
               <button
@@ -363,7 +364,7 @@ function SortingLayerManager({ screenId }: { screenId: string }) {
                 aria-label={`Move ${layer.name} behind`}
                 disabled={index === 0}
                 onClick={() => move(index, -1)}
-                className="flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-30"
+                className="flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet disabled:opacity-30"
               >
                 ↑
               </button>
@@ -372,7 +373,7 @@ function SortingLayerManager({ screenId }: { screenId: string }) {
                 aria-label={`Move ${layer.name} in front`}
                 disabled={index === layers.length - 1}
                 onClick={() => move(index, 1)}
-                className="flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-30"
+                className="flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet disabled:opacity-30"
               >
                 ↓
               </button>
@@ -382,9 +383,9 @@ function SortingLayerManager({ screenId }: { screenId: string }) {
                 disabled={inUse > 0}
                 title={inUse > 0 ? `In use by ${inUse} ${inUse === 1 ? "entity" : "entities"} — reassign them first.` : "Delete this layer"}
                 onClick={() => remove(index)}
-                className="flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-mist"
+                className="flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-mist"
               >
-                ✕
+                âœ•
               </button>
             </li>
           );
@@ -393,7 +394,7 @@ function SortingLayerManager({ screenId }: { screenId: string }) {
       <button
         type="button"
         onClick={add}
-        className="mt-2 h-7 w-full rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="mt-2 h-7 w-full rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-ring-violet"
       >
         + Add layer
       </button>
@@ -546,15 +547,15 @@ function AnimationPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
                     if (event.key === "Enter") event.currentTarget.blur();
                     event.stopPropagation();
                   }}
-                  className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-ring-violet"
                 />
                 <button
                   type="button"
                   aria-label={`Delete animation ${clip.name}`}
                   onClick={() => removeClip(index)}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet"
                 >
-                  ✕
+                  âœ•
                 </button>
               </div>
               <div className="flex items-center gap-1.5 pl-5">
@@ -569,7 +570,7 @@ function AnimationPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
                     const fps = Math.round(Number(event.target.value));
                     if (Number.isFinite(fps) && fps >= 1 && fps <= 60 && fps !== clip.fps) setClip(index, { fps });
                   }}
-                  className="h-7 w-14 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-7 w-14 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-ring-violet"
                 />
                 <label className="flex items-center gap-1 text-[11px] text-fog">
                   <input
@@ -600,7 +601,7 @@ function AnimationPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
                           aria-label={`Move frame ${frameIndex + 1} of ${clip.name} earlier`}
                           disabled={frameIndex === 0}
                           onClick={() => moveFrame(index, frameIndex, -1)}
-                          className="flex h-4 w-4 items-center justify-center rounded bg-panel text-[9px] text-fog hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint disabled:opacity-30"
+                          className="flex h-4 w-4 items-center justify-center rounded bg-panel text-[9px] text-fog hover:text-ink focus-ring-violet disabled:opacity-30"
                         >
                           ↑
                         </button>
@@ -609,7 +610,7 @@ function AnimationPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
                           aria-label={`Move frame ${frameIndex + 1} of ${clip.name} later`}
                           disabled={frameIndex === clip.frames.length - 1}
                           onClick={() => moveFrame(index, frameIndex, 1)}
-                          className="flex h-4 w-4 items-center justify-center rounded bg-panel text-[9px] text-fog hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint disabled:opacity-30"
+                          className="flex h-4 w-4 items-center justify-center rounded bg-panel text-[9px] text-fog hover:text-ink focus-ring-violet disabled:opacity-30"
                         >
                           ↓
                         </button>
@@ -618,9 +619,9 @@ function AnimationPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
                         type="button"
                         aria-label={`Remove frame ${frameIndex + 1} of ${clip.name}`}
                         onClick={() => removeFrame(index, frameIndex)}
-                        className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded bg-panel text-[9px] text-mist hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+                        className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded bg-panel text-[9px] text-mist hover:text-rose focus-ring-violet"
                       >
-                        ✕
+                        âœ•
                       </button>
                     </span>
                   ))}
@@ -633,7 +634,7 @@ function AnimationPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
                   aria-label={`Add frame to ${clip.name}`}
                   value={pendingFrame}
                   onChange={(event) => setPendingFrame(event.target.value)}
-                  className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-1.5 text-[11px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-1.5 text-[11px] text-ink focus-ring-violet"
                 >
                   <option value="">add frame from assets…</option>
                   {assets.map((asset) => (
@@ -649,7 +650,7 @@ function AnimationPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
                     addFrame(index, pendingFrame);
                     setPendingFrame("");
                   }}
-                  className="h-7 shrink-0 rounded-md border border-line px-2 text-[11px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+                  className="h-7 shrink-0 rounded-md border border-line px-2 text-[11px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-ring-violet disabled:opacity-40"
                 >
                   + Frame
                 </button>
@@ -661,7 +662,7 @@ function AnimationPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
       <button
         type="button"
         onClick={addClip}
-        className="mt-2 h-7 w-full rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="mt-2 h-7 w-full rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-ring-violet"
       >
         + Add clip
       </button>
@@ -682,15 +683,15 @@ function AnimationPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
               type="button"
               aria-label={preview.playing ? "Pause preview" : "Play preview"}
               onClick={() => setPreview((s) => ({ playing: !s.playing, elapsed: s.playing ? s.elapsed : 0 }))}
-              className="flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
             >
-              {preview.playing ? "❚❚" : "▶"}
+              {preview.playing ? "âšâš" : "â–¶"}
             </button>
             <button
               type="button"
               aria-label="Restart preview"
               onClick={() => setPreview({ playing: true, elapsed: 0 })}
-              className="flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
             >
               ↺
             </button>
@@ -725,7 +726,7 @@ function Physics3DPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
           value={bodyType}
           aria-label="Body type"
           onChange={(event) => set({ bodyType: event.target.value })}
-          className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-ring-violet"
         >
           <option value="none">None</option>
           <option value="static">Static</option>
@@ -740,7 +741,7 @@ function Physics3DPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
               value={colliderType}
               aria-label="Collider type"
               onChange={(event) => set({ colliderType: event.target.value })}
-              className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-ring-violet"
             >
               <option value="none">None</option>
               <option value="box">Box</option>
@@ -963,7 +964,7 @@ function Hierarchy3DPanel({
             const parentId = event.target.value === "" ? null : event.target.value;
             actions.setParent3D(screen.id, nodeId, parentId);
           }}
-          className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-ring-violet"
         >
           <option value="">None (root)</option>
           {entities
@@ -974,7 +975,7 @@ function Hierarchy3DPanel({
               </option>
             ))}
           {parentValue && !entities.some((e) => e.id === parentValue) ? (
-            <option value={parentValue}>⚠ {parentValue} (deleted)</option>
+            <option value={parentValue}>âš  {parentValue} (deleted)</option>
           ) : null}
         </select>
       </label>
@@ -988,7 +989,7 @@ function Hierarchy3DPanel({
         <button
           type="button"
           onClick={() => actions.duplicateHierarchy3D(screen.id, nodeId)}
-          className="h-7 flex-1 rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="h-7 flex-1 rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-ring-violet"
         >
           Duplicate subtree
         </button>
@@ -997,9 +998,9 @@ function Hierarchy3DPanel({
           aria-label="Delete entity — children are reparented to its parent"
           title="Delete — children are reparented to this entity's parent"
           onClick={() => actions.removeComponent3D(screen.id, nodeId)}
-          className="h-7 w-9 rounded-md border border-line text-[12px] text-mist transition-colors hover:border-rose hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="h-7 w-9 rounded-md border border-line text-[12px] text-mist transition-colors hover:border-rose hover:text-rose focus-ring-violet"
         >
-          ✕
+          âœ•
         </button>
       </div>
     </Section>
@@ -1050,7 +1051,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
           type="button"
           onClick={enable}
           disabled={clips.length === 0}
-          className="h-7 w-full rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+          className="h-7 w-full rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-ring-violet disabled:opacity-40"
         >
           {clips.length === 0 ? "Create a clip first" : "+ Enable state machine"}
         </button>
@@ -1118,7 +1119,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                   if (event.key === "Enter") event.currentTarget.blur();
                   event.stopPropagation();
                 }}
-                className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-ring-violet"
               />
               <select
                 value={state.clip}
@@ -1127,7 +1128,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                   const states = machine.states.map((s, i) => (i === index ? { ...s, clip: event.target.value } : s));
                   update({ states });
                 }}
-                className="h-7 w-24 shrink-0 rounded-md border border-line bg-panel px-1 text-[11px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-7 w-24 shrink-0 rounded-md border border-line bg-panel px-1 text-[11px] text-ink focus-ring-violet"
               >
                 {clips.map((clip) => (
                   <option key={clip.id} value={clip.id}>
@@ -1139,9 +1140,9 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                 type="button"
                 aria-label={`Delete state ${state.name}`}
                 onClick={() => removeState(index)}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet"
               >
-                ✕
+                âœ•
               </button>
             </div>
             <div className="flex items-center gap-1.5 pl-5">
@@ -1160,10 +1161,10 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                     update({ states });
                   }
                 }}
-                className="h-7 w-16 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-7 w-16 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-ring-violet"
               />
               <span className="font-mono text-[10px] text-mist">
-                clip: {clips.find((c) => c.id === state.clip)?.name ?? "⚠ missing"}
+                clip: {clips.find((c) => c.id === state.clip)?.name ?? "âš  missing"}
               </span>
             </div>
           </li>
@@ -1172,7 +1173,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
       <button
         type="button"
         onClick={addState}
-        className="h-7 w-full rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="h-7 w-full rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-ring-violet"
       >
         + Add state
       </button>
@@ -1194,16 +1195,16 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                   const params = machine.params.map((p, i) => (i === index ? { ...p, initial: event.target.value.trim() } : p));
                   update({ params });
                 }}
-                className="h-7 w-14 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="h-7 w-14 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-ring-violet"
               />
             ) : null}
             <button
               type="button"
               aria-label={`Delete parameter ${param.name}`}
               onClick={() => update({ params: machine.params.filter((_, i) => i !== index) })}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet"
             >
-              ✕
+              âœ•
             </button>
           </li>
         ))}
@@ -1223,7 +1224,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                 </option>
               ))}
               {value && value !== "*" && !machine.states.some((s) => s.id === value) ? (
-                <option value={value}>⚠ {value} (deleted)</option>
+                <option value={value}>âš  {value} (deleted)</option>
               ) : null}
             </>
           );
@@ -1237,7 +1238,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                     const transitions = machine.transitions.map((t, i) => (i === index ? { ...t, from: event.target.value } : t));
                     update({ transitions });
                   }}
-                  className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-1 text-[11px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-1 text-[11px] text-ink focus-ring-violet"
                 >
                   {stateOptions(transition.from, "Any state")}
                 </select>
@@ -1249,7 +1250,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                     const transitions = machine.transitions.map((t, i) => (i === index ? { ...t, to: event.target.value } : t));
                     update({ transitions });
                   }}
-                  className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-1 text-[11px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-1 text-[11px] text-ink focus-ring-violet"
                 >
                   {machine.states.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -1261,9 +1262,9 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                   type="button"
                   aria-label={`Delete transition ${index + 1}`}
                   onClick={() => update({ transitions: machine.transitions.filter((_, i) => i !== index) })}
-                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet"
                 >
-                  ✕
+                  âœ•
                 </button>
               </div>
               <div className="flex items-center gap-1.5">
@@ -1281,7 +1282,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                     if (event.key === "Enter") event.currentTarget.blur();
                     event.stopPropagation();
                   }}
-                  className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-ring-violet"
                 />
               </div>
               <div className="flex items-center gap-1.5">
@@ -1297,7 +1298,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                       update({ transitions });
                     }
                   }}
-                  className="h-7 w-14 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-7 w-14 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-ring-violet"
                 />
                 <span className="shrink-0 font-mono text-[10px] text-mist">exit at</span>
                 <input
@@ -1314,7 +1315,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                       update({ transitions });
                     }
                   }}
-                  className="h-7 w-14 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                  className="h-7 w-14 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink focus-ring-violet"
                 />
                 <span className="font-mono text-[10px] text-mist">(0 = now, 1 = clip end)</span>
               </div>
@@ -1325,7 +1326,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
       <button
         type="button"
         onClick={addTransition}
-        className="h-7 w-full rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="h-7 w-full rounded-md border border-line text-[11.5px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-ring-violet"
       >
         + Add transition
       </button>
@@ -1360,13 +1361,13 @@ function AddParameterRow({
         }}
         aria-label="New parameter name"
         placeholder="new parameter…"
-        className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="h-7 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 font-mono text-[11px] text-ink placeholder:text-mist focus-ring-violet"
       />
       <select
         value={type}
         onChange={(event) => setType(event.target.value as AnimatorParamType)}
         aria-label="New parameter type"
-        className="h-7 w-20 shrink-0 rounded-md border border-line bg-panel px-1 text-[11px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="h-7 w-20 shrink-0 rounded-md border border-line bg-panel px-1 text-[11px] text-ink focus-ring-violet"
       >
         <option value="number">Number</option>
         <option value="bool">Bool</option>
@@ -1376,7 +1377,7 @@ function AddParameterRow({
         type="button"
         onClick={submit}
         disabled={name.trim() === ""}
-        className="h-7 shrink-0 rounded-md border border-line px-2 text-[11px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint disabled:opacity-40"
+        className="h-7 shrink-0 rounded-md border border-line px-2 text-[11px] font-medium text-fog transition-colors hover:border-violet hover:text-violet focus-ring-violet disabled:opacity-40"
       >
         + Param
       </button>
@@ -1388,6 +1389,7 @@ function AddParameterRow({
 
 function ComponentInspector({ nodeId }: { nodeId: string }) {
   const { model, actions } = useBuilder();
+  const { t } = useI18n();
   const location = locateComponent(model, nodeId);
   if (!location) return null;
 
@@ -1410,13 +1412,16 @@ function ComponentInspector({ nodeId }: { nodeId: string }) {
           <def.glyph size={14} />
         </span>
         <div className="min-w-0">
-          <p className="truncate text-[13px] font-semibold">{def.label}</p>
+          <p className="truncate text-[13px] font-semibold">{translatedComponentLabel(def, t as (k: string) => string)}</p>
           <p className="truncate font-mono text-[10px] text-mist">{node.id}</p>
         </div>
       </header>
 
-      {def.propFields.length > 0 ? (
-        <Section title="Properties">
+{def.propFields.length > 0 ? (
+        <Section
+          title="Properties"
+          description="Component-specific settings like text, labels, and options"
+        >
           {def.propFields.map((field) => (
             <InspectorField
               key={field.key}
@@ -1433,15 +1438,16 @@ function ComponentInspector({ nodeId }: { nodeId: string }) {
       {def.type === "sprite" ? <SpritePivotPanel nodeId={node.id} props={node.props} /> : null}
       {def.type === "tilemap" ? <TilePalettePanel nodeId={node.id} props={node.props} /> : null}
       {def.propFields.some((f) => f.key === "sortingLayer") ? (
-        <Section title="Z order">
-          {/* TASK 62 §27: sorting shortcuts through the SAME moveComponent op
-              — no parallel z-index system. Higher layer/order draws in front. */}
+        <Section
+          title="Z order"
+          description="Control render order via sorting layer and order-in-layer"
+        >
           <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               data-sort-front="true"
               onClick={() => actions.reorderTo(node.id, "front")}
-              className="h-7 rounded-md border border-line px-2 text-[11.5px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+              className="h-7 rounded-md border border-line px-2 text-[11.5px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
             >
               Bring to front
             </button>
@@ -1449,7 +1455,7 @@ function ComponentInspector({ nodeId }: { nodeId: string }) {
               type="button"
               data-sort-forward="true"
               onClick={() => actions.reorderTo(node.id, "forward")}
-              className="h-7 rounded-md border border-line px-2 text-[11.5px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+              className="h-7 rounded-md border border-line px-2 text-[11.5px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
             >
               Move forward
             </button>
@@ -1457,7 +1463,7 @@ function ComponentInspector({ nodeId }: { nodeId: string }) {
               type="button"
               data-sort-backward="true"
               onClick={() => actions.reorderTo(node.id, "backward")}
-              className="h-7 rounded-md border border-line px-2 text-[11.5px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+              className="h-7 rounded-md border border-line px-2 text-[11.5px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
             >
               Move backward
             </button>
@@ -1465,7 +1471,7 @@ function ComponentInspector({ nodeId }: { nodeId: string }) {
               type="button"
               data-sort-back="true"
               onClick={() => actions.reorderTo(node.id, "back")}
-              className="h-7 rounded-md border border-line px-2 text-[11.5px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+              className="h-7 rounded-md border border-line px-2 text-[11.5px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
             >
               Send to back
             </button>
@@ -1517,7 +1523,10 @@ function ComponentInspector({ nodeId }: { nodeId: string }) {
       {T3D_PHYSICS_TYPES.has(def.type) ? <Material3DPanel nodeId={node.id} props={node.props} /> : null}
       {def.type === "light3d" ? <Light3DExplainer /> : null}
 
-      <Section title="Style">
+      <Section
+        title="Style"
+        description="Visual appearance — colors, spacing, typography, borders, sizing"
+      >
         {def.styleFields.map((field) => (
           <InspectorField
             key={field.key}
@@ -1567,7 +1576,7 @@ function EventsSection({ nodeId, componentType }: { nodeId: string; componentTyp
             <button
               type="button"
               onClick={() => addHandlerFor(event)}
-              className="h-7 rounded-md border border-line px-2 text-[11px] text-fog transition-colors hover:border-violet hover:text-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="h-7 rounded-md border border-line px-2 text-[11px] text-fog transition-colors hover:border-violet hover:text-violet focus-ring-violet"
             >
               + Blocks
             </button>
@@ -1585,7 +1594,7 @@ function DangerActions({ nodeId }: { nodeId: string }) {
       <button
         type="button"
         onClick={() => actions.duplicateComponent(nodeId)}
-        className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-line text-[12px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-line text-[12px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
       >
         <IconCopy size={13} />
         Duplicate
@@ -1593,7 +1602,7 @@ function DangerActions({ nodeId }: { nodeId: string }) {
       <button
         type="button"
         onClick={() => actions.removeComponent(nodeId)}
-        className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose/30 text-[12px] font-medium text-rose transition-colors hover:bg-rose/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-rose/30 text-[12px] font-medium text-rose transition-colors hover:bg-rose/10 focus-ring-violet"
       >
         <IconTrash size={13} />
         Delete
@@ -1634,7 +1643,7 @@ function SpriteTexturePanel({ nodeId, props }: { nodeId: string; props?: PropsMa
   const clear = () => actions.updateProps(nodeId, { src: undefined });
 
   return (
-    <Section title="Sprite texture">
+    <Section title="Sprite texture" description="Assign an image asset as the sprite's texture">
       <div className="flex items-center gap-2">
         {current ? (
           <span className="h-12 w-12 shrink-0 overflow-hidden rounded-md border border-line bg-surface">
@@ -1658,7 +1667,7 @@ function SpriteTexturePanel({ nodeId, props }: { nodeId: string; props?: PropsMa
               data-texture-replace="true"
               onClick={() => setOpen((value) => !value)}
               aria-pressed={open}
-              className="h-7 rounded-md border border-line px-2 text-[11.5px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+              className="h-7 rounded-md border border-line px-2 text-[11.5px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
             >
               {current ? "Replace" : "Choose"}
             </button>
@@ -1667,7 +1676,7 @@ function SpriteTexturePanel({ nodeId, props }: { nodeId: string; props?: PropsMa
                 type="button"
                 data-texture-clear="true"
                 onClick={clear}
-                className="h-7 rounded-md border border-rose/40 px-2 text-[11.5px] font-medium text-rose transition-colors hover:bg-rose/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+                className="h-7 rounded-md border border-rose/40 px-2 text-[11.5px] font-medium text-rose transition-colors hover:bg-rose/10 focus-ring-violet"
               >
                 Clear
               </button>
@@ -1698,7 +1707,7 @@ function SpriteTexturePanel({ nodeId, props }: { nodeId: string; props?: PropsMa
                     assign(ref);
                     setOpen(false);
                   }}
-                  className={`group flex flex-col gap-1 rounded-lg border p-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint ${
+                  className={`group flex flex-col gap-1 rounded-lg border p-1.5 text-left transition-colors focus-ring-violet ${
                     active ? "border-violet bg-violet/10" : "border-line hover:border-violet/50"
                   }`}
                 >
@@ -1712,7 +1721,7 @@ function SpriteTexturePanel({ nodeId, props }: { nodeId: string; props?: PropsMa
                         // Real dimensions, measured from the decoded image.
                         const img = event.currentTarget;
                         const label = img.parentElement?.parentElement?.querySelector("[data-asset-dims]");
-                        if (label) label.textContent = `${img.naturalWidth}×${img.naturalHeight}`;
+                        if (label) label.textContent = `${img.naturalWidth}Ã—${img.naturalHeight}`;
                       }}
                     />
                   </span>
@@ -1747,7 +1756,7 @@ function SpritePivotPanel({ nodeId, props }: { nodeId: string; props?: PropsMap 
     { key: "right", label: "Right", x: 1, y: 0.5 },
   ];
   return (
-    <Section title="Pivot & flip">
+    <Section title="Pivot & flip" description="Rotation anchor and flip controls for the sprite">
       <div className="flex flex-wrap gap-1" role="group" aria-label="Pivot preset">
         {presets.map((preset) => {
           const active = Math.abs(pivotX - preset.x) < 0.001 && Math.abs(pivotY - preset.y) < 0.001;
@@ -1759,7 +1768,7 @@ function SpritePivotPanel({ nodeId, props }: { nodeId: string; props?: PropsMap 
               aria-pressed={active}
               title={`Pivot: ${preset.label}`}
               onClick={() => setPivot(preset.x, preset.y)}
-              className={`h-7 rounded-md border px-2 text-[11.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint ${
+              className={`h-7 rounded-md border px-2 text-[11.5px] font-medium transition-colors focus-ring-violet ${
                 active ? "border-violet bg-violet/10 text-violet" : "border-line text-fog hover:bg-surface hover:text-ink"
               }`}
             >
@@ -1775,7 +1784,7 @@ function SpritePivotPanel({ nodeId, props }: { nodeId: string; props?: PropsMap 
           aria-pressed={flipX}
           title="Flip the sprite horizontally"
           onClick={() => actions.updateProps(nodeId, { flipX: !flipX })}
-          className={`h-7 rounded-md border px-2.5 text-[11.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint ${
+          className={`h-7 rounded-md border px-2.5 text-[11.5px] font-medium transition-colors focus-ring-violet ${
             flipX ? "border-violet bg-violet/10 text-violet" : "border-line text-fog hover:bg-surface hover:text-ink"
           }`}
         >
@@ -1787,7 +1796,7 @@ function SpritePivotPanel({ nodeId, props }: { nodeId: string; props?: PropsMap 
           aria-pressed={flipY}
           title="Flip the sprite vertically"
           onClick={() => actions.updateProps(nodeId, { flipY: !flipY })}
-          className={`h-7 rounded-md border px-2.5 text-[11.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint ${
+          className={`h-7 rounded-md border px-2.5 text-[11.5px] font-medium transition-colors focus-ring-violet ${
             flipY ? "border-violet bg-violet/10 text-violet" : "border-line text-fog hover:bg-surface hover:text-ink"
           }`}
         >
@@ -1858,7 +1867,7 @@ function TilePalettePanel({ nodeId, props }: { nodeId: string; props?: PropsMap 
     commit(entries.map((e) => (e.value === value ? { ...e, ...patch } : e)));
 
   return (
-    <Section title="Tile palette">
+    <Section title="Tile palette" description="Define tile colors, collision, and paint order for the tilemap">
       <ul className="flex flex-col gap-1.5" data-tile-palette="true">
         {entries.map((entry, index) => (
           <li key={entry.value} className="flex items-center gap-1.5 rounded-lg border border-line bg-panel px-1.5 py-1" data-tile-value={entry.value}>
@@ -1877,7 +1886,7 @@ function TilePalettePanel({ nodeId, props }: { nodeId: string; props?: PropsMap 
               aria-pressed={entry.solid}
               title={entry.solid ? "Solid — painted cells block the player" : "Non-solid — painted cells are decoration"}
               onClick={() => update(entry.value, { solid: !entry.solid })}
-              className={`h-7 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint ${
+              className={`h-7 rounded-md border px-1.5 text-[10.5px] font-semibold transition-colors focus-ring-violet ${
                 entry.solid ? "border-mint/40 bg-mint/10 text-mint" : "border-amber/40 bg-amber/10 text-amber"
               }`}
             >
@@ -1890,9 +1899,9 @@ function TilePalettePanel({ nodeId, props }: { nodeId: string; props?: PropsMap 
                 title="Reorder earlier"
                 disabled={index === 0}
                 onClick={() => reorder(index, -1)}
-                className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint disabled:opacity-30"
+                className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-ring-violet disabled:opacity-30"
               >
-                ◀
+                â—€
               </button>
               <button
                 type="button"
@@ -1900,18 +1909,18 @@ function TilePalettePanel({ nodeId, props }: { nodeId: string; props?: PropsMap 
                 title="Reorder later"
                 disabled={index === entries.length - 1}
                 onClick={() => reorder(index, 1)}
-                className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint disabled:opacity-30"
+                className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-ring-violet disabled:opacity-30"
               >
-                ▶
+                â–¶
               </button>
               <button
                 type="button"
                 aria-label={`Remove tile ${entry.value}`}
                 title="Remove tile"
                 onClick={() => removeTile(entry.value)}
-                className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+                className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-rose focus-ring-violet"
               >
-                ✕
+                âœ•
               </button>
             </div>
           </li>
@@ -1921,7 +1930,7 @@ function TilePalettePanel({ nodeId, props }: { nodeId: string; props?: PropsMap 
         type="button"
         data-tile-add="true"
         onClick={addTile}
-        className="h-7 w-full rounded-md border border-line px-2 text-[11.5px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+        className="h-7 w-full rounded-md border border-line px-2 text-[11.5px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
       >
         + Add tile
       </button>
@@ -1962,7 +1971,7 @@ function InspectorField({
           <select
             value={typeof value === "string" && value !== "" ? value : DEFAULT_SORTING_LAYER}
             onChange={(event) => onCommit(event.target.value === DEFAULT_SORTING_LAYER ? undefined : event.target.value)}
-            className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-ring-violet"
           >
             {layers.map((layer) => (
               <option key={layer.name} value={layer.name}>
@@ -1982,7 +1991,7 @@ function InspectorField({
           <select
             value={typeof value === "string" ? value : ""}
             onChange={(event) => onCommit(event.target.value === "" ? undefined : event.target.value)}
-            className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-ring-violet"
           >
             <option value="">None (static camera)</option>
             {entities.map((entity) => (
@@ -2020,7 +2029,7 @@ function InspectorField({
               const option = field.options?.find((o) => o.value === event.target.value);
               onCommit(option ? option.value : undefined);
             }}
-            className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink focus-ring-violet"
           >
             {field.options?.map((option) => (
               <option key={option.value} value={option.value}>
@@ -2058,7 +2067,7 @@ function InspectorField({
             placeholder={field.placeholder}
             rows={2}
             onBlur={(event) => onCommit(event.target.value)}
-            className="w-full resize-y rounded-md border border-line bg-panel px-2 py-1.5 text-[12px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="w-full resize-y rounded-md border border-line bg-panel px-2 py-1.5 text-[12px] text-ink placeholder:text-mist focus-ring-violet"
           />
         </label>
       );
@@ -2131,7 +2140,7 @@ function TextField({
         }}
         placeholder={placeholder}
         inputMode={numeric ? "numeric" : undefined}
-        className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="h-8 rounded-md border border-line bg-panel px-2 text-[12px] text-ink placeholder:text-mist focus-ring-violet"
       />
     </label>
   );
@@ -2199,7 +2208,7 @@ function ColorField({
           }}
           placeholder={hint ?? "#hex"}
           aria-label={label}
-          className="h-8 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 font-mono text-[12px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="h-8 min-w-0 flex-1 rounded-md border border-line bg-panel px-2 font-mono text-[12px] text-ink placeholder:text-mist focus-ring-violet"
         />
       </div>
     </div>
@@ -2214,11 +2223,15 @@ function ColorField({
  * aria-expanded/aria-controls so beginners can fold what they don't need
  * without any field being hidden irrecoverably.
  */
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({
+  title,
+  children,
+  description,
+}: { title: string; children: React.ReactNode; description?: string }) {
   const [open, setOpen] = useState(true);
   const id = useMemo(() => `inspector-section-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, [title]);
   return (
-    <section aria-label={title}>
+    <section aria-label={title} className="rounded-lg border border-line bg-card p-2.5 transition-colors">
       <button
         type="button"
         data-inspector-section={title}
@@ -2226,12 +2239,19 @@ function Section({ title, children }: { title: string; children: React.ReactNode
         aria-controls={id}
         onClick={() => setOpen((value) => !value)}
         title={`${open ? "Collapse" : "Expand"} ${title}`}
-        className="flex w-full items-center justify-between rounded-md px-1 pb-1.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="flex w-full items-center justify-between gap-2 rounded-md px-1 py-1.5 text-left focus-ring-violet group"
       >
-        <span className="font-mono text-[10px] tracking-[0.16em] text-mist uppercase">
-          {title}
+        <span className="min-w-0 flex items-center gap-2">
+          <span className="font-mono text-[10px] tracking-[0.16em] text-mist uppercase">
+            {title}
+          </span>
+          {description && (
+            <span className="text-[10px] normal-case tracking-normal text-mist opacity-60 group-hover:opacity-100 transition-opacity">
+              {description}
+            </span>
+          )}
         </span>
-        <span aria-hidden="true" className={`text-mist transition-transform ${open ? "rotate-90" : ""}`}>
+        <span aria-hidden="true" className={`text-mist transition-transform ${open ? "rotate-90" : ""} shrink-0`}>
           ▸
         </span>
       </button>

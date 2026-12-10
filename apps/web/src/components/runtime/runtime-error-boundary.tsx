@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
@@ -62,7 +62,7 @@ export class RuntimeBoundary extends Component<Props, State> {
             <button
               type="button"
               onClick={this.retry}
-              className="h-8 rounded-lg border border-line px-3 text-[12px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+              className="h-8 rounded-lg border border-line px-3 text-[12px] font-medium text-fog transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
             >
               Try again
             </button>

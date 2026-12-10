@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
 import { versionApi, type ProjectVersion } from "@/lib/api";
@@ -82,7 +82,7 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
           type="button"
           aria-label="Close History"
           onClick={onClose}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
         >
           <IconClose size={15} />
         </button>
@@ -133,14 +133,14 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
                         type="button"
                         disabled={busy}
                         onClick={() => void restore(version.id)}
-                        className="rounded-md border border-violet/50 bg-violet/10 px-2 py-0.5 text-[11px] text-violet transition-colors hover:bg-violet/20 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                        className="rounded-md border border-violet/50 bg-violet/10 px-2 py-0.5 text-[11px] text-violet transition-colors hover:bg-violet/20 disabled:opacity-50 focus-ring-violet"
                       >
                         {busy ? "Restoring…" : "Confirm restore"}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirming(null)}
-                        className="rounded-md border border-line px-2 py-0.5 text-[11px] text-fog transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                        className="rounded-md border border-line px-2 py-0.5 text-[11px] text-fog transition-colors hover:text-ink focus-ring-violet"
                       >
                         Cancel
                       </button>
@@ -149,7 +149,7 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
                     <button
                       type="button"
                       onClick={() => setConfirming(version.id)}
-                      className="mt-1 rounded-md border border-line px-2 py-0.5 text-[11px] text-fog transition-colors hover:border-violet/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                      className="mt-1 rounded-md border border-line px-2 py-0.5 text-[11px] text-fog transition-colors hover:border-violet/50 hover:text-ink focus-ring-violet"
                     >
                       Restore
                     </button>

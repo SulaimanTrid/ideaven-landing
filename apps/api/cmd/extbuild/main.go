@@ -36,6 +36,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"time"
@@ -141,6 +143,13 @@ func fail(step, format string, args ...any) {
 }
 
 func main() {
+	// Resource limits: the worker is untrusted-input-adjacent, so cap its
+	// memory (soft heap limit) and pin CPU parallelism. The API also enforces a
+	// 120s wall-clock timeout and kills the whole process group, so a runaway
+	// build cannot outlive its deadline.
+	debug.SetMemoryLimit(512 << 20) // 512 MiB soft heap limit
+	runtime.GOMAXPROCS(1)           // single-core: no CPU fan-out
+
 	raw, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		fail("", "read job: %v", err)
@@ -199,7 +208,7 @@ func main() {
 	if strings.TrimSpace(job.Source) == "" {
 		logf("compile", "info", "no authored source — nothing to compile, skipped")
 	} else {
-		problems := extsrc.Analyze(job.Source)
+		problems := extsrc.AnalyzeAuto(job.Source)
 		if len(problems) > 0 {
 			first := problems[0]
 			fail("compile", "source compilation failed — line %d: %s", first.Line, first.Message)
@@ -338,7 +347,7 @@ func verifyAIX(aix []byte, job buildJob) error {
 		if err != nil {
 			return err
 		}
-		if problems := extsrc.Analyze(string(source)); len(problems) > 0 {
+		if problems := extsrc.AnalyzeAuto(string(source)); len(problems) > 0 {
 			return fmt.Errorf("packaged source does not compile: %s", problems[0].Message)
 		}
 	}

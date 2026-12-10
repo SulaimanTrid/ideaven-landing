@@ -161,6 +161,44 @@ export const authApi = {
   },
 };
 
+/** Structured build log entry (matches the Go build.Entry wire shape). */
+export interface ProjectBuildLogEntry {
+  ts: string;
+  buildId: string;
+  projectId: string;
+  stage: string;
+  severity: "info" | "warn" | "error";
+  code?: string;
+  message: string;
+}
+
+/** One streamed project build event (state | log | result). */
+export interface ProjectBuildEvent {
+  type: "state" | "log" | "result";
+  state?: string;
+  entry?: ProjectBuildLogEntry;
+  ok?: boolean;
+  buildId?: string;
+  checksum?: string;
+  size?: number;
+  error?: string;
+  failedStep?: string;
+}
+
+/** One persisted project build run (history row). */
+export interface ProjectBuildRecord {
+  id: string;
+  buildId: string;
+  origin: string;
+  status: string;
+  checksum: string;
+  size: number;
+  error: string;
+  failedStep: string;
+  createdAt: string;
+  finishedAt: string;
+}
+
 export const projectApi = {
   list(options: {
     q?: string;
@@ -216,6 +254,72 @@ export const projectApi = {
       method: "PUT",
       body: origin ? { model, origin } : { model },
     });
+  },
+
+  /** One-time migration of legacy Blockly workspace to canonical IR logic. */
+  migrateWorkspace(id: string): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/migrate-workspace`, {
+      method: "POST",
+    });
+  },
+
+  /** Real build history for a project (success, failure, cancellation). */
+  builds(id: string): Promise<{ builds: ProjectBuildRecord[] }> {
+    return request<{ builds: ProjectBuildRecord[] }>(
+      `/api/projects/${encodeURIComponent(id)}/builds`,
+    );
+  },
+
+  /**
+   * Runs the real build pipeline and streams structured state + log events
+   * (SSE). The client is the source of truth for the source: it sends the
+   * generated/conventional files plus the Blockly workspace and origin.
+   */
+  async buildStream(
+    id: string,
+    body: {
+      origin: "blockly" | "manual" | "ai";
+      files: { path: string; content: string }[];
+      blocklyWorkspace?: Record<string, unknown> | null;
+    },
+    onEvent: (event: ProjectBuildEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const response = await fetch(
+      `${API_BASE_URL}/api/projects/${encodeURIComponent(id)}/build/stream`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+        body: JSON.stringify(body),
+        credentials: "include",
+        signal,
+      },
+    );
+    if (!response.ok || !response.body) {
+      throw new Error(`The build could not be started (HTTP ${response.status}).`);
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let separator = buffer.indexOf("\n\n");
+      while (separator >= 0) {
+        const frame = buffer.slice(0, separator);
+        buffer = buffer.slice(separator + 2);
+        for (const line of frame.split("\n")) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            onEvent(JSON.parse(line.slice(6)) as ProjectBuildEvent);
+          } catch {
+            // A malformed frame never fakes progress — skip it.
+          }
+        }
+        separator = buffer.indexOf("\n\n");
+      }
+    }
   },
 
   intelligence(id: string): Promise<{ intelligence: ProjectIntelligence }> {
@@ -488,15 +592,19 @@ export const aiApi = {
   /**
    * Sends a user request plus structured context to the server. The server
    * validates the returned changeset; the client decides whether to apply it.
+   * `tier` is a hint ("auto" | "economy" | "standard" | "advanced" |
+   * "expert"); the backend validates and enforces it. `meta` reports the
+   * tier/model that actually served the request plus token/cost usage.
    */
   command(
     projectId: string,
     prompt: string,
     context: { kind: string; data?: unknown }[],
-  ): Promise<{ explanation: string; operations: AIOperation[] }> {
-    return request<{ explanation: string; operations: AIOperation[] }>("/api/ai/command", {
+    tier?: string,
+  ): Promise<{ explanation: string; operations: AIOperation[]; meta?: AIMeta }> {
+    return request<{ explanation: string; operations: AIOperation[]; meta?: AIMeta }>("/api/ai/command", {
       method: "POST",
-      body: { projectId, prompt, context },
+      body: { projectId, prompt, context, tier: tier ?? "auto" },
     });
   },
 
@@ -607,6 +715,23 @@ export interface AICredits {
   resetsAt: string;
 }
 
+/**
+ * AIMeta is the safe per-request routing + usage summary. It carries no
+ * secrets: `costUsd` is the provider's ACTUAL cost when known (never an
+ * estimate presented as billing), and provider tokens are separate from
+ * IDEAVEN credits.
+ */
+export interface AIMeta {
+  tier: string;
+  model: string;
+  provider: string;
+  inputTokens: number;
+  outputTokens: number;
+  reasoningTokens: number;
+  costUsd: number;
+  costKnown: boolean;
+}
+
 export interface AICreditActivityEntry {
   /** "grant" (credits awarded) or "usage" (a day's pack-credit draw). */
   kind: "grant" | "usage";
@@ -643,6 +768,8 @@ export interface TemplateBrief {
 }
 
 export interface Publication extends PublicationSummary {
+  /** Owner-scoped project id — scopes CloudDB/realtime on the published page. */
+  projectId?: string;
   model: ProjectModel;
 }
 
@@ -1054,6 +1181,37 @@ export function imageUrl(src: string): string {
   }
   return src;
 }
+
+// ---- Feedback Center ("Kritik & Saran", TASK 69) -------------------------------
+
+export type FeedbackType = "kritik" | "saran" | "bug" | "fitur" | "lainnya";
+
+export const FEEDBACK_TYPES: FeedbackType[] = ["kritik", "saran", "bug", "fitur", "lainnya"];
+
+export interface FeedbackSubmission {
+  type: FeedbackType;
+  subject: string;
+  message: string;
+  contactEmail?: string;
+  pageContext?: string;
+}
+
+export const feedbackApi = {
+  /** Submits feedback to the real backend. Throws ApiError with field
+   * details on validation failure; the caller owns the UX states. */
+  async submit(payload: FeedbackSubmission): Promise<{ id: string; status: string }> {
+    return request<{ feedback: { id: string; status: string } }>("/api/feedback", {
+      method: "POST",
+      body: {
+        type: payload.type,
+        subject: payload.subject,
+        message: payload.message,
+        ...(payload.contactEmail ? { contactEmail: payload.contactEmail } : {}),
+        ...(payload.pageContext ? { pageContext: payload.pageContext } : {}),
+      },
+    }).then((r) => r.feedback);
+  },
+};
 
 export type {
   Project,

@@ -22,6 +22,8 @@ export interface RuntimeOptions {
   onNavigate: (screenId: string) => void;
   /** Project id — scopes TinyDB persistence so apps never share keys. */
   projectId?: string;
+  /** UI language for runtime-surfaced messages (File errors, permission). */
+  locale?: "en" | "id";
   /**
    * Called whenever the runtime mutates state the renderer should re-read
    * (async Web responses, sensor updates, clock ticks).
@@ -66,6 +68,16 @@ export type AnimationCommand = {
   value?: boolean | number;
 };
 
+/**
+ * A runtime→3D-physics command (Batch 7.4.8): block logic pushes a force /
+ * impulse / velocity / material change for one dynamic body (or a world
+ * gravity change); the 3D loop drains them against the live PhysicsWorld —
+ * runtime-local, never the model.
+ */
+export type PhysicsCommand =
+  | { op: "force" | "impulse" | "velocity" | "gravity"; x: number; y: number; z: number; componentId?: string }
+  | { op: "mass" | "friction" | "restitution"; componentId: string; value: number };
+
 export interface ScreenRuntime {
   /** Re-reads the model (e.g. after an edit while previewing). */
   model: ProjectModel;
@@ -87,6 +99,84 @@ export interface ScreenRuntime {
   animationCommands: AnimationCommand[];
   /** Particle burst requests queued by block logic (SYSTEM 18). */
   particleCommands: { componentId: string; count: number }[];
+  /** 3D physics commands queued by block logic, drained by the 3D loop. */
+  physicsCommands: PhysicsCommand[];
+  // ---- Batch 7.4.6: persistent storage / connectivity / media operations ----
+  // These are the real, callable operations the Blockly bridge and tests use.
+  // They are the SAME functions the IR interpreter calls — one implementation.
+  /** TinyDB: persist a JSON-compatible value under a validated key. */
+  storeValue: (key: string, value: unknown) => boolean;
+  /** TinyDB: read a value (parsed); "" when the key is missing. */
+  getValue: (key: string) => unknown;
+  /** TinyDB: whether a key exists. */
+  hasValue: (key: string) => boolean;
+  /** TinyDB: delete one key. */
+  deleteValue: (key: string) => void;
+  /** TinyDB: clear the whole project+namespace store. */
+  clearStore: () => void;
+  /** Web: perform a real HTTP request; result lands on the Web component. */
+  webRequest: (
+    method: string,
+    url: string,
+    headers?: Record<string, string>,
+    body?: string,
+    timeoutMs?: number,
+  ) => void;
+  /** File: open the native picker (or fallback input) and read a text file.
+   * Must be called from a real user gesture (button click); it never opens the
+   * picker automatically from init/onStart. */
+  fileReadText: () => void;
+  /** File: user-gesture file selection for a specific File component. Writes
+   * the selected file's metadata + content onto that component's props and
+   * dispatches a "file-selected" event. */
+  filePick: (componentId?: string) => void;
+  /** File: download text content as a file. */
+  fileDownload: (name: string, content: string, mime?: string) => void;
+  /** Player: control the media element bound to a Player component. */
+  playerCommand: (
+    componentId: string,
+    command: "play" | "pause" | "stop" | "seek" | "volume" | "mute",
+    value?: number | boolean,
+  ) => void;
+  /** Register a live <audio>/<video> element for a Player component. */
+  registerMedia: (componentId: string, element: HTMLMediaElement) => void;
+  /** Unregister a Player component's media element (on unmount). */
+  unregisterMedia: (componentId: string) => void;
+  // ---- Batch 7.4.7: CloudDB / WebDB / Bluetooth operations ----
+  /** CloudDB: store a JSON value (owner-scoped, real backend). */
+  clouddbStore: (key: string, value: unknown) => void;
+  /** CloudDB: read a value; result lands on the CloudDB component. */
+  clouddbGet: (key: string) => void;
+  /** CloudDB: delete a key. */
+  clouddbDelete: (key: string) => void;
+  /** CloudDB: whether a key exists; result lands on the component. */
+  clouddbHas: (key: string) => void;
+  /** CloudDB: subscribe to a namespace's change feed (SSE). */
+  clouddbSubscribe: (namespace?: string) => void;
+  /** CloudDB: unsubscribe and close the change feed. */
+  clouddbUnsubscribe: () => void;
+  /** WebDB: read structured data from the configured REST endpoint. */
+  webdbRead: (url?: string, method?: string) => void;
+  /** WebDB: write structured data to the configured REST endpoint. */
+  webdbWrite: (url: string, data: unknown, method?: string) => void;
+  /** Bluetooth Client: capability + secure-context probe (no user gesture). */
+  btCapability: () => { available: boolean; secure: boolean; reason: string };
+  /** Bluetooth Client: user-gesture device request (picker). */
+  btRequest: () => void;
+  /** Bluetooth Client: connect GATT to the requested device. */
+  btConnect: () => void;
+  /** Bluetooth Client: disconnect. */
+  btDisconnect: () => void;
+  /** Bluetooth Client: read a characteristic. */
+  btRead: (serviceId: string, charId: string) => void;
+  /** Bluetooth Client: write a characteristic. */
+  btWrite: (serviceId: string, charId: string, value: string) => void;
+  /** Bluetooth Client: subscribe to characteristic notifications. */
+  btSubscribe: (serviceId: string, charId: string) => void;
+  /** Bluetooth Client: unsubscribe notifications. */
+  btUnsubscribe: (serviceId: string, charId: string) => void;
+  /** Bluetooth Server: start advertising (native adapter only; browser = unsupported). */
+  btServerStart: () => void;
 }
 
 /** Handlers flattened with the screen they belong to (for navigation-safe dispatch). */
@@ -125,6 +215,9 @@ export function createRuntime(
   // Particle burst requests (SYSTEM 18): queued by block logic, drained by
   // the scene loop against runtime particle sims.
   const particleCommands: { componentId: string; count: number }[] = [];
+  // 3D physics commands (Batch 7.4.8): queued by block logic, drained by the
+  // 3D loop against the live PhysicsWorld. Runtime-only; never the model.
+  const physicsCommands: PhysicsCommand[] = [];
 
   // TASK 64 §34: extension blocks skipped this run, per type — declared
   // before the initial "initialize" dispatch so first-run skips never hit a
@@ -140,10 +233,46 @@ export function createRuntime(
     cameraCommands,
     animationCommands,
     particleCommands,
+    physicsCommands,
+    // Delegating wrappers: the concrete helpers are defined below, so we must
+    // not read them at object-literal evaluation time (temporal dead zone).
+    storeValue: (key, value) => storeValue(key, value),
+    getValue: (key) => getValue(key),
+    hasValue: (key) => hasValue(key),
+    deleteValue: (key) => deleteValue(key),
+    clearStore: () => clearStore(),
+    webRequest: (method, url, headers, body, timeoutMs) => webRequest(method, url, headers, body, timeoutMs),
+    fileReadText: () => fileReadText(),
+    filePick: (componentId) => filePick(componentId),
+    fileDownload: (name, content, mime) => fileDownload(name, content, mime),
+    playerCommand: (componentId, command, value) => playerCommand(componentId, command, value),
+    registerMedia: (componentId, element) => registerMedia(componentId, element),
+    unregisterMedia: (componentId) => unregisterMedia(componentId),
+    clouddbStore: (key, value) => clouddbStore(key, value),
+    clouddbGet: (key) => clouddbGet(key),
+    clouddbDelete: (key) => clouddbDelete(key),
+    clouddbHas: (key) => clouddbHas(key),
+    clouddbSubscribe: (namespace) => clouddbSubscribe(namespace),
+    clouddbUnsubscribe: () => clouddbUnsubscribe(),
+    webdbRead: (url, method) => webdbRead(url, method),
+    webdbWrite: (url, data, method) => webdbWrite(url, data, method),
+    btCapability: () => btCapability(),
+    btRequest: () => btRequest(),
+    btConnect: () => btConnect(),
+    btDisconnect: () => btDisconnect(),
+    btRead: (s, c) => btRead(s, c),
+    btWrite: (s, c, v) => btWrite(s, c, v),
+    btSubscribe: (s, c) => btSubscribe(s, c),
+    btUnsubscribe: (s, c) => btUnsubscribe(s, c),
+    btServerStart: () => btServerStart(),
     dispose: () => {
       for (const handle of timers) window.clearInterval(handle);
       timers.length = 0;
       if (motionHandler) window.removeEventListener("devicemotion", motionHandler);
+      for (const el of mediaElements.values()) el.pause();
+      mediaElements.clear();
+      clouddbUnsubscribe();
+      btCleanup();
     },
   };
 
@@ -266,8 +395,8 @@ export function createRuntime(
   // Screen-level "initialize" handlers run ONCE when the run starts — the
   // Blocks palette offers this event, so the runtime must honor it (traced
   // like every dispatch; an initialize body containing an ext: block reports
-  // the skip honestly).
-  dispatch(null, "initialize");
+  // the skip honestly). Dispatched at the END of createRuntime so every helper
+  // const (TinyDB/Web/File/Player) is initialised first (no temporal dead zone).
 
   // Accelerometer: real DeviceMotion stream (fires on capable hardware only —
   // desktop browsers without sensors produce nothing, which is honest).
@@ -304,9 +433,19 @@ export function createRuntime(
     }
   }
 
-  /** TinyDB: real localStorage persistence, namespaced per project. */
+  /** TinyDB: real persistence, namespaced per project AND per TinyDB namespace.
+   * Keys are validated, values are JSON-serialised, and both per-value and
+   * per-project quotas are enforced. Storage is the browser's localStorage
+   * (synchronous, so the `tinydb-get` expression can read it inline); the
+   * namespace prefix keeps projects and users isolated — never a shared,
+   * unrestricted namespace. */
+  const TINYDB_KEY_RE = /^[A-Za-z0-9_.-]{1,64}$/;
+  const TINYDB_MAX_VALUE = 64 * 1024; // 64 KB per value
+  const TINYDB_MAX_TOTAL = 1024 * 1024; // 1 MB per project+namespace
   const tinydbKey = (namespace: unknown, key: string) =>
     `ideaven-tinydb:${options.projectId ?? "preview"}:${str(namespace) || "default"}:${key}`;
+  const tinydbPrefix = (namespace: unknown) =>
+    `ideaven-tinydb:${options.projectId ?? "preview"}:${str(namespace) || "default"}:`;
 
   const tinydbComponent = () => {
     for (const screen of model.screens) {
@@ -323,24 +462,99 @@ export function createRuntime(
     }
     return undefined;
   };
+  const tinydbNamespace = () => tinydbComponent()?.props?.namespace;
 
-  const storeValue = (key: string, value: string | number | boolean) => {
+  const tinydbTotalBytes = (namespace: unknown): number => {
+    const prefix = tinydbPrefix(namespace);
+    let total = 0;
     try {
-      const db = tinydbComponent();
-      const namespace = db?.props?.namespace;
-      window.localStorage.setItem(tinydbKey(namespace, key), String(value));
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith(prefix)) total += (k.length + (window.localStorage.getItem(k)?.length ?? 0)) * 2;
+      }
+    } catch {
+      return total;
+    }
+    return total;
+  };
+
+  const storeValue = (key: string, value: unknown): boolean => {
+    if (!TINYDB_KEY_RE.test(key)) {
+      options.onMessage("⚠ TinyDB key must be 1-64 chars: letters, numbers, dot, dash, underscore");
+      return false;
+    }
+    let serialised: string;
+    try {
+      serialised = JSON.stringify(value ?? "");
+    } catch {
+      options.onMessage("⚠ TinyDB value is not JSON-serialisable");
+      return false;
+    }
+    if (serialised.length * 2 > TINYDB_MAX_VALUE) {
+      options.onMessage("⚠ TinyDB value too large (max 64 KB)");
+      return false;
+    }
+    try {
+      const namespace = tinydbNamespace();
+      const fullKey = tinydbKey(namespace, key);
+      const existing = window.localStorage.getItem(fullKey);
+      const projected = tinydbTotalBytes(namespace) - (existing?.length ?? 0) * 2 + fullKey.length * 2 + serialised.length * 2;
+      if (projected > TINYDB_MAX_TOTAL) {
+        options.onMessage("⚠ TinyDB storage full (max 1 MB per project)");
+        return false;
+      }
+      window.localStorage.setItem(fullKey, serialised);
+      return true;
     } catch {
       options.onMessage("⚠ TinyDB could not write — storage may be full or blocked");
+      return false;
     }
   };
 
-  const getValue = (key: string): string => {
+  const getValue = (key: string): unknown => {
+    if (!TINYDB_KEY_RE.test(key)) return "";
     try {
-      const db = tinydbComponent();
-      const namespace = db?.props?.namespace;
-      return window.localStorage.getItem(tinydbKey(namespace, key)) ?? "";
+      const raw = window.localStorage.getItem(tinydbKey(tinydbNamespace(), key));
+      if (raw === null) return "";
+      try {
+        return JSON.parse(raw) as unknown;
+      } catch {
+        return raw; // legacy/plain value
+      }
     } catch {
       return "";
+    }
+  };
+
+  const hasValue = (key: string): boolean => {
+    if (!TINYDB_KEY_RE.test(key)) return false;
+    try {
+      return window.localStorage.getItem(tinydbKey(tinydbNamespace(), key)) !== null;
+    } catch {
+      return false;
+    }
+  };
+
+  const deleteValue = (key: string) => {
+    if (!TINYDB_KEY_RE.test(key)) return;
+    try {
+      window.localStorage.removeItem(tinydbKey(tinydbNamespace(), key));
+    } catch {
+      options.onMessage("⚠ TinyDB could not delete — storage blocked");
+    }
+  };
+
+  const clearStore = () => {
+    try {
+      const prefix = tinydbPrefix(tinydbNamespace());
+      const doomed: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith(prefix)) doomed.push(k);
+      }
+      for (const k of doomed) window.localStorage.removeItem(k);
+    } catch {
+      options.onMessage("⚠ TinyDB could not clear — storage blocked");
     }
   };
 
@@ -389,8 +603,10 @@ export function createRuntime(
     );
   };
 
-  /** Web.get: a real network fetch; the response lands on the component. */
-  const webGet = (url: string) => {
+  /** Web: a real HTTP request. The response (status + parsed text/JSON) lands
+   * on the first Web component's live props. CORS and network errors surface
+   * honestly — never a fabricated response. No credentials are ever attached. */
+  const webComponents = (): string[] => {
     const webs: string[] = [];
     for (const screen of model.screens) {
       const visit = (nodes: ProjectModelComponent[]) => {
@@ -401,27 +617,650 @@ export function createRuntime(
       };
       visit(screen.components);
     }
-    const target = webs[0];
+    return webs;
+  };
+
+  const webRequest = (
+    method: string,
+    url: string,
+    headers?: Record<string, string>,
+    body?: string,
+    timeoutMs = 15000,
+  ) => {
+    const target = webComponents()[0];
     if (!target) {
       options.onMessage("⚠ Add a Web component to the screen first");
       return;
     }
-    if (!/^https?:\/\//.test(url)) {
-      setComponentProps(target, { response: "" });
-      options.onMessage("⚠ Web.get needs an http(s) URL");
+    if (!/^https?:\/\//i.test(url)) {
+      setComponentProps(target, { response: "", status: 0, ok: false });
+      options.onMessage("⚠ Web needs an http(s) URL");
       return;
     }
-    setComponentProps(target, { response: "" });
-    fetch(url)
-      .then((res) => res.text())
-      .then((text) => {
-        setComponentProps(target, { response: text.slice(0, 20000) });
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), Math.max(1000, Math.min(timeoutMs, 60000)));
+    setComponentProps(target, { response: "", status: 0, ok: false });
+    const init: RequestInit = { method: method.toUpperCase(), signal: controller.signal };
+    if (headers && typeof headers === "object") init.headers = headers;
+    if (body !== undefined && body !== "" && !["GET", "HEAD"].includes(method.toUpperCase())) init.body = body;
+    fetch(url, init)
+      .then(async (res) => {
+        const text = await res.text();
+        let parsed: unknown = text;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          /* keep text */
+        }
+        setComponentProps(target, {
+          response: (typeof parsed === "string" ? parsed : JSON.stringify(parsed)).slice(0, 20000),
+          status: res.status,
+          ok: res.ok,
+        });
         options.onUpdate?.();
       })
       .catch((err: unknown) => {
-        setComponentProps(target, { response: `Error: ${String(err).slice(0, 200)}` });
+        const aborted = err instanceof DOMException && err.name === "AbortError";
+        setComponentProps(target, {
+          response: aborted ? "Error: request timed out" : `Error: ${String(err).slice(0, 200)}`,
+          status: 0,
+          ok: false,
+        });
         options.onUpdate?.();
+      })
+      .finally(() => window.clearTimeout(timer));
+  };
+
+  const webGet = (url: string) => webRequest("GET", url);
+
+  // ---- File: browser-native file operations with an honest fallback --------
+  // Runtime-surfaced File messages follow the run's UI language (account →
+  // local → browser → en resolved by the i18n provider and passed in).
+  const idLoc = options.locale === "id";
+  const ft = (en: string, id: string): string => (idLoc ? id : en);
+  // File System Access API where available (real picker + permission flow);
+  // otherwise a file <input> for reading and a Blob download for writing. The
+  // browser can never touch arbitrary paths — only what the user picks.
+  const fileComponents = (): string[] => {
+    const ids: string[] = [];
+    for (const screen of model.screens) {
+      const visit = (nodes: ProjectModelComponent[]) => {
+        for (const node of nodes) {
+          if (node.type === "file") ids.push(node.id);
+          if (node.children) visit(node.children);
+        }
+      };
+      visit(screen.components);
+    }
+    return ids;
+  };
+  const fileTarget = () => fileComponents()[0];
+  const setFileResult = (componentId: string | undefined, patch: PropsMap) => {
+    const id = componentId || fileTarget();
+    if (id) setComponentProps(id, patch);
+  };
+
+  const TEXT_EXT = /\.(txt|json|csv|xml|md|js|ts|tsx|jsx|html|css|log|ya?ml|ini|conf)$/i;
+  const BINARY_EXT = /\.(png|jpe?g|gif|webp|bmp|ico|pdf|zip|gz|mp3|wav|ogg|m4a|mp4|webm|mov|woff2?|ttf|otf)$/i;
+  const FILE_MAX_BYTES = 5 * 1024 * 1024; // 5 MB read cap
+  const FILE_DATA_CAP = 2 * 1024 * 1024; // base64 payload cap for binary
+
+  const isTextFile = (file: File): boolean =>
+    file.type.startsWith("text/") || TEXT_EXT.test(file.name);
+  const isBinarySupported = (file: File): boolean =>
+    BINARY_EXT.test(file.name) || /^(image|audio|video)\//.test(file.type) || file.type === "application/pdf";
+
+  const readSelectedFile = (componentId: string | undefined, file: File) => {
+    if (file.size > FILE_MAX_BYTES) {
+      setFileResult(componentId, { lastError: ft("File too large (max 5 MB)", "Berkas terlalu besar (maks 5 MB)") });
+      options.onMessage(ft(`⚠ File “${file.name}” is too large (max 5 MB)`, `⚠ Berkas “${file.name}” terlalu besar (maks 5 MB)`));
+      return;
+    }
+    const text = isTextFile(file);
+    const binary = !text && isBinarySupported(file);
+    if (!text && !binary) {
+      setFileResult(componentId, { lastError: ft(`Unsupported file type: ${file.type || "unknown"}`, `Tipe berkas tidak didukung: ${file.type || "tidak diketahui"}`) });
+      options.onMessage(ft(`⚠ Cannot read “${file.name}” (${file.type || "unknown type"})`, `⚠ Tidak dapat membaca “${file.name}” (${file.type || "tipe tidak diketahui"})`));
+      return;
+    }
+    const done = (patch: PropsMap) => {
+      setFileResult(componentId, { ...patch, lastError: "" });
+      options.onUpdate?.();
+      const id = componentId || fileTarget();
+      if (id) dispatch(id, "file-selected");
+    };
+    if (text) {
+      const reader = new FileReader();
+      reader.onload = () =>
+        done({ fileName: file.name, fileSize: file.size, fileType: file.type, fileText: String(reader.result ?? "").slice(0, 20000), fileData: "" });
+      reader.onerror = () => {
+        setFileResult(componentId, { lastError: ft("Could not read file", "Tidak dapat membaca berkas") });
+        options.onMessage(ft("⚠ Could not read the selected file", "⚠ Tidak dapat membaca berkas yang dipilih"));
+      };
+      reader.readAsText(file);
+      return;
+    }
+    // Binary: read as base64 (capped) so the runtime can use the bytes.
+    if (file.size > FILE_DATA_CAP) {
+      setFileResult(componentId, { fileName: file.name, fileSize: file.size, fileType: file.type, fileText: "", fileData: "", lastError: "" });
+      options.onUpdate?.();
+      const id = componentId || fileTarget();
+      if (id) dispatch(id, "file-selected");
+      options.onMessage(ft(`Loaded ${file.name} (${file.size} bytes) — too large to embed as data`, `Dimuat ${file.name} (${file.size} byte) — terlalu besar untuk disematkan sebagai data`));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () =>
+      done({ fileName: file.name, fileSize: file.size, fileType: file.type, fileText: "", fileData: String(reader.result ?? "") });
+    reader.onerror = () => {
+      setFileResult(componentId, { lastError: ft("Could not read file", "Tidak dapat membaca berkas") });
+      options.onMessage(ft("⚠ Could not read the selected file", "⚠ Tidak dapat membaca berkas yang dipilih"));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const filePick = (componentId?: string) => {
+    const id = componentId || fileTarget();
+    if (!id) {
+      options.onMessage(ft("⚠ Add a File component first", "⚠ Tambahkan komponen File terlebih dahulu"));
+      return;
+    }
+    setFileResult(id, { lastError: "" });
+    // Never open a picker without a real user gesture (blocks that run from
+    // onStart/init must not trigger a filesystem dialog).
+    const activation = (navigator as unknown as { userActivation?: { isActive: boolean } }).userActivation;
+    if (activation && !activation.isActive) {
+      setFileResult(id, { lastError: ft("Click the Select File button to choose a file", "Klik tombol Pilih Berkas untuk memilih berkas") });
+      options.onMessage(ft("File selection needs a click — press “Select File” on the File component", "Pemilihan berkas perlu klik — tekan “Pilih Berkas” pada komponen File"));
+      return;
+    }
+    const w = window as unknown as {
+      showOpenFilePicker?: (o: unknown) => Promise<{ getFile: () => Promise<File> }[]>;
+    };
+    const fail = (err: unknown) => {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        options.onMessage(ft("File selection cancelled", "Pemilihan berkas dibatalkan"));
+        return;
+      }
+      if (err instanceof DOMException && err.name === "NotAllowedError") {
+        setFileResult(id, { lastError: ft("Permission denied", "Izin ditolak") });
+        options.onMessage(ft("⚠ File access was denied", "⚠ Akses berkas ditolak"));
+        return;
+      }
+      setFileResult(id, { lastError: String(err).slice(0, 200) });
+      options.onMessage(ft("⚠ File picker failed", "⚠ Pemilih berkas gagal"));
+    };
+    if (typeof w.showOpenFilePicker === "function") {
+      w.showOpenFilePicker({ multiple: false, types: [{ description: "Files", accept: { "text/*": [".txt", ".json", ".csv", ".md"], "image/*": [".png", ".jpg", ".jpeg"], "application/pdf": [".pdf"] } }] })
+        .then(async (handles) => {
+          const handle = handles[0];
+          if (!handle) {
+            options.onMessage(ft("File selection cancelled", "Pemilihan berkas dibatalkan"));
+            return;
+          }
+          readSelectedFile(id, await handle.getFile());
+        })
+        .catch(fail);
+      return;
+    }
+    // Fallback: hidden <input type=file> (still inside the click gesture).
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "text/*,.json,.csv,.md,.txt,image/*,.pdf";
+    input.style.display = "none";
+    document.body.appendChild(input);
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (file) readSelectedFile(id, file);
+      else options.onMessage(ft("File selection cancelled", "Pemilihan berkas dibatalkan"));
+      input.remove();
+    };
+    input.click();
+  };
+
+  const fileReadText = () => filePick(undefined);
+
+  const fileDownload = (name: string, content: string, mime = "text/plain") => {
+    const safeName = name && TINYDB_KEY_RE.test(name) ? name : "download.txt";
+    try {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = safeName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setFileResult(undefined, { fileName: safeName, fileSize: blob.size, fileType: mime, lastError: "" });
+      options.onMessage(ft(`Downloaded ${safeName}`, `Diunduh ${safeName}`));
+    } catch {
+      setFileResult(undefined, { lastError: ft("Could not create download", "Tidak dapat membuat unduhan") });
+      options.onMessage(ft("⚠ Could not create the download", "⚠ Tidak dapat membuat unduhan"));
+    }
+  };
+
+  // ---- Player: real media playback via a bound <audio>/<video> element -----
+  const mediaElements = new Map<string, HTMLMediaElement>();
+  // Commands issued before the element mounts (e.g. an initialize handler that
+  // sets volume) are queued per component and replayed on registration, so a
+  // block that runs first is never silently dropped.
+  const pendingMedia = new Map<string, Array<{ command: "play" | "pause" | "stop" | "seek" | "volume" | "mute"; value?: number | boolean }>>();
+  const playerIds = (): string[] => {
+    const ids: string[] = [];
+    for (const screen of model.screens) {
+      const visit = (nodes: ProjectModelComponent[]) => {
+        for (const node of nodes) {
+          if (node.type === "mediaplayer") ids.push(node.id);
+          if (node.children) visit(node.children);
+        }
+      };
+      visit(screen.components);
+    }
+    return ids;
+  };
+  const registerMedia = (componentId: string, element: HTMLMediaElement) => {
+    mediaElements.set(componentId, element);
+    element.addEventListener("ended", () => dispatch(componentId, "ended"));
+    const queued = pendingMedia.get(componentId);
+    if (queued) {
+      pendingMedia.delete(componentId);
+      for (const q of queued) applyMediaCommand(element, q.command, q.value);
+    }
+  };
+  const unregisterMedia = (componentId: string) => {
+    mediaElements.delete(componentId);
+  };
+  const applyMediaCommand = (
+    el: HTMLMediaElement,
+    command: "play" | "pause" | "stop" | "seek" | "volume" | "mute",
+    value?: number | boolean,
+  ) => {
+    switch (command) {
+      case "play":
+        void el.play().catch(() => options.onMessage("⚠ Playback was blocked until you interact with the preview"));
+        break;
+      case "pause":
+        el.pause();
+        break;
+      case "stop":
+        el.pause();
+        el.currentTime = 0;
+        break;
+      case "seek":
+        if (typeof value === "number" && Number.isFinite(value)) el.currentTime = Math.max(0, value);
+        break;
+      case "volume":
+        if (typeof value === "number" && Number.isFinite(value)) el.volume = Math.max(0, Math.min(1, value / 100));
+        break;
+      case "mute":
+        el.muted = value === true;
+        break;
+    }
+  };
+  const playerCommand = (
+    componentId: string,
+    command: "play" | "pause" | "stop" | "seek" | "volume" | "mute",
+    value?: number | boolean,
+  ) => {
+    const id = componentId || playerIds()[0];
+    if (!id) {
+      options.onMessage("⚠ Add a Player component with a source first");
+      return;
+    }
+    const el = mediaElements.get(id);
+    if (!el) {
+      const list = pendingMedia.get(id) ?? [];
+      list.push({ command, value });
+      pendingMedia.set(id, list);
+      return;
+    }
+    applyMediaCommand(el, command, value);
+  };
+
+  // ---- CloudDB (owner-scoped, real backend + SSE realtime) ------------------
+  const componentsOfType = (type: string): ProjectModelComponent[] => {
+    const out: ProjectModelComponent[] = [];
+    for (const screen of model.screens) {
+      const visit = (nodes: ProjectModelComponent[]) => {
+        for (const node of nodes) {
+          if (node.type === type) out.push(node);
+          if (node.children) visit(node.children);
+        }
+      };
+      visit(screen.components);
+    }
+    return out;
+  };
+  const clouddbTarget = () => componentsOfType("clouddb")[0];
+  const webdbTarget = () => componentsOfType("webdb")[0];
+  const btClientTarget = () => componentsOfType("bluetooth-client")[0];
+  const btServerTarget = () => componentsOfType("bluetooth-server")[0];
+  const compState = (id?: string) => (id ? componentState.get(id) : undefined);
+  const setComp = (id: string | undefined, patch: PropsMap) => {
+    if (id) setComponentProps(id, patch);
+  };
+  const clouddbNS = () => String(compState(clouddbTarget()?.id)?.props.namespace || "default");
+  let btEventSource: EventSource | null = null;
+  // In-flight writes per "namespace:key" so a read issued right after a write
+  // in the same run (e.g. initialize blocks) observes the committed value
+  // instead of racing the network round-trip.
+  const cdbPending = new Map<string, Promise<void>>();
+
+  const clouddbStore = (key: string, value: unknown) => {
+    const target = clouddbTarget();
+    if (!target) return void options.onMessage("⚠ Add a CloudDB component first");
+    if (!options.projectId) return void options.onMessage("⚠ CloudDB needs a saved project (sign in)");
+    const ns = clouddbNS();
+    const p = fetch(`/api/projects/${options.projectId}/clouddb`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ namespace: ns, key, value }),
+    })
+      .then((r) => (r.ok ? r.json() : r.json().then((e) => Promise.reject(e))))
+      .then(() => setComp(target.id, { lastError: "", lastValue: JSON.stringify(value) }))
+      .catch((e: unknown) => {
+        const msg = e instanceof Error ? e.message : "Store failed";
+        setComp(target.id, { lastError: msg });
+        options.onMessage(`⚠ CloudDB: ${msg}`);
+      })
+      .then(() => {
+        if (cdbPending.get(`${ns}:${key}`) === p) cdbPending.delete(`${ns}:${key}`);
       });
+    cdbPending.set(`${ns}:${key}`, p);
+    void p;
+  };
+  const clouddbGet = (key: string) => {
+    const target = clouddbTarget();
+    if (!target) return void options.onMessage("⚠ Add a CloudDB component first");
+    if (!options.projectId) return void options.onMessage("⚠ CloudDB needs a saved project (sign in)");
+    const ns = clouddbNS();
+    const prior = cdbPending.get(`${ns}:${key}`) ?? Promise.resolve();
+    void prior
+      .then(() => fetch(`/api/projects/${options.projectId}/clouddb/${encodeURIComponent(key)}?namespace=${encodeURIComponent(ns)}`, { credentials: "include" }))
+      .then((r) => (r.ok ? r.json() : r.json().then((e) => Promise.reject(e))))
+      .then((body: { entry?: { value?: unknown } }) => setComp(target.id, { lastError: "", lastValue: JSON.stringify(body.entry?.value ?? null) }))
+      .catch((e: unknown) => {
+        const msg = e instanceof Error ? e.message : "Read failed";
+        setComp(target.id, { lastError: msg });
+        options.onMessage(`⚠ CloudDB: ${msg}`);
+      });
+  };
+  const clouddbDelete = (key: string) => {
+    const target = clouddbTarget();
+    if (!target) return void options.onMessage("⚠ Add a CloudDB component first");
+    if (!options.projectId) return void options.onMessage("⚠ CloudDB needs a saved project (sign in)");
+    void fetch(`/api/projects/${options.projectId}/clouddb/${encodeURIComponent(key)}?namespace=${encodeURIComponent(clouddbNS())}`, { method: "DELETE", credentials: "include" })
+      .then((r) => (r.ok ? r.json() : r.json().then((e) => Promise.reject(e))))
+      .then(() => setComp(target.id, { lastError: "", lastValue: "" }))
+      .catch((e: unknown) => {
+        const msg = e instanceof Error ? e.message : "Delete failed";
+        setComp(target.id, { lastError: msg });
+        options.onMessage(`⚠ CloudDB: ${msg}`);
+      });
+  };
+  const clouddbHas = (key: string) => {
+    const target = clouddbTarget();
+    if (!target) return void options.onMessage("⚠ Add a CloudDB component first");
+    if (!options.projectId) return void options.onMessage("⚠ CloudDB needs a saved project (sign in)");
+    void fetch(`/api/projects/${options.projectId}/clouddb/${encodeURIComponent(key)}/exists?namespace=${encodeURIComponent(clouddbNS())}`, { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : r.json().then((e) => Promise.reject(e))))
+      .then((body: { exists?: boolean }) => setComp(target.id, { lastError: "", lastValue: body.exists ? "true" : "false" }))
+      .catch((e: unknown) => {
+        const msg = e instanceof Error ? e.message : "Check failed";
+        setComp(target.id, { lastError: msg });
+      });
+  };
+  const clouddbSubscribe = (namespace?: string) => {
+    const target = clouddbTarget();
+    if (!target) return void options.onMessage("⚠ Add a CloudDB component first");
+    if (!options.projectId) return void options.onMessage("⚠ CloudDB needs a saved project (sign in)");
+    clouddbUnsubscribe();
+    const ns = namespace || clouddbNS();
+    btEventSource = new EventSource(`/api/projects/${options.projectId}/clouddb-events?namespace=${encodeURIComponent(ns)}`);
+    btEventSource.onmessage = (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data) as { type?: string; key?: string; value?: unknown };
+        setComp(target.id, { lastError: "", lastValue: `${data.type}:${data.key}` });
+        dispatch(target.id, "clouddb-changed");
+      } catch {
+        /* ignore malformed frame */
+      }
+    };
+    btEventSource.onerror = () => {
+      setComp(target.id, { lastError: "Realtime connection interrupted" });
+    };
+  };
+  const clouddbUnsubscribe = () => {
+    if (btEventSource) {
+      btEventSource.close();
+      btEventSource = null;
+    }
+  };
+
+  // ---- WebDB (user-configured authenticated REST endpoint) ------------------
+  const webdbRead = (url?: string, method?: string) => {
+    const target = webdbTarget();
+    if (!target) return void options.onMessage("⚠ Add a WebDB component first");
+    const state = compState(target.id);
+    const endpoint = url || String(state?.props.url || "");
+    if (!endpoint) return void options.onMessage("⚠ Set a WebDB endpoint URL first");
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 10000);
+    void fetch(endpoint, { method: method || String(state?.props.method || "GET"), credentials: "include", signal: controller.signal })
+      .then(async (r) => {
+        const text = (await r.text()).slice(0, 20000);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        setComp(target.id, { lastError: "", lastResult: text });
+      })
+      .catch((e: unknown) => {
+        const msg = e instanceof Error ? e.message : "Request failed";
+        setComp(target.id, { lastError: msg });
+        options.onMessage(`⚠ WebDB: ${msg}`);
+      })
+      .finally(() => window.clearTimeout(timer));
+  };
+  const webdbWrite = (url: string, data: unknown, method = "POST") => {
+    const target = webdbTarget();
+    if (!target) return void options.onMessage("⚠ Add a WebDB component first");
+    const endpoint = url || String(compState(target.id)?.props.url || "");
+    if (!endpoint) return void options.onMessage("⚠ Set a WebDB endpoint URL first");
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 10000);
+    void fetch(endpoint, {
+      method,
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+      signal: controller.signal,
+    })
+      .then(async (r) => {
+        const text = (await r.text()).slice(0, 20000);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        setComp(target.id, { lastError: "", lastResult: text });
+      })
+      .catch((e: unknown) => {
+        const msg = e instanceof Error ? e.message : "Write failed";
+        setComp(target.id, { lastError: msg });
+        options.onMessage(`⚠ WebDB: ${msg}`);
+      })
+      .finally(() => window.clearTimeout(timer));
+  };
+
+  // ---- Bluetooth Client (Web Bluetooth, BLE only) ---------------------------
+  type BTDevice = { name?: string; gatt?: { connect: () => Promise<BTServer>; disconnect: () => void; connected: boolean } };
+  type BTServer = { getPrimaryService: (id: string) => Promise<BTService> };
+  type BTService = { getCharacteristic: (id: string) => Promise<BTChar> };
+  type BTChar = {
+    readValue: () => Promise<DataView>;
+    writeValueWithResponse: (v: BufferSource) => Promise<void>;
+    startNotifications: () => Promise<BTChar>;
+    stopNotifications: () => Promise<BTChar>;
+    addEventListener: (t: string, cb: (e: Event) => void) => void;
+    removeEventListener: (t: string, cb: (e: Event) => void) => void;
+  };
+  let btDevice: BTDevice | null = null;
+  let btServer: BTServer | null = null;
+  const btListeners = new Map<string, { char: BTChar; cb: (e: Event) => void }>();
+  const btNavigator = () => (navigator as unknown as { bluetooth?: { requestDevice: (o: unknown) => Promise<BTDevice> } }).bluetooth;
+  const btCapability = () => {
+    const available = typeof btNavigator()?.requestDevice === "function";
+    const secure = typeof window !== "undefined" && window.isSecureContext;
+    const reason = !available
+      ? "Web Bluetooth is not available in this browser"
+      : !secure
+        ? "Bluetooth needs a secure (HTTPS) context"
+        : "";
+    return { available, secure, reason };
+  };
+  const btSet = (patch: PropsMap) => setComp(btClientTarget()?.id, patch);
+  const btDecode = (dv: DataView): string => {
+    const bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+    try {
+      return new TextDecoder().decode(bytes);
+    } catch {
+      return "";
+    }
+  };
+  const btRequest = () => {
+    const cap = btCapability();
+    if (!cap.available || !cap.secure) {
+      btSet({ lastError: cap.reason });
+      options.onMessage(`⚠ ${cap.reason}`);
+      return;
+    }
+    const nav = btNavigator();
+    if (!nav) return;
+    void nav
+      .requestDevice({ acceptAllDevices: true, optionalServices: [] })
+      .then((device) => {
+        btDevice = device;
+        btSet({ deviceName: device.name || "BLE device", lastError: "" });
+        dispatch(btClientTarget()?.id ?? null, "bt-device-selected");
+      })
+      .catch((e: unknown) => {
+        const msg = e instanceof Error ? e.message : "Device request failed";
+        btSet({ lastError: msg });
+        options.onMessage(`⚠ Bluetooth: ${msg}`);
+      });
+  };
+  const btConnect = () => {
+    if (!btDevice?.gatt) {
+      btSet({ lastError: "Request a device first" });
+      return;
+    }
+    void btDevice.gatt
+      .connect()
+      .then((server) => {
+        btServer = server;
+        btSet({ connected: true, lastError: "" });
+        dispatch(btClientTarget()?.id ?? null, "bt-connected");
+      })
+      .catch((e: unknown) => {
+        const msg = e instanceof Error ? e.message : "Connection failed";
+        btSet({ lastError: msg, connected: false });
+        options.onMessage(`⚠ Bluetooth: ${msg}`);
+      });
+  };
+  const btDisconnect = () => {
+    try {
+      btDevice?.gatt?.disconnect();
+    } catch {
+      /* ignore */
+    }
+    btSet({ connected: false });
+    dispatch(btClientTarget()?.id ?? null, "bt-disconnected");
+  };
+  const btRead = (serviceId: string, charId: string) => {
+    const server = btServer;
+    if (!server) return void options.onMessage("⚠ Connect a device first");
+    void (async () => {
+      try {
+        const char = await (await server.getPrimaryService(serviceId)).getCharacteristic(charId);
+        const value = btDecode(await char.readValue());
+        btSet({ lastError: "", deviceName: btDevice?.name || "BLE device" });
+        setComp(btClientTarget()?.id, { lastError: "", lastValue: value } as PropsMap);
+        dispatch(btClientTarget()?.id ?? null, "bt-data");
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Read failed";
+        btSet({ lastError: msg });
+      }
+    })();
+  };
+  const btWrite = (serviceId: string, charId: string, value: string) => {
+    const server = btServer;
+    if (!server) return void options.onMessage("⚠ Connect a device first");
+    void (async () => {
+      try {
+        const char = await (await server.getPrimaryService(serviceId)).getCharacteristic(charId);
+        await char.writeValueWithResponse(new TextEncoder().encode(value));
+        btSet({ lastError: "" });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Write failed";
+        btSet({ lastError: msg });
+      }
+    })();
+  };
+  const btSubscribe = (serviceId: string, charId: string) => {
+    const server = btServer;
+    if (!server) return void options.onMessage("⚠ Connect a device first");
+    void (async () => {
+      try {
+        const char = await (await server.getPrimaryService(serviceId)).getCharacteristic(charId);
+        const key = `${serviceId}/${charId}`;
+        if (btListeners.has(key)) return;
+        const cb = (e: Event) => {
+          const dv = (e as unknown as { target: { value?: DataView } }).target?.value;
+          const value = dv ? btDecode(dv) : "";
+          setComp(btClientTarget()?.id, { lastError: "", lastValue: value } as PropsMap);
+          dispatch(btClientTarget()?.id ?? null, "bt-data");
+        };
+        char.addEventListener("characteristicvaluechanged", cb);
+        btListeners.set(key, { char, cb });
+        await char.startNotifications();
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Subscribe failed";
+        btSet({ lastError: msg });
+      }
+    })();
+  };
+  const btUnsubscribe = (serviceId: string, charId: string) => {
+    const key = `${serviceId}/${charId}`;
+    const entry = btListeners.get(key);
+    if (entry) {
+      try {
+        entry.char.removeEventListener("characteristicvaluechanged", entry.cb);
+        void entry.char.stopNotifications();
+      } catch {
+        /* ignore */
+      }
+      btListeners.delete(key);
+    }
+  };
+  const btCleanup = () => {
+    for (const [, entry] of btListeners) {
+      try {
+        entry.char.removeEventListener("characteristicvaluechanged", entry.cb);
+      } catch {
+        /* ignore */
+      }
+    }
+    btListeners.clear();
+    try {
+      btDevice?.gatt?.disconnect();
+    } catch {
+      /* ignore */
+    }
+    btDevice = null;
+  };
+
+  // ---- Bluetooth Server (native adapter only; browser = honest unsupported) -
+  const btServerStart = () => {
+    const target = btServerTarget();
+    const msg = "Bluetooth Server (GATT peripheral) needs a native runtime; it is not available in the browser sandbox.";
+    setComp(target?.id, { lastError: msg, advertising: false } as PropsMap);
+    options.onMessage(`⚠ ${msg}`);
   };
 
   /** All handlers bound to this event, across every screen. Screen-level
@@ -572,6 +1411,44 @@ export function createRuntime(
         }
         return;
       }
+      // TASK 58: 3D animation commands
+      case "play-animation3d": {
+        const componentId = str(block.inputs?.componentId);
+        const clipId = str(block.inputs?.animationId);
+        if (componentId) {
+          animationCommands.push({ componentId, op: "play", clipId: clipId || undefined });
+        }
+        return;
+      }
+      case "stop-animation3d": {
+        const componentId = str(block.inputs?.componentId);
+        if (componentId) {
+          animationCommands.push({ componentId, op: "stop" });
+        }
+        return;
+      }
+      case "set-animation3d-param": {
+        const componentId = str(block.inputs?.componentId);
+        const name = str(block.inputs?.name);
+        if (componentId && name) {
+          const value = evalExpression(block.slots?.value);
+          animationCommands.push({
+            componentId,
+            op: "param",
+            name,
+            value: typeof value === "boolean" || typeof value === "number" ? value : Number(value),
+          });
+        }
+        return;
+      }
+      case "trigger-animation3d-param": {
+        const componentId = str(block.inputs?.componentId);
+        const name = str(block.inputs?.name);
+        if (componentId && name) {
+          animationCommands.push({ componentId, op: "trigger", name });
+        }
+        return;
+      }
       case "burst-particle": {
         // SYSTEM 18: burst request — the scene loop spawns real particles on
         // the emitter's bounded sim. Runtime-only; nothing hits the model.
@@ -582,6 +1459,46 @@ export function createRuntime(
             count: typeof block.inputs?.count === "number" ? block.inputs.count : 10,
           });
         }
+        return;
+      }
+      case "physics-force":
+      case "physics-impulse":
+      case "physics-velocity": {
+        // Batch 7.4.8: 3D physics vector command — drained by the 3D loop.
+        const componentId = str(block.inputs?.componentId);
+        const x = Number(evalExpression(block.slots?.x)) || 0;
+        const y = Number(evalExpression(block.slots?.y)) || 0;
+        const z = Number(evalExpression(block.slots?.z)) || 0;
+        if (componentId) {
+          physicsCommands.push({
+            op: block.type === "physics-force" ? "force" : block.type === "physics-impulse" ? "impulse" : "velocity",
+            componentId,
+            x,
+            y,
+            z,
+          });
+        }
+        return;
+      }
+      case "physics-set-mass":
+      case "physics-set-friction":
+      case "physics-set-restitution": {
+        const componentId = str(block.inputs?.componentId);
+        const value = Number(evalExpression(block.slots?.value)) || 0;
+        if (componentId) {
+          physicsCommands.push({
+            op: block.type === "physics-set-mass" ? "mass" : block.type === "physics-set-friction" ? "friction" : "restitution",
+            componentId,
+            value,
+          });
+        }
+        return;
+      }
+      case "physics-set-gravity": {
+        const x = Number(evalExpression(block.slots?.x)) || 0;
+        const y = Number(evalExpression(block.slots?.y)) || 0;
+        const z = Number(evalExpression(block.slots?.z)) || 0;
+        physicsCommands.push({ op: "gravity", x, y, z });
         return;
       }
       case "play-sound":
@@ -597,11 +1514,98 @@ export function createRuntime(
       case "tinydb-store":
         storeValue(str(block.inputs?.key), evalExpression(block.slots?.value));
         return;
-      case "notifier-alert":
-        options.onMessage(String(evalExpression(block.slots?.message) ?? ""));
+      case "tinydb-delete":
+        deleteValue(str(block.inputs?.key));
+        return;
+      case "tinydb-clear":
+        clearStore();
         return;
       case "web-get":
         webGet(str(block.inputs?.url));
+        return;
+      case "web-post":
+      case "web-put":
+      case "web-delete":
+        webRequest(
+          block.type === "web-post" ? "POST" : block.type === "web-put" ? "PUT" : "DELETE",
+          str(block.inputs?.url),
+          undefined,
+          evalExpression(block.slots?.body) === "" ? undefined : String(evalExpression(block.slots?.body)),
+        );
+        return;
+      case "file-read-text":
+        fileReadText();
+        return;
+      case "file-download":
+        fileDownload(
+          String(evalExpression(block.slots?.name) ?? "download.txt"),
+          String(evalExpression(block.slots?.content) ?? ""),
+        );
+        return;
+      case "player-play":
+      case "player-pause":
+      case "player-stop":
+        playerCommand(str(block.inputs?.componentId), block.type === "player-play" ? "play" : block.type === "player-pause" ? "pause" : "stop");
+        return;
+      case "player-seek":
+        playerCommand(str(block.inputs?.componentId), "seek", Number(evalExpression(block.slots?.seconds)) || 0);
+        return;
+      case "player-volume":
+        playerCommand(str(block.inputs?.componentId), "volume", Number(evalExpression(block.slots?.volume)) || 0);
+        return;
+      case "player-mute":
+        playerCommand(str(block.inputs?.componentId), "mute", isTruthy(evalExpression(block.slots?.muted)));
+        return;
+      case "clouddb-store":
+        clouddbStore(str(block.inputs?.key), evalExpression(block.slots?.value));
+        return;
+      case "clouddb-get":
+        clouddbGet(str(block.inputs?.key));
+        return;
+      case "clouddb-delete":
+        clouddbDelete(str(block.inputs?.key));
+        return;
+      case "clouddb-has":
+        clouddbHas(str(block.inputs?.key));
+        return;
+      case "clouddb-subscribe":
+        clouddbSubscribe();
+        return;
+      case "clouddb-unsubscribe":
+        clouddbUnsubscribe();
+        return;
+      case "webdb-read":
+        webdbRead();
+        return;
+      case "webdb-write":
+        webdbWrite("", evalExpression(block.slots?.data), str(block.inputs?.method) || "POST");
+        return;
+      case "bt-request":
+        btRequest();
+        return;
+      case "bt-connect":
+        btConnect();
+        return;
+      case "bt-disconnect":
+        btDisconnect();
+        return;
+      case "bt-read":
+        btRead(str(block.inputs?.serviceId), str(block.inputs?.charId));
+        return;
+      case "bt-write":
+        btWrite(str(block.inputs?.serviceId), str(block.inputs?.charId), String(evalExpression(block.slots?.value) ?? ""));
+        return;
+      case "bt-subscribe":
+        btSubscribe(str(block.inputs?.serviceId), str(block.inputs?.charId));
+        return;
+      case "bt-unsubscribe":
+        btUnsubscribe(str(block.inputs?.serviceId), str(block.inputs?.charId));
+        return;
+      case "bt-server-start":
+        btServerStart();
+        return;
+      case "notifier-alert":
+        options.onMessage(String(evalExpression(block.slots?.message) ?? ""));
         return;
       case "location-request":
         requestLocation();
@@ -706,7 +1710,31 @@ export function createRuntime(
         return a + b;
       }
       case "tinydb-get":
-        return getValue(str(block.inputs?.key));
+        return getValue(str(block.inputs?.key)) as string | number | boolean;
+      case "tinydb-has":
+        return hasValue(str(block.inputs?.key));
+      case "file-get-text":
+      case "file-get-name":
+      case "file-get-type": {
+        const id = str(block.inputs?.componentId) || fileTarget();
+        const state = id ? componentState.get(id) : undefined;
+        const key = block.type === "file-get-text" ? "fileText" : block.type === "file-get-name" ? "fileName" : "fileType";
+        const value = state?.props[key];
+        return typeof value === "string" ? value : "";
+      }
+      case "file-get-size": {
+        const id = str(block.inputs?.componentId) || fileTarget();
+        const state = id ? componentState.get(id) : undefined;
+        const value = state?.props.fileSize;
+        return typeof value === "number" ? value : 0;
+      }
+      case "clouddb-value":
+      case "bt-data": {
+        const id = str(block.inputs?.componentId) || (block.type === "bt-data" ? btClientTarget()?.id : clouddbTarget()?.id);
+        const state = id ? componentState.get(id) : undefined;
+        const value = state?.props.lastValue;
+        return typeof value === "string" ? value : "";
+      }
       case "clock-now": {
         const now = new Date();
         const pad = (n: number) => String(n).padStart(2, "0");
@@ -740,6 +1768,9 @@ export function createRuntime(
         return "";
     }
   }
+
+  // Fire screen-level initialize handlers now that all helpers exist.
+  dispatch(null, "initialize");
 
   return runtime;
 }

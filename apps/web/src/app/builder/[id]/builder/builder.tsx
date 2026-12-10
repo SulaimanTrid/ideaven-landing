@@ -9,8 +9,7 @@ import { Palette } from "./palette";
 import { ScreensPanel } from "./screens-panel";
 import { ComponentTree } from "./tree";
 import { Inspector } from "./inspector";
-import { BlocksWorkspace } from "./blocks-mode";
-import { BlocksSidePanel } from "./blocks-side";
+import { BlocklyBuilderMode } from "./blockly-builder-mode";
 import { CodeMode } from "./code-mode";
 import { PreviewMode } from "./preview-mode";
 import { DiagnosticsPanel } from "./diagnostics-panel";
@@ -33,6 +32,9 @@ import {
   type DropSpot,
   type SaveState,
 } from "./builder-context";
+import { initializeAdapters, adapterRegistry } from "@/lib/project-model/adapters";
+import { BlocklyAdapter, type AdapterContext, type AdapterResult } from "@/lib/project-model/adapters/contracts";
+import type { BlocklyWorkspaceSerialization } from "@/lib/project-model/adapters/blockly-adapter";
 import { useHistory } from "@/lib/project-model/use-history";
 import { entityVisible, sortedRenderOrder } from "@/lib/project-model/scene";
 import {
@@ -200,7 +202,7 @@ function BuilderSession({
       const inField =
         target?.tagName === "INPUT" || target?.tagName === "TEXTAREA" || target?.tagName === "SELECT" || target?.isContentEditable === true;
       if (inField) return;
-      const order: BuilderMode[] = ["design", "blocks", "code", "preview", "insights"];
+      const order: BuilderMode[] = ["design", "blocks", "code", "preview"];
       const index = Number(event.key) - 1;
       if (Number.isInteger(index) && index >= 0 && index < order.length) {
         event.preventDefault();
@@ -236,6 +238,11 @@ function BuilderSession({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [paletteDrawer, inspectorDrawer]);
+
+  // Initialize adapters once per session
+  useEffect(() => {
+    initializeAdapters();
+  }, []);
 
   // M5 universal search: the platform-chrome command palette dispatches
   // context jumps (screen/component/handler) through this window event.
@@ -428,6 +435,17 @@ function BuilderSession({
     [commit],
   );
 
+  const canReorder = useCallback(
+    (componentId: string, direction: -1 | 1) => {
+      const location = locateComponent(modelRef.current, componentId);
+      if (!location) return false;
+      const siblings = location.parent ? location.parent.children! : location.screen.components;
+      const target = location.index + direction;
+      return target >= 0 && target < siblings.length;
+    },
+    [],
+  );
+
   // ---- keyboard: undo/redo, delete, escape --------------------------------------
 
   useEffect(() => {
@@ -481,6 +499,7 @@ function BuilderSession({
       removeComponent: applyRemove,
       duplicateComponent: applyDuplicate,
       reorder: applyReorder,
+      canReorder,
       // TASK 62 §27: z-order shortcuts through the SAME moveComponent op —
       // no parallel z-index system. moveComponent removes first, so "back"
       // targets siblings.length (the removal shifts the final slot by one).
@@ -631,8 +650,36 @@ function BuilderSession({
       get canRedo() {
         return history.canRedo;
       },
+      // Blockly ↔ Canonical IR sync
+      syncBlocklyToCanonical: async (screenId: string, blocklyWorkspace: Record<string, unknown>) => {
+        const blocklyAdapter = adapterRegistry.getBlocklyAdapter();
+        if (!blocklyAdapter) return null;
+        const context: AdapterContext = {
+          projectId,
+          ownerId: "", // Will be filled by the adapter if needed
+          screenId,
+          existingModel: modelRef.current,
+        };
+        // BlocklyWorkspaceHandle.serialize() returns Record<string, unknown> but adapter expects BlocklyWorkspaceSerialization
+        const result = blocklyAdapter.toCanonical(blocklyWorkspace as unknown as BlocklyWorkspaceSerialization, context);
+        if (result.data) {
+          commit(result.data);
+        }
+        return result;
+      },
+      syncCanonicalToBlockly: async (screenId: string) => {
+        const blocklyAdapter = adapterRegistry.getBlocklyAdapter();
+        if (!blocklyAdapter) return null;
+        const context: AdapterContext = {
+          projectId,
+          ownerId: "",
+          screenId,
+        };
+        const result = blocklyAdapter.fromCanonical(modelRef.current, context);
+        return result as AdapterResult<BlocklyWorkspaceSerialization> | null;
+      },
     }),
-    [applyInsertNew, applyMoveTo, applyRemove, applyDuplicate, applyReorder, commit, history],
+    [applyInsertNew, applyMoveTo, applyRemove, applyDuplicate, applyReorder, commit, history, projectId],
   );
 
   const contextValue: BuilderContextValue = useMemo(
@@ -736,7 +783,7 @@ function BuilderSession({
                   aria-label="Expand left panel"
                   title="Expand left panel"
                   onClick={() => setLeftCollapsed(false)}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
                 >
                   »
                 </button>
@@ -754,7 +801,7 @@ function BuilderSession({
                 aria-label="Collapse left panel"
                 title="Collapse left panel"
                 onClick={() => setLeftCollapsed(true)}
-                className="absolute right-1 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+                className="absolute right-1 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
               >
                 «
               </button>
@@ -773,19 +820,17 @@ function BuilderSession({
                   ) : (
                     <Palette />
                   )
-                ) : (
-                  <BlocksSidePanel />
-                )}
+                ) : null}
               </div>
             </aside>
             )
           ) : null}
 
-          {/* Center: mode surface */}
+          {/* Center: mode surface. "Blocks" is the Blockly visual editor. */}
           {mode === "design" ? (
             <BuilderCanvas />
           ) : mode === "blocks" ? (
-            <BlocksWorkspace />
+            <BlocklyBuilderMode />
           ) : mode === "preview" ? (
             <PreviewMode />
           ) : mode === "insights" ? (
@@ -807,7 +852,7 @@ function BuilderSession({
                   aria-label="Expand inspector panel"
                   title="Expand inspector panel"
                   onClick={() => setRightCollapsed(false)}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
                 >
                   «
                 </button>
@@ -825,7 +870,7 @@ function BuilderSession({
                 aria-label="Collapse inspector panel"
                 title="Collapse inspector panel"
                 onClick={() => setRightCollapsed(true)}
-                className="absolute right-1 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+                className="absolute right-1 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
               >
                 »
               </button>
@@ -862,9 +907,9 @@ function BuilderSession({
                 aria-label="Open palette panel"
                 title="Open palette panel"
                 onClick={openPaletteDrawer}
-                className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-panel text-ink shadow-[0_10px_30px_-10px_rgb(0_0_0/0.8)] transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-panel text-ink shadow-[0_10px_30px_-10px_rgb(0_0_0/0.8)] transition-colors hover:bg-surface focus-ring-violet"
               >
-                ▦
+                â–¦
               </button>
             </div>
           ) : null}
@@ -877,9 +922,9 @@ function BuilderSession({
                 aria-label="Open inspector panel"
                 title="Open inspector panel"
                 onClick={openInspectorDrawer}
-                className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-panel text-ink shadow-[0_10px_30px_-10px_rgb(0_0_0/0.8)] transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+                className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-panel text-ink shadow-[0_10px_30px_-10px_rgb(0_0_0/0.8)] transition-colors hover:bg-surface focus-ring-violet"
               >
-                ⚙
+                âš™
               </button>
             </div>
           ) : null}
@@ -907,9 +952,9 @@ function BuilderSession({
                     aria-label="Close palette drawer"
                     title="Close"
                     onClick={() => setPaletteDrawer(false)}
-                    className="flex h-7 w-7 items-center justify-center rounded text-mist hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+                    className="flex h-7 w-7 items-center justify-center rounded text-mist hover:bg-surface hover:text-ink focus-ring-violet"
                   >
-                    ✕
+                    âœ•
                   </button>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
@@ -944,9 +989,9 @@ function BuilderSession({
                     aria-label="Close inspector drawer"
                     title="Close"
                     onClick={() => setInspectorDrawer(false)}
-                    className="flex h-7 w-7 items-center justify-center rounded text-mist hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint"
+                    className="flex h-7 w-7 items-center justify-center rounded text-mist hover:bg-surface hover:text-ink focus-ring-violet"
                   >
-                    ✕
+                    âœ•
                   </button>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
@@ -1043,7 +1088,7 @@ function GameObjectsPanel() {
                     select(entity.id);
                   }}
                   aria-current={active ? "true" : undefined}
-                  className={`min-w-0 flex-1 truncate rounded px-1.5 py-1 text-left text-[12px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint ${
+                  className={`min-w-0 flex-1 truncate rounded px-1.5 py-1 text-left text-[12px] transition-colors focus-ring-violet ${
                     active ? "bg-surface-strong text-ink" : "text-fog hover:bg-surface"
                   }`}
                 >
@@ -1056,18 +1101,18 @@ function GameObjectsPanel() {
                   aria-label={`Duplicate ${label}`}
                   title="Duplicate"
                   onClick={() => actions.duplicateComponent(entity.id)}
-                  className="hidden h-6 w-6 shrink-0 items-center justify-center rounded text-mist hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint group-hover:flex"
+                  className="hidden h-6 w-6 shrink-0 items-center justify-center rounded text-mist hover:text-ink focus-ring-violet group-hover:flex"
                 >
-                  ⧉
+                  â§‰
                 </button>
                 <button
                   type="button"
                   aria-label={`Delete ${label}`}
                   title="Delete"
                   onClick={() => actions.removeComponent(entity.id)}
-                  className="hidden h-6 w-6 shrink-0 items-center justify-center rounded text-mist hover:text-rose focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-mint group-hover:flex"
+                  className="hidden h-6 w-6 shrink-0 items-center justify-center rounded text-mist hover:text-rose focus-ring-violet group-hover:flex"
                 >
-                  ✕
+                  âœ•
                 </button>
               </li>
             );
@@ -1077,3 +1122,9 @@ function GameObjectsPanel() {
     </div>
   );
 }
+
+
+
+
+
+

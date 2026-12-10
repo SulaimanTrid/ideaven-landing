@@ -1,10 +1,11 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { DropdownMenu } from "@/components/dashboard/menu";
 import { formatRelativeDate } from "@/lib/format";
 import type { ProjectSummary } from "@/types/project";
 import { engineIdentityLabel } from "@/lib/project-meta";
+import { useI18n } from "@/lib/i18n/i18n";
 import { CreationPreview, type CreationPreviewType } from "@/components/visuals/creation-preview";
 import {
   IconArchive,
@@ -15,7 +16,7 @@ import {
 } from "@/components/visuals/icons";
 
 /**
- * A library project card. The whole card opens the project; the ⋯ menu
+ * A library project card. The whole card opens the project; the â‹¯ menu
  * carries the management actions owned by the parent page.
  */
 export function ProjectCard({
@@ -34,6 +35,7 @@ export function ProjectCard({
   onDelete?: (project: ProjectSummary) => void;
 }) {
   const archived = project.status === "archived";
+  const { t } = useI18n();
   // TASK 61: every environment gets its real preview — 3D projects are no
   // longer shown with the generic app glyph.
   const previewType: CreationPreviewType =
@@ -44,7 +46,7 @@ export function ProjectCard({
       {/* Stretched link makes the whole card the open affordance. */}
       <Link
         href={`/builder/${project.id}`}
-        className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+        className="absolute inset-0 z-10 rounded-2xl focus-ring-violet"
         aria-label={`Open ${project.name}`}
       />
 
@@ -53,11 +55,11 @@ export function ProjectCard({
 
         {archived ? (
           <span className="absolute top-3 left-3 rounded-md border border-amber/30 bg-amber/10 px-2 py-0.5 text-[11px] font-medium text-amber">
-            Archived
+            {t("dash.archivedBadge")}
           </span>
         ) : project.status === "published" ? (
           <span className="absolute top-3 left-3 rounded-md border border-mint/30 bg-mint/10 px-2 py-0.5 text-[11px] font-medium text-mint">
-            Published
+            {t("dash.publishedBadge")}
           </span>
         ) : null}
       </div>
@@ -70,22 +72,22 @@ export function ProjectCard({
           {onRename || onDelete ? (
             <div className="relative z-20 -mt-1 -mr-1">
               <DropdownMenu
-                label={`Actions for ${project.name}`}
+                label={`${t("dash.actionsFor")} ${project.name}`}
                 items={[
                   ...(onRename
-                    ? [{ key: "rename", label: "Rename", icon: <IconPen size={15} />, onSelect: () => onRename(project) }]
+                    ? [{ key: "rename", label: t("dash.rename"), icon: <IconPen size={15} />, onSelect: () => onRename(project) }]
                     : []),
                   ...(onDuplicate
-                    ? [{ key: "duplicate", label: "Duplicate", icon: <IconCopy size={15} />, onSelect: () => onDuplicate(project) }]
+                    ? [{ key: "duplicate", label: t("dash.duplicate"), icon: <IconCopy size={15} />, onSelect: () => onDuplicate(project) }]
                     : []),
                   ...(archived && onRestore
-                    ? [{ key: "restore", label: "Restore", icon: <IconRestore size={15} />, onSelect: () => onRestore(project) }]
+                    ? [{ key: "restore", label: t("dash.restore"), icon: <IconRestore size={15} />, onSelect: () => onRestore(project) }]
                     : []),
                   ...(!archived && onArchive
-                    ? [{ key: "archive", label: "Archive", icon: <IconArchive size={15} />, onSelect: () => onArchive(project) }]
+                    ? [{ key: "archive", label: t("dash.archive"), icon: <IconArchive size={15} />, onSelect: () => onArchive(project) }]
                     : []),
                   ...(onDelete
-                    ? [{ key: "delete", label: "Delete", icon: <IconTrash size={15} />, danger: true, onSelect: () => onDelete(project) }]
+                    ? [{ key: "delete", label: t("dash.delete"), icon: <IconTrash size={15} />, danger: true, onSelect: () => onDelete(project) }]
                     : []),
                 ]}
               />

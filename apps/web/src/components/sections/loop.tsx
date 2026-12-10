@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { Container, SectionHeader, cn } from "@ideaven/ui";
 import { Reveal } from "@/components/reveal";
 import {
@@ -13,6 +12,7 @@ import {
   IconRun,
   IconStop,
 } from "@/components/visuals/icons";
+import { useState } from "react";
 
 const STEPS = [
   { label: "Design", Icon: IconPen, hint: "Sketch the screen" },
@@ -21,8 +21,6 @@ const STEPS = [
   { label: "Play", Icon: IconGamepad, hint: "Feel the response" },
   { label: "Iterate", Icon: IconLoop, hint: "Change one thing" },
 ] as const;
-
-const CYCLE_MS = 2600;
 
 const MENTIONS = [
   { label: "Run", desc: "try it live", Icon: IconRun },
@@ -49,7 +47,7 @@ function LoopScreen({ step }: { step: number }) {
               aria-hidden="true"
               className={cn(
                 "h-1.5 w-1.5 rounded-full",
-                step === 3 ? "bg-mint anim-pulse-dot" : "bg-sky anim-pulse-dot",
+                step === 3 ? "bg-mint" : "bg-sky",
               )}
             />
             {step === 3 ? "Playing" : "Running"}
@@ -136,7 +134,7 @@ function LoopScreen({ step }: { step: number }) {
         {step === 4 ? (
           <p className="mt-4 flex items-center gap-2 text-[12px] text-mist">
             <IconLoop size={13} className="text-violet" />
-            Tweak the question — then run it again.
+            Tweak the question: then run it again.
           </p>
         ) : null}
       </div>
@@ -145,39 +143,12 @@ function LoopScreen({ step }: { step: number }) {
 }
 
 export function LoopSection() {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
   const [step, setStep] = useState(0);
-  const reducedMotion = useRef(false);
-
-  useEffect(() => {
-    const el = rootRef.current;
-    if (!el) return;
-    reducedMotion.current = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
-    const observer = new IntersectionObserver(
-      (entries) => setVisible(entries[0]?.isIntersecting ?? false),
-      { threshold: 0.35 },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (!visible || reducedMotion.current) return;
-    const id = window.setInterval(
-      () => setStep((current) => (current + 1) % STEPS.length),
-      CYCLE_MS,
-    );
-    return () => window.clearInterval(id);
-  }, [visible]);
 
   return (
     <section
       aria-labelledby="loop-title"
       className="py-24 sm:py-32"
-      ref={rootRef}
     >
       <Container>
         <Reveal>
@@ -185,7 +156,7 @@ export function LoopSection() {
             index="07"
             kicker="Live creation loop"
             title={<span id="loop-title">Build. Run. See it come alive.</span>}
-            lead="The distance between an idea and a running creation should be one keystroke — not a build pipeline."
+            lead="The distance between an idea and a running creation should be one keystroke: not a build pipeline."
           />
         </Reveal>
 
@@ -211,14 +182,6 @@ export function LoopSection() {
                     <span className="font-mono text-[9.5px] tracking-[0.12em] uppercase sm:text-[10px]">
                       {stepDef.label}
                     </span>
-                    {active && !reducedMotion.current ? (
-                      <span
-                        key={`${step}-${visible}`}
-                        aria-hidden="true"
-                        className="anim-progress-x absolute inset-x-3 bottom-1 h-[2px] rounded-full bg-violet"
-                        style={{ animationDuration: `${CYCLE_MS}ms` }}
-                      />
-                    ) : null}
                   </button>
                   {index < STEPS.length - 1 ? (
                     <IconArrowRight

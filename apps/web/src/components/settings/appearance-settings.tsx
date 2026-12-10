@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useTheme, type ThemePreference } from "@/theme/theme-provider";
 import { cn } from "@ideaven/ui";
@@ -49,7 +49,7 @@ export function AppearanceSettings() {
                 onClick={() => setTheme(option.value)}
                 aria-pressed={active}
                 className={cn(
-                  "h-full w-full rounded-xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint",
+                  "h-full w-full rounded-xl border p-4 text-left transition-colors focus-ring-violet",
                   active ? "border-violet bg-violet/10" : "border-line bg-panel hover:border-violet/40",
                 )}
               >

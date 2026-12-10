@@ -21,7 +21,7 @@
  * Pure functions: (camera, meshes, canvas size) → draw calls. No state.
  */
 
-export type Geometry3D = "cube" | "sphere" | "plane";
+export type Geometry3D = "cube" | "sphere" | "plane" | "model";
 
 export interface Mesh3D {
   id: string;
@@ -35,6 +35,9 @@ export interface Mesh3D {
    * the hierarchy evaluation. When present it replaces the local
    * position/rotation/scale in meshFaces — the renderer never mutates it. */
   matrix?: number[];
+  /** TASK 58: skinned mesh data for model3d animation. */
+  vertices?: number[];
+  indices?: number[];
 }
 
 // ---- mat4 (column-major, only what the renderer + hierarchy need) --------------
@@ -334,6 +337,20 @@ export function meshFaces(mesh: Mesh3D): Face3D[] {
     // One unit quad on the XZ plane (up-facing).
     const quad: [number, number, number][] = [[0, 0, 0.5], [1, 0, 0.5], [1, 0, -0.5], [0, 0, -0.5]];
     emit(quad.map(([x, y, z]) => [x - 0.5, y, z] as [number, number, number]));
+  } else if (mesh.kind === "model" && mesh.vertices && mesh.indices) {
+    // Skinned mesh: vertices are already in world space (skinned), just transform by mesh matrix
+    const verts = mesh.vertices;
+    const idx = mesh.indices;
+    for (let i = 0; i < idx.length; i += 3) {
+      const i0 = (idx[i] ?? 0) * 3;
+      const i1 = (idx[i + 1] ?? 0) * 3;
+      const i2 = (idx[i + 2] ?? 0) * 3;
+      emit([
+        [verts[i0] ?? 0, verts[i0 + 1] ?? 0, verts[i0 + 2] ?? 0],
+        [verts[i1] ?? 0, verts[i1 + 1] ?? 0, verts[i1 + 2] ?? 0],
+        [verts[i2] ?? 0, verts[i2 + 1] ?? 0, verts[i2 + 2] ?? 0],
+      ]);
+    }
   }
   return faces;
 }

@@ -147,7 +147,7 @@ export function Creations() {
             index="06"
             kicker="What you can create"
             title={<span id="creations-title">Make something you can actually use.</span>}
-            lead="Games and apps are first-class citizens in Ideaven — the same blocks, the same code, the same runtime."
+            lead="Games and apps are first-class citizens in Ideaven: the same blocks, the same code, the same runtime."
           />
         </Reveal>
 
@@ -166,7 +166,7 @@ export function Creations() {
                   </Chip>
                 </div>
                 <p className="mt-2 text-sm leading-6 text-fog">
-                  Platformers, puzzles, arcade rounds, little simulations —
+                  Platformers, puzzles, arcade rounds, little simulations:
                   anything with a loop and some physics.
                 </p>
                 <KindChips kinds={GAME_KINDS} />

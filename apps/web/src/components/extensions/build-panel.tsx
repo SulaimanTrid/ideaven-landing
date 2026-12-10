@@ -47,7 +47,7 @@ const stateIndex = (state?: BuildState) =>
 const EXPLAIN: Record<string, { title: string; body: string; tab?: "manifest" | "source" }> = {
   validating: {
     title: "Manifest validation failed.",
-    body: "The manifest is the JSON contract (format, components, blocks). Open the Manifest tab — the JSON must parse and every id must be unique. Source code never belongs here.",
+    body: "The manifest is the JSON contract (format, components, blocks). Open the Manifest tab. The JSON must parse and every id must be unique. Source code never belongs here.",
     tab: "manifest",
   },
   "source-validation": {
@@ -57,17 +57,17 @@ const EXPLAIN: Record<string, { title: string; body: string; tab?: "manifest" | 
   },
   "resolving-dependencies": {
     title: "Dependency resolution failed.",
-    body: "The manifest references another extension that is not published (or not at the requested version). Only published extensions exist in the registry — publish the dependency first or remove it from the manifest.",
+    body: "The manifest references another extension that is not published (or not at the requested version). Only published extensions exist in the registry. Publish the dependency first or remove it from the manifest.",
     tab: "manifest",
   },
   compiling: {
     title: "Source compilation failed.",
-    body: "The authored source did not pass the structural compile: unbalanced braces/brackets/quotes, or Java-like source without a package or type declaration. Open the Source tab — the error line tells you where.",
+    body: "The authored source did not pass the structural compile: unbalanced braces/brackets/quotes, or Java-like source without a package or type declaration. Open the Source tab. The error line tells you where.",
     tab: "source",
   },
   packaging: {
     title: "Packaging failed.",
-    body: "The AIX archive could not be assembled from the validated inputs. This is rare — retry, and if it persists check the docs size (max 64 KB).",
+    body: "The AIX archive could not be assembled from the validated inputs. This is rare. Retry, and if it persists check the docs size (max 64 KB).",
   },
   verifying: {
     title: "Package verification failed.",
@@ -84,20 +84,20 @@ const EXPLAIN: Record<string, { title: string; body: string; tab?: "manifest" | 
 };
 
 function formatBytes(size?: number): string {
-  if (!size || size <= 0) return "—";
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / (1024 * 1024)).toFixed(2)} MB`;
+if (!size || size <= 0) return "N/A";
+if (size < 1024) return `${size} B`;
+if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+return `${(size / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function formatTime(iso?: string): string {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString(undefined, {
-    year: "numeric", month: "short", day: "numeric",
-    hour: "2-digit", minute: "2-digit",
-  });
+if (!iso) return "N/A";
+const date = new Date(iso);
+if (Number.isNaN(date.getTime())) return "N/A";
+return date.toLocaleString(undefined, {
+year: "numeric", month: "short", day: "numeric",
+hour: "2-digit", minute: "2-digit",
+});
 }
 
 export interface BuildPanelProps {
@@ -269,7 +269,7 @@ export function BuildPanel({
       const res = await extensionApi.fix(id, lastBuildIdRef.current);
       setProposal(res.fix);
       if (!res.fix.valid) {
-        setNotice("The AI proposal did not pass validation — it is shown for review only and cannot be applied.");
+        setNotice("The AI proposal did not pass validation. It is shown for review only and cannot be applied.");
       }
     } catch (err) {
       if (err instanceof ApiError && err.code === AI_INSUFFICIENT_CREDITS) {
@@ -313,7 +313,7 @@ export function BuildPanel({
       await onApplyFix(applied.target, applied.previous);
       setApplied(null);
       setProposal(null);
-      setNotice("Fix undone — the previous content is back.");
+      setNotice("Fix undone. The previous content is back.");
     } catch (err) {
       setNotice(err instanceof ApiError ? err.message : "Could not undo.");
     }
@@ -669,7 +669,7 @@ export function BuildPanel({
         {history === null ? (
           <p className="mt-3 text-[12.5px] text-fog">Loading build history…</p>
         ) : history.length === 0 ? (
-          <p className="mt-3 text-[12.5px] text-fog">No builds yet — run the first one above.</p>
+          <p className="mt-3 text-[12.5px] text-fog">No builds yet. Run the first one above.</p>
         ) : (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[640px] border-collapse text-left">
@@ -704,9 +704,9 @@ export function BuildPanel({
                       </span>
                     </td>
                     <td className="py-2.5 pr-3 font-mono text-[12px] text-fog">{formatBytes(record.size)}</td>
-                    <td className="py-2.5 pr-3 font-mono text-[11.5px] text-mist" title={record.checksum || undefined}>
-                      {record.checksum ? `${record.checksum.slice(0, 10)}…` : "—"}
-                    </td>
+<td className="py-2.5 pr-3 font-mono text-[11.5px] text-mist" title={record.checksum || undefined}>
+{record.checksum ? `${record.checksum.slice(0, 10)}…` : "N/A"}
+</td>
                     <td className="py-2.5 text-right">
                       {record.status === "success" && record.checksum ? (
                         <a

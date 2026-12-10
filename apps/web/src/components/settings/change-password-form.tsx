@@ -57,7 +57,7 @@ export function ChangePasswordForm() {
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
       {saved ? (
         <FormAlert tone="success">
-          Password updated. Other devices have been signed out — this one stays signed in.
+          Password updated. Other devices have been signed out. This one stays signed in.
         </FormAlert>
       ) : null}
 

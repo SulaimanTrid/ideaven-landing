@@ -1,17 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Sora } from "next/font/google";
+import { Geist, Sora } from "next/font/google";
 import Script from "next/script";
 import { AuthProvider } from "@/auth/auth-provider";
 import { ThemeProvider, THEME_BOOTSTRAP_SCRIPT } from "@/theme/theme-provider";
 import { I18nProvider } from "@/lib/i18n/i18n";
-import { SiteHeader } from "@/components/nav/site-header";
-import { FooterGate } from "@/components/footer/footer-gate";
-import { SiteFooter } from "@/components/footer/site-footer";
+import { RootLayoutClient } from "./layout-client";
 import "./globals.css";
 
 const sora = Sora({
   subsets: ["latin"],
   variable: "--font-sora",
+  display: "swap",
+});
+
+const geist = Geist({
+  subsets: ["latin"],
+  variable: "--font-geist",
   display: "swap",
 });
 
@@ -23,8 +27,8 @@ const siteDescription =
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Ideaven — Build it your way",
-    template: "%s — Ideaven",
+    default: "Ideaven: Build it your way",
+    template: "%s | Ideaven",
   },
   description: siteDescription,
   applicationName: "Ideaven",
@@ -32,7 +36,7 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   openGraph: {
-    title: "Ideaven — Build it your way",
+    title: "Ideaven: Build it your way",
     description: siteDescription,
     type: "website",
     siteName: "Ideaven",
@@ -42,13 +46,13 @@ export const metadata: Metadata = {
         url: "/og-image.png",
         width: 1200,
         height: 630,
-        alt: "Ideaven — blocks, code, and a live preview side by side. Build it your way.",
+        alt: "Ideaven: blocks, code, and a live preview side by side. Build it your way.",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Ideaven — Build it your way",
+    title: "Ideaven: Build it your way",
     description: siteDescription,
   },
 };
@@ -64,7 +68,7 @@ export default function RootLayout({
     // suppressHydrationWarning: the js-flag script below adds a class to
     // <html> before hydration on purpose, so that attribute is expected to
     // differ from the server render. Children still hydrate strictly.
-    <html lang="en" className={sora.variable} suppressHydrationWarning>
+    <html lang="en" className={`${sora.variable} ${geist.variable}`} suppressHydrationWarning>
       <body className="min-h-dvh bg-canvas font-sans text-ink antialiased">
         {/* Flags JS availability so CSS can pre-hide scroll reveals safely. */}
         <Script id="js-flag" strategy="beforeInteractive">
@@ -80,11 +84,7 @@ export default function RootLayout({
         <ThemeProvider>
           <AuthProvider>
           <I18nProvider>
-            <SiteHeader />
-            <main id="main">{children}</main>
-            <FooterGate>
-              <SiteFooter />
-            </FooterGate>
+            <RootLayoutClient>{children}</RootLayoutClient>
           </I18nProvider>
           </AuthProvider>
         </ThemeProvider>

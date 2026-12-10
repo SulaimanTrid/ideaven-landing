@@ -69,9 +69,10 @@ check("A3: the workspace context breadcrumb reads project / engine / mode",
   ((await page.locator("[data-workspace-context]").getAttribute("aria-label")) ?? "").toLowerCase().includes("design"));
 
 await page.locator('[data-mode-tab="blocks"]').click();
-await page.waitForTimeout(700);
-check("A4: Blocks tab opens the blocks workspace",
-  (await page.locator("text=Blocks for").count()) >= 1 || (await page.locator("text=Scene logic for").count()) >= 1);
+await page.waitForTimeout(1200);
+check("A4: Blocks tab opens the Blockly workspace",
+  (await page.locator('[data-mode-tab="blocks"][aria-current="page"]').count()) === 1 &&
+  (await page.locator(".blocklyMainBackground").first().isVisible().catch(() => false)));
 await page.locator('[data-mode-tab="code"]').click();
 await page.waitForTimeout(400);
 const monacoReady = await page.waitForSelector(".monaco-editor", { timeout: 8000 }).then(() => true).catch(() => false);
@@ -82,10 +83,13 @@ await page.waitForTimeout(700);
 check("A6: Preview tab opens the runtime surface",
   (await page.locator('[aria-label="Device preset"]').isVisible()) === true &&
   (await page.locator('[aria-label="Viewport scale"]').isVisible()) === true);
-await page.locator('[data-mode-tab="insights"]').click();
-await page.waitForTimeout(700);
-check("A7: Insights stays reachable as the LAST tab",
-  (await page.locator('[data-mode-tab="insights"][aria-current="page"]').count()) === 1);
+await page.locator('[data-mode-tab="blocks"]').click();
+await page.waitForTimeout(800);
+check("A7: Blocks mode exposes the Visual/Code/Preview/Build view strip",
+  (await page.locator('button', { hasText: /^Visual$/ }).count()) >= 1 &&
+  (await page.locator('button', { hasText: /^Code$/ }).count()) >= 1 &&
+  (await page.locator('button', { hasText: /^Preview$/ }).count()) >= 1 &&
+  (await page.locator('button', { hasText: /^Build$/ }).count()) >= 1);
 await page.locator('[data-mode-tab="design"]').click();
 await page.waitForTimeout(500);
 
@@ -264,44 +268,23 @@ await page.waitForTimeout(1200);
 await page.locator('[data-mode-tab="blocks"]').click();
 await page.waitForTimeout(900);
 {
-  // Blocks: palette rail scrolls; empty-state hint present; pan + zoom real.
-  const rail = page.locator("aside .overflow-y-auto").last();
-  await rail.evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  await page.waitForTimeout(200);
-  check("E2: the blocks palette rail scrolls independently",
-    (await rail.evaluate((el) => el.scrollTop > 0)) === true);
-  check("E3: the blocks empty state carries the beginner hint",
-    (await page.locator("[data-blocks-hint]").count()) === 1);
-  // Pan: PLAIN WHEEL over the canvas pans vertically (blocks-canvas onWheel:
-  // ctrl+wheel zooms, plain wheel pans) — real canvas pan, page never moves.
-  const canvasBox = await page.locator("[data-dz='park']").boundingBox();
-  const centerX = canvasBox.x + Math.min(canvasBox.width / 2, 700);
-  const centerY = canvasBox.y + Math.min(canvasBox.height / 2, 300);
-  // The canvas view container is the transformed ANCESTOR of the park plane.
-  const viewTransform = () => page.evaluate(() => {
-    const plane = document.querySelector("[data-dz='park']");
-    let node = plane?.parentElement;
-    while (node && !node.style.transform.includes("translate")) node = node.parentElement;
-    return node ? node.style.transform : "";
-  });
-  const worldBefore = await viewTransform();
-  await page.mouse.move(centerX, centerY);
-  await page.mouse.wheel(0, 260);
-  await page.waitForTimeout(300);
-  const worldAfter = await viewTransform();
-  check("E4: wheel over the blocks canvas PANS the view (transform changed)",
-    worldBefore !== worldAfter, `${worldBefore} → ${worldAfter}`);
-  // Zoom: ctrl+wheel over the canvas.
-  const zoomBefore = await viewTransform();
-  await page.keyboard.down("Control");
-  await page.mouse.wheel(0, -240);
-  await page.keyboard.up("Control");
-  await page.waitForTimeout(300);
-  const zoomAfter = await viewTransform();
-  check("E5: ctrl+wheel ZOOMS the blocks canvas",
-    zoomBefore !== zoomAfter, `${zoomBefore} → ${zoomAfter}`);
+  // Blocks: a real Blockly surface with its own chrome; wheel/pan never
+  // scrolls the page, and selecting a category reveals real flyout blocks.
+  check("E2: Blocks mode shows real Blockly chrome (zoom controls + trashcan)",
+    (await page.locator(".blocklyZoom").count()) >= 1 &&
+    (await page.locator(".blocklyTrash").count()) >= 1);
+  const box = await page.locator(".blocklyMainBackground").first().boundingBox().catch(() => null);
+  if (box) {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 260);
+    await page.waitForTimeout(300);
+  }
   const pageScroll = await page.evaluate(() => document.scrollingElement.scrollTop);
-  check("E6: blocks pan/zoom never scrolls the PAGE", pageScroll === 0);
+  check("E3: wheeling over the Blockly canvas never scrolls the page", pageScroll === 0, `pageY=${pageScroll}`);
+  await page.locator(".blocklyToolboxCategory", { hasText: "Logic" }).first().click().catch(() => {});
+  await page.waitForTimeout(300);
+  const flyoutBlocks = await page.locator(".blocklyFlyout .blocklyBlockCanvas").count().catch(() => 0);
+  check("E4: selecting a Blockly category reveals real blocks in the flyout", flyoutBlocks >= 1, `blocks=${flyoutBlocks}`);
 }
 await page.locator('[data-mode-tab="preview"]').click();
 await page.waitForTimeout(900);

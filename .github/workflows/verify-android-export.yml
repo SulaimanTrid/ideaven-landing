@@ -1,0 +1,308 @@
+name: verify-android-export
+
+# This workflow verifies that the IDEAVEN Android export produces a valid,
+# buildable Gradle project that can generate a genuine debug APK.
+# It uses the production WriteAndroidProject implementation to generate
+# a test project, verifies the embedded Gradle Wrapper, and builds the APK.
+
+on:
+  workflow_dispatch: {}
+  pull_request:
+    paths:
+      - 'apps/api/go.mod'
+      - 'apps/api/go.sum'
+      - 'apps/api/internal/project/**'
+      - 'apps/api/cmd/verify-android-export/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'apps/web/package.json'
+      - '.github/workflows/verify-android-export.yml'
+  push:
+    branches:
+      - wip/ideaven-checkpoint
+    paths:
+      - 'apps/api/go.mod'
+      - 'apps/api/go.sum'
+      - 'apps/api/internal/project/**'
+      - 'apps/api/cmd/verify-android-export/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'apps/web/package.json'
+      - '.github/workflows/verify-android-export.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-android-export-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-export-verification:
+    name: Android Export Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      # --- Checkout ---
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # --- Setup Go (version pinned by apps/api/go.mod) ---
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'apps/api/go.mod'
+          cache: true
+          cache-dependency-path: 'apps/api/go.sum'
+
+      # --- Setup Java 17 ---
+      # No `cache: gradle` here: setup-gradle below owns Gradle User Home caching.
+      - name: Setup JDK 17 (Temurin)
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # --- Setup Android SDK ---
+      # android-actions/setup-android@v4 only accepts `packages` and
+      # `cmdline-tools-version` (a long version number); the v3-era
+      # api-level/ndk-version/emulator inputs are ignored by v4.
+      # The generated project targets compileSdk/targetSdk 34 and contains
+      # no native code, so no NDK package is required. Installing the
+      # cmdline-tools also provides `apkanalyzer` on PATH.
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+
+      # --- Setup Gradle (caching + init scripts; no wrapper at repo root) ---
+      # The generated project's own ./gradlew downloads Gradle 8.7 and
+      # verifies its distributionSha256Sum at build time.
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
+
+      # --- Build verification tool ---
+      - name: Build verify-android-export tool
+        run: |
+          cd apps/api
+          go build -o verify-android-export ./cmd/verify-android-export
+
+      # --- Run verification (generates project, verifies wrapper) ---
+      # When OUTPUT_DIR is set the tool preserves the extracted project at
+      # $OUTPUT_DIR/android-project so the Gradle build step below can
+      # build it (including the fixture asset at
+      # app/src/main/assets/test-ima-test-image.png).
+      - name: Run Android export verification
+        id: verify
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/artifacts
+        run: |
+          mkdir -p "$OUTPUT_DIR"
+          cd apps/api
+          ./verify-android-export
+
+      # --- Build the debug APK from the generated project ---
+      - name: Build debug APK
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/artifacts
+        run: |
+          PROJECT_DIR="$OUTPUT_DIR/android-project"
+          if [ ! -f "$PROJECT_DIR/gradlew" ]; then
+            echo "::error::Generated Android project not found at $PROJECT_DIR (gradlew missing)"
+            exit 1
+          fi
+          if [ -z "${ANDROID_SDK_ROOT:-}" ] && [ -z "${ANDROID_HOME:-}" ] && [ -d /usr/local/lib/android/sdk ]; then
+            export ANDROID_SDK_ROOT=/usr/local/lib/android/sdk
+          fi
+          chmod +x "$PROJECT_DIR/gradlew"
+          cd "$PROJECT_DIR"
+          ./gradlew --version --no-daemon
+          ./gradlew assembleDebug --no-daemon
+          APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK_SRC" ]; then
+            echo "::error::Debug APK not produced at $PROJECT_DIR/$APK_SRC"
+            exit 1
+          fi
+          cp "$APK_SRC" "$OUTPUT_DIR/app-debug.apk"
+          echo "Debug APK built: $APK_SRC"
+
+      # --- Verify APK: application ID (apkanalyzer) + bundled PNG asset (SHA256) ---
+      - name: Verify APK artifact
+        id: verify-apk
+        env:
+          OUTPUT_DIR: ${{ runner.temp }}/artifacts
+        run: |
+          APK_PATH="$OUTPUT_DIR/app-debug.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::APK not found at $APK_PATH"
+            exit 1
+          fi
+
+          SIZE=$(stat -c%s "$APK_PATH")
+          if [ "$SIZE" -eq 0 ]; then
+            echo "::error::APK is empty"
+            exit 1
+          fi
+
+          SHA256=$(sha256sum "$APK_PATH" | cut -d' ' -f1)
+          echo "APK verified:"
+          echo "  Path: $APK_PATH"
+          echo "  Size: $SIZE bytes"
+          echo "  SHA256: $SHA256"
+
+          # Application ID via Android SDK APK Analyzer. APK manifests are
+          # binary XML, so grepping AndroidManifest.xml is unreliable.
+          APKANALYZER=""
+          if command -v apkanalyzer >/dev/null 2>&1; then
+            APKANALYZER="$(command -v apkanalyzer)"
+          else
+            for CANDIDATE in \
+              "${ANDROID_SDK_ROOT:-}/cmdline-tools/"*/bin/apkanalyzer \
+              "${ANDROID_HOME:-}/cmdline-tools/"*/bin/apkanalyzer \
+              "$HOME/.android/sdk/cmdline-tools/"*/bin/apkanalyzer \
+              /usr/local/lib/android/sdk/cmdline-tools/*/bin/apkanalyzer; do
+              if [ -x "$CANDIDATE" ]; then
+                APKANALYZER="$CANDIDATE"
+                break
+              fi
+            done
+          fi
+          if [ -z "$APKANALYZER" ]; then
+            echo "::error::apkanalyzer not found (expected from Android SDK cmdline-tools)"
+            exit 1
+          fi
+          echo "  APK Analyzer: $APKANALYZER"
+
+          EXPECTED_APP_ID="dev.ideaven.export.testexportproject"
+          APP_ID="$("$APKANALYZER" manifest application-id "$APK_PATH" | tr -d '[:space:]')"
+          if [ "$APP_ID" != "$EXPECTED_APP_ID" ]; then
+            echo "::error::Application ID mismatch: expected '$EXPECTED_APP_ID', apkanalyzer reported '$APP_ID'"
+            exit 1
+          fi
+          echo "  Application ID: $APP_ID (verified via apkanalyzer)"
+
+          # Required bundled PNG asset. packageAndroidAssets names the
+          # fixture file app/src/main/assets/test-ima-test-image.png
+          # (first 8 chars of asset ID "test-image" + original filename),
+          # which AGP packages into the APK as assets/test-ima-test-image.png.
+          EXPECTED_APK_ASSET="assets/test-ima-test-image.png"
+          FIXTURE_ASSET="$OUTPUT_DIR/android-project/app/src/main/assets/test-ima-test-image.png"
+          if [ ! -f "$FIXTURE_ASSET" ]; then
+            echo "::error::Fixture asset missing from generated project: $FIXTURE_ASSET"
+            exit 1
+          fi
+          if ! unzip -Z1 "$APK_PATH" | grep -Fxq "$EXPECTED_APK_ASSET"; then
+            echo "::error::Required bundled asset '$EXPECTED_APK_ASSET' not found in APK entries:"
+            unzip -Z1 "$APK_PATH" | grep -i '\.png$' || true
+            exit 1
+          fi
+          EXPECTED_ASSET_SHA256=$(sha256sum "$FIXTURE_ASSET" | cut -d' ' -f1)
+          ACTUAL_ASSET_SHA256=$(unzip -p "$APK_PATH" "$EXPECTED_APK_ASSET" | sha256sum | cut -d' ' -f1)
+          if [ "$EXPECTED_ASSET_SHA256" != "$ACTUAL_ASSET_SHA256" ]; then
+            echo "::error::Bundled asset SHA256 mismatch for '$EXPECTED_APK_ASSET': fixture=$EXPECTED_ASSET_SHA256 apk=$ACTUAL_ASSET_SHA256"
+            exit 1
+          fi
+          echo "  Bundled asset: $EXPECTED_APK_ASSET (SHA256 verified: $ACTUAL_ASSET_SHA256)"
+
+          # Set outputs for summary
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "app_id=$APP_ID" >> "$GITHUB_OUTPUT"
+          echo "asset_path=$EXPECTED_APK_ASSET" >> "$GITHUB_OUTPUT"
+          echo "asset_sha256=$ACTUAL_ASSET_SHA256" >> "$GITHUB_OUTPUT"
+
+      # --- Upload APK as artifact ---
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: ${{ runner.temp }}/artifacts/app-debug.apk
+          retention-days: 30
+          compression-level: 6
+          if-no-files-found: error
+
+      # --- Print summary ---
+      - name: Build summary
+        run: |
+          echo "=== ANDROID EXPORT VERIFICATION SUMMARY ==="
+          echo "Status: SUCCESS"
+          echo "APK: ${{ steps.verify-apk.outputs.apk_path }}"
+          echo "Size: ${{ steps.verify-apk.outputs.apk_size }} bytes"
+          echo "SHA256: ${{ steps.verify-apk.outputs.apk_sha256 }}"
+          echo "Application ID: ${{ steps.verify-apk.outputs.app_id }}"
+          echo "Bundled asset: ${{ steps.verify-apk.outputs.asset_path }}"
+          echo "Bundled asset SHA256: ${{ steps.verify-apk.outputs.asset_sha256 }}"
+          echo "Gradle: 8.7 (wrapper distribution checksum verified by ./gradlew)"
+          echo "AGP: 8.5.2"
+          echo "JDK: Temurin 17"
+          echo "Android SDK: API 34 (platforms;android-34, build-tools;34.0.0)"
+          echo "==========================================="
+
+  # --- Regression tests (independent of the Android job: external Gradle
+  # or Android SDK download failures must not block Go/frontend regression) ---
+  regression-tests:
+    name: Regression Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: 'apps/api/go.mod'
+          cache: true
+          cache-dependency-path: 'apps/api/go.sum'
+
+      # pnpm must be installed before actions/setup-node's pnpm cache can run.
+      # Exact version from the root package.json `packageManager` field.
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: "11.22.0"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+          cache-dependency-path: 'pnpm-lock.yaml'
+
+      # Install from the workspace root (pnpm-lock.yaml lives at the root).
+      - name: Install pnpm dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Go tests
+        run: |
+          cd apps/api
+          go test -count=1 ./...
+
+      - name: Run Go vet
+        run: |
+          cd apps/api
+          go vet ./...
+
+      - name: Run Go build
+        run: |
+          cd apps/api
+          go build ./...
+
+      - name: Run frontend tests
+        run: |
+          cd apps/web
+          pnpm test
+
+      - name: Build frontend
+        run: |
+          cd apps/web
+          pnpm build

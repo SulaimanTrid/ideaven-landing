@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { useTheme, type ThemePreference } from "@/theme/theme-provider";
@@ -24,7 +24,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
       onClick={() => setTheme(next)}
       title={`${label} — click for ${next === "light" ? "Light" : next === "dark" ? "Dark" : "System"}`}
       aria-label={`Theme: ${label}. Activate to switch to ${next === "light" ? "Light" : next === "dark" ? "Dark" : "System"} theme.`}
-      className="flex h-9 items-center gap-1.5 rounded-lg border border-line px-2.5 text-mist transition-colors hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+      className="flex h-9 items-center gap-1.5 rounded-lg border border-line px-2.5 text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
     >
       {current === "light" ? (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true">

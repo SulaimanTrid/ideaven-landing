@@ -96,7 +96,7 @@ export function ProjectMap() {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search the map…"
             aria-label="Search project map"
-            className="h-8 w-full rounded-md border border-line bg-panel px-2 text-[12px] text-ink placeholder:text-mist focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="h-8 w-full rounded-md border border-line bg-panel px-2 text-[12px] text-ink placeholder:text-mist focus-ring-violet"
           />
           <div className="flex flex-wrap gap-1" role="group" aria-label="Filter node types">
             {ALL_KINDS.map((kind) => {
@@ -114,7 +114,7 @@ export function ProjectMap() {
                       return next;
                     })
                   }
-                  className={`rounded-full border px-2 py-0.5 text-[10.5px] capitalize transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mint ${
+                  className={`rounded-full border px-2 py-0.5 text-[10.5px] capitalize transition-colors focus-ring-violet ${
                     active ? "text-ink" : "text-mist hover:text-fog"
                   }`}
                   style={{ borderColor: active ? KIND_COLOR[kind] : undefined }}
@@ -328,7 +328,7 @@ function MapRow({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mint",
+        "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left transition-colors hover:bg-surface focus-ring-violet",
         active && "bg-surface ring-1 ring-line",
       )}
       style={{ marginLeft: indent * 14 }}
@@ -362,7 +362,7 @@ function RelationshipRow({ node, onSelect }: { node: GraphNode; onSelect: () => 
       <button
         type="button"
         onClick={jump}
-        className="flex w-full items-center gap-2 rounded-md border border-line px-2 py-1.5 text-left transition-colors hover:border-violet/40 hover:bg-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-mint"
+        className="flex w-full items-center gap-2 rounded-md border border-line px-2 py-1.5 text-left transition-colors hover:border-violet/40 hover:bg-surface focus-ring-violet"
       >
         <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: KIND_COLOR[node.kind] }} />
         <span className="min-w-0 truncate text-[12px] text-fog">{node.label}</span>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ButtonLink } from "@ideaven/ui";
+import { IconCheck } from "@/components/visuals/icons";
 import { API_BASE_URL, type CreditPackage } from "@/lib/api";
 
 /**
@@ -12,8 +13,8 @@ import { API_BASE_URL, type CreditPackage } from "@/lib/api";
  */
 
 export const metadata: Metadata = {
-  title: "Pricing — Ideaven",
-  description: "A real free tier. Credit packs arrive with the payment integration — nothing is sold that cannot be delivered yet.",
+title: "Pricing",
+description: "A real free tier. Credit packs arrive with the payment integration. Nothing is sold that cannot be delivered yet.",
 };
 
 const FREE_PER_DAY = 20;
@@ -82,32 +83,32 @@ export default async function PricingPage() {
         <p className="mt-2 text-sm leading-6 text-fog">
           <strong className="text-ink">{FREE_PER_DAY} AI commands every day</strong>, per
           account. The allowance resets at local midnight and is computed from
-          the usage ledger itself — a failed or interrupted AI request never
+          the usage ledger itself: a failed or interrupted AI request never
           consumes it. Past the daily allowance, pack credits (once available)
           would be drawn instead.
         </p>
         <ul className="mt-4 grid max-w-xl grid-cols-1 gap-2 text-[13px] text-fog sm:grid-cols-2">
-          <li>✓ Unlimited projects &amp; screens</li>
-          <li>✓ Unlimited Design/Blocks/Code editing</li>
-          <li>✓ Unlimited preview &amp; publishing</li>
-          <li>✓ HTML + Android export</li>
-          <li>✓ Version history (20 snapshots per project)</li>
-          <li>✓ Community gallery &amp; remixing</li>
+          <li><IconCheck size={12} className="mr-1.5 text-mint" /> Unlimited projects &amp; screens</li>
+          <li><IconCheck size={12} className="mr-1.5 text-mint" /> Unlimited Design/Blocks/Code editing</li>
+          <li><IconCheck size={12} className="mr-1.5 text-mint" /> Unlimited preview &amp; publishing</li>
+          <li><IconCheck size={12} className="mr-1.5 text-mint" /> HTML + Android export</li>
+          <li><IconCheck size={12} className="mr-1.5 text-mint" /> Version history (20 snapshots per project)</li>
+          <li><IconCheck size={12} className="mr-1.5 text-mint" /> Community gallery &amp; remixing</li>
         </ul>
       </section>
 
       <section className="mt-10">
         <h2 className="text-lg font-semibold text-ink">
-          {pricing?.purchaseAvailable ? "Credit packs" : "Credit packs — designed, not yet sold"}
+          {pricing?.purchaseAvailable ? "Credit packs" : "Credit packs: designed, not yet sold"}
         </h2>
         <p className="mt-2 max-w-xl text-[13.5px] leading-6 text-fog">
           {pricing?.purchaseAvailable
-            ? "Buy credits as one-time packs — no subscription. When an AI action runs out of credits, the builder offers these packs in place so you can continue right away."
-            : "These are the configured packs, served by the same API that powers the builder's contextual purchase modal. The credit ledger behind them already works end to end (awards, expiry, per-day draw tracking, purchase records), but the payment provider is not integrated yet — so nothing is for sale on this page. When the integration ships, these cards become live checkouts and this note disappears."}
+            ? "Buy credits as one-time packs: no subscription. When an AI action runs out of credits, the builder offers these packs in place so you can continue right away."
+            : "These are the configured packs, served by the same API that powers the builder's contextual purchase modal. The credit ledger behind them already works end to end (awards, expiry, per-day draw tracking, purchase records), but the payment provider is not integrated yet: so nothing is for sale on this page. When the integration ships, these cards become live checkouts and this note disappears."}
         </p>
         {pricing === null ? (
           <p className="mt-6 rounded-xl border border-line bg-card px-4 py-3 text-[13px] text-fog">
-            The pack list is temporarily unavailable — it comes live from the
+            The pack list is temporarily unavailable: it comes live from the
             Ideaven service. Please check back shortly.
           </p>
         ) : (
@@ -117,12 +118,12 @@ export default async function PricingPage() {
                 <h3 className="text-[15px] font-semibold text-ink">{pkg.name}</h3>
                 <p className="mt-2 text-2xl font-semibold text-violet">{pkg.credits.toLocaleString("en-US")} credits</p>
                 <p className="mt-1 text-[13px] text-fog">
-                  {formatPrice(pkg.price, pkg.currency)} — {pkg.tagline}
+                  {formatPrice(pkg.price, pkg.currency)}: {pkg.tagline}
                 </p>
                 <span className="mt-auto pt-4 text-[11.5px] text-mist">
                   {pricing.purchaseAvailable
-                    ? `Buy in the builder — ${formatPerCredit(pkg.price, pkg.credits, pkg.currency)} per credit`
-                    : "Unavailable — payment integration pending"}
+                    ? `Buy in the builder: ${formatPerCredit(pkg.price, pkg.credits, pkg.currency)} per credit`
+                    : "Unavailable: payment integration pending"}
                 </span>
               </li>
             ))}
@@ -135,7 +136,7 @@ export default async function PricingPage() {
         <dl className="mt-4 grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-2">
           {[
             ["Only success counts", "A command is drawn from the ledger only when the AI provider answered completely."],
-            ["Derived balance", "Your balance is computed from the ledger, never stored — it cannot drift from what happened."],
+            ["Derived balance", "Your balance is computed from the ledger, never stored: it cannot drift from what happened."],
             ["One-time packs, never subscriptions", "Credits arrive as individually purchased packs; a grant is written only after the payment provider's result is verified server-side."],
             ["Visible history", "Settings → Account shows the merged award/consumption feed with your current balance."],
           ].map(([term, detail]) => (
@@ -159,7 +160,7 @@ export default async function PricingPage() {
         {/* TASK 65 §39: the pricing CTA enters the normal creation journey. */}
         <div className="mt-6">
           <ButtonLink href="/start" size="lg">
-            Start Building
+            Create your first project
           </ButtonLink>
         </div>
       </section>

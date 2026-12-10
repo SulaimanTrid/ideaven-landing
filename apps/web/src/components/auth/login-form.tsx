@@ -41,7 +41,7 @@ export function LoginForm() {
           setFieldErrors(Object.fromEntries(err.details.map((d) => [d.field, d.message])));
         }
       } else {
-        setFormError("Something went wrong. Try again shortly.");
+        setFormError(t("errors.INTERNAL_ERROR"));
       }
       setPending(false);
     }
@@ -96,16 +96,8 @@ export function LoginForm() {
       <SubmitButton pending={pending} pendingLabel={t("common.saving")}>
         {t("auth.signIn")}
       </SubmitButton>
-
-      <p className="text-center text-sm text-fog">
-        New to Ideaven?{" "}
-        <Link
-          href="/register"
-          className="font-medium text-violet underline-offset-4 transition-colors hover:underline"
-        >
-          Create an account
-        </Link>
-      </p>
+      {/* TASK 69: the signup pointer lives in the shell footer — the
+          duplicated in-form copy removed (it rendered twice on the page). */}
     </form>
   );
 }

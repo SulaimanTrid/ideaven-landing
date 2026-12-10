@@ -21,19 +21,15 @@ export function AuthShell({
   footer?: ReactNode;
 }) {
   return (
-    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden px-4 pt-24 pb-16 sm:pt-28">
-      <div
-        aria-hidden="true"
-        className="bg-dots absolute inset-0 [mask-image:radial-gradient(50%_40%_at_50%_40%,black,transparent)]"
-      />
+    <div className="flex min-h-dvh items-center justify-center px-4 pt-24 pb-16 sm:pt-28">
       <Container className="relative w-full max-w-md">
         <div className="mb-6 flex justify-center">
-          <Link href="/" aria-label="Ideaven — home" className="rounded-md">
+          <Link href="/" aria-label="Ideaven home" className="rounded-md">
             <Logo />
           </Link>
         </div>
 
-        <main className="anim-rise-in rounded-2xl border border-line bg-card p-6 shadow-[0_24px_60px_-32px] shadow-black/60 sm:p-8">
+        <main className="rounded-2xl border border-line bg-card p-6 sm:p-8">
           <div className="flex flex-col items-center text-center">
             <Chip tone="violet">{kicker}</Chip>
             <h1 className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>

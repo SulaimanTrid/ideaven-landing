@@ -18,7 +18,7 @@ export type { TranslationKey };
  * language. Resolution priority: account preference → local preference
  * (localStorage) → browser language → English fallback. `t(key)` always
  * returns a string (missing keys fall back to English, then to the key
- * itself — never a blank label).
+ * itself: never a blank label).
  */
 
 interface I18nContextValue {
@@ -39,7 +39,17 @@ function asLocale(value: string | null | undefined): Locale | null {
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   // The provider sits inside AuthProvider so the account preference can win.
   const { user, status, setUser } = useAuth();
-  const [locale, setLocaleState] = useState<Locale>("en");
+  // Lazy initial state from the local preference (SSR-safe) so surfaces that
+  // mount once — like the Blockly workspace — build in the right language on
+  // first paint instead of flashing English and never rebuilding.
+  const [locale, setLocaleState] = useState<Locale>(() => {
+    if (typeof window === "undefined") return "en";
+    try {
+      return asLocale(window.localStorage.getItem(STORAGE_KEY)) ?? detectLocale();
+    } catch {
+      return "en";
+    }
+  });
   const [syncingAccount, setSyncingAccount] = useState(false);
 
   // Resolution: account preference → local → browser → English. The account

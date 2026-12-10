@@ -255,7 +255,8 @@ func signinStarterModel() Model {
 
 	return Model{
 		SchemaVersion: ModelSchemaVersion,
-		Type:          TypeApp,
+		Revision:      1,
+		Type:          "app",
 		Settings:      ModelSettings{Theme: "light"},
 		Screens:       []Screen{welcome, signin},
 		Navigation:    Navigation{StartScreenID: "screen-welcome"},
@@ -353,6 +354,7 @@ func productLandingModel() Model {
 
 	return Model{
 		SchemaVersion: ModelSchemaVersion,
+		Revision:      1,
 		Type:          TypeApp,
 		Settings:      ModelSettings{Theme: "light"},
 		Screens:       []Screen{home, contact},
@@ -416,6 +418,7 @@ func quizStarterModel() Model {
 
 	return Model{
 		SchemaVersion: ModelSchemaVersion,
+		Revision:      1,
 		Type:          TypeGame,
 		Settings:      ModelSettings{Theme: "dark"},
 		Screens:       []Screen{scene},
@@ -538,6 +541,7 @@ func coinRunnerModel() Model {
 
 	return Model{
 		SchemaVersion: ModelSchemaVersion,
+		Revision:      1,
 		Type:          TypeGame,
 		Settings:      ModelSettings{Theme: "dark"},
 		Screens:       []Screen{menu, play, gameover},
@@ -616,6 +620,7 @@ func todoStarterModel() Model {
 
 	return Model{
 		SchemaVersion: ModelSchemaVersion,
+		Revision:      1,
 		Type:          TypeApp,
 		Settings:      ModelSettings{Theme: "light"},
 		Screens:       []Screen{home},

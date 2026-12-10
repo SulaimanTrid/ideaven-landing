@@ -18,34 +18,48 @@ import (
 	"ideaven/apps/api/internal/ai"
 	"ideaven/apps/api/internal/asset"
 	"ideaven/apps/api/internal/auth"
+	"ideaven/apps/api/internal/build"
+	"ideaven/apps/api/internal/clouddb"
 	"ideaven/apps/api/internal/config"
 	"ideaven/apps/api/internal/community"
 	"ideaven/apps/api/internal/credits"
+	"ideaven/apps/api/internal/email"
 	"ideaven/apps/api/internal/extension"
+	"ideaven/apps/api/internal/feedback"
 	"ideaven/apps/api/internal/handler"
 	"ideaven/apps/api/internal/httpx"
 	"ideaven/apps/api/internal/middleware"
 	"ideaven/apps/api/internal/project"
 	"ideaven/apps/api/internal/storage"
+	"ideaven/apps/api/internal/waitlist"
 )
 
 // New builds the fully-wired HTTP handler for the API.
 func New(cfg config.Config, db *sql.DB) http.Handler {
 	mux := http.NewServeMux()
 
+	// newLimiter builds a per-IP rate limiter that honors X-Forwarded-For only
+	// from configured trusted proxies (API_TRUSTED_PROXIES). With none set the
+	// socket peer is always used, so forwarded headers cannot be spoofed.
+	newLimiter := func(max int, window time.Duration) *middleware.RateLimiter {
+		return middleware.NewRateLimiterWithTrustedProxies(max, window, cfg.TrustedProxies)
+	}
+
 	// Phase 1: liveness probe.
 	route(mux, http.MethodGet, "/api/health", http.HandlerFunc(handler.Health))
 
 	// Phase 2: authentication.
-	authService := auth.NewService(db, cfg, auth.NewLogMailer(slog.Default()), slog.Default())
+	authService := auth.NewService(db, cfg, authMailer(), slog.Default())
 	authHandler := auth.NewHandler(authService, cfg.Cookie)
 
 	// Sensitive endpoints get stricter per-IP limits than the general pool:
 	// credential stuffing and email-triggering routes burn budget fastest.
-	loginLimiter := middleware.NewRateLimiter(10, time.Minute)
-	emailLimiter := middleware.NewRateLimiter(5, time.Minute)
+	loginLimiter := newLimiter(10, time.Minute)
+	emailLimiter := newLimiter(5, time.Minute)
+	// Registration creates accounts: cap it per IP to stop automated sign-ups.
+	registerLimiter := newLimiter(5, time.Minute)
 
-	route(mux, http.MethodPost, "/api/auth/register", http.HandlerFunc(authHandler.Register))
+	route(mux, http.MethodPost, "/api/auth/register", middleware.Chain(http.HandlerFunc(authHandler.Register), registerLimiter.Middleware))
 	route(mux, http.MethodPost, "/api/auth/login", middleware.Chain(http.HandlerFunc(authHandler.Login), loginLimiter.Middleware))
 	route(mux, http.MethodPost, "/api/auth/logout", http.HandlerFunc(authHandler.Logout))
 	route(mux, http.MethodGet, "/api/auth/me", http.HandlerFunc(authHandler.Me))
@@ -64,11 +78,16 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	// IDs never travel as a trust signal.
 	projectService := project.NewService(db, slog.Default())
 	projectService.SetAssetMediaSource(asset.NewStore(db))
+
+	// Build artifact store for Android builds
+	buildArtifactStore := project.NewBuildArtifactStore(db, "")
+	androidBuilder := build.NewAndroidBuilder()
+	androidBuildHandler := project.NewAndroidBuildHandler(projectService, androidBuilder, buildArtifactStore, authService, cfg.Cookie)
 	projectHandler := project.NewHandler(projectService, authService, cfg.Cookie)
 
 	// Project creation writes a row plus a model document; cap it per IP so
 	// automated accounts cannot flood the library.
-	createLimiter := middleware.NewRateLimiter(20, time.Minute)
+	createLimiter := newLimiter(20, time.Minute)
 
 	routeMethods(mux, "/api/projects", map[string]http.Handler{
 		http.MethodPost: middleware.Chain(http.HandlerFunc(projectHandler.Create), createLimiter.Middleware),
@@ -89,6 +108,9 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	route(mux, http.MethodGet, "/api/projects/{id}/package", http.HandlerFunc(projectHandler.ProjectPackage))
 	route(mux, http.MethodPost, "/api/projects/{id}/open", http.HandlerFunc(projectHandler.Open))
 	route(mux, http.MethodPut, "/api/projects/{id}/model", http.HandlerFunc(projectHandler.UpdateModel))
+	route(mux, http.MethodPost, "/api/projects/{id}/migrate-workspace", http.HandlerFunc(projectHandler.MigrateWorkspace))
+	route(mux, http.MethodPost, "/api/projects/{id}/build/stream", http.HandlerFunc(projectHandler.BuildStream))
+	route(mux, http.MethodGet, "/api/projects/{id}/builds", http.HandlerFunc(projectHandler.ListBuilds))
 	route(mux, http.MethodGet, "/api/projects/{id}/versions", http.HandlerFunc(projectHandler.ListVersions))
 	route(mux, http.MethodGet, "/api/projects/{id}/versions/{versionId}", http.HandlerFunc(projectHandler.GetVersion))
 	// Roadmap 3.0 M1: project intelligence — derived-only report over the
@@ -98,6 +120,23 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	route(mux, http.MethodGet, "/api/projects/{id}/dna", http.HandlerFunc(projectHandler.DNA))
 	// Roadmap 4.0 M30: derived asset intelligence (owner-only).
 	route(mux, http.MethodGet, "/api/projects/{id}/asset-intelligence", http.HandlerFunc(projectHandler.AssetIntelligence))
+
+	// BATCH 7.4.7: CloudDB — owner-scoped key/value store with a realtime SSE
+	// feed. Ownership is re-verified through the project service on every op.
+	clouddbService := clouddb.NewService(db, clouddbAuthorizer{projectService})
+	clouddbHandler := clouddb.NewHandler(clouddbService, authService, cfg.Cookie)
+	clouddbLimiter := newLimiter(120, time.Minute)
+	routeMethods(mux, "/api/projects/{id}/clouddb", map[string]http.Handler{
+		http.MethodGet:  middleware.Chain(http.HandlerFunc(clouddbHandler.List), clouddbLimiter.Middleware),
+		http.MethodPost: middleware.Chain(http.HandlerFunc(clouddbHandler.Store), clouddbLimiter.Middleware),
+	})
+	route(mux, http.MethodGet, "/api/projects/{id}/clouddb-events", http.HandlerFunc(clouddbHandler.Events))
+	routeMethods(mux, "/api/projects/{id}/clouddb/{key}", map[string]http.Handler{
+		http.MethodGet:    http.HandlerFunc(clouddbHandler.Get),
+		http.MethodPut:    middleware.Chain(http.HandlerFunc(clouddbHandler.Put), clouddbLimiter.Middleware),
+		http.MethodDelete: middleware.Chain(http.HandlerFunc(clouddbHandler.Delete), clouddbLimiter.Middleware),
+	})
+	route(mux, http.MethodGet, "/api/projects/{id}/clouddb/{key}/exists", http.HandlerFunc(clouddbHandler.Exists))
 	// Roadmap 7.0 M11 (phase 7A): project intent — structured purpose.
 	routeMethods(mux, "/api/projects/{id}/intent", map[string]http.Handler{
 		http.MethodGet: http.HandlerFunc(projectHandler.IntentGet),
@@ -129,10 +168,10 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	// upvoted, acceptable answers. Reads are public; writes need a session.
 	communityService := community.NewService(db, slog.Default())
 	communityHandler := community.NewHandler(communityService, authService, cfg.Cookie)
-	communityLimiter := middleware.NewRateLimiter(30, time.Minute)
+	communityLimiter := newLimiter(30, time.Minute)
 	// TASK 67 §25: vote/report endpoints are cheap but abusable — capped so
 	// one IP cannot flood voting or reports.
-	voteLimiter := middleware.NewRateLimiter(30, time.Minute)
+	voteLimiter := newLimiter(30, time.Minute)
 	route(mux, http.MethodGet, "/api/community/feed", http.HandlerFunc(communityHandler.Feed))
 	route(mux, http.MethodGet, "/api/community/summary", http.HandlerFunc(communityHandler.Summary))
 	route(mux, http.MethodPost, "/api/community/posts", middleware.Chain(http.HandlerFunc(communityHandler.CreatePost), communityLimiter.Middleware))
@@ -171,7 +210,7 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	)
 	// TASK 67 §19: builds spawn the isolated worker process (expensive) and
 	// installs mutate the registry — both are capped per IP.
-	buildLimiter := middleware.NewRateLimiter(10, time.Minute)
+	buildLimiter := newLimiter(10, time.Minute)
 	// Launch feedback: everyone can browse published extensions.
 	route(mux, http.MethodGet, "/api/public/extensions", http.HandlerFunc(extensionHandler.PublicList))
 	routeMethods(mux, "/api/extensions", map[string]http.Handler{
@@ -209,16 +248,26 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	// Phase 26/30–31: exports — standalone HTML and an Android WebView
 	// project archive, both owner-only downloads. Rendering an artifact is
 	// CPU-bound, so it is capped per IP (TASK 67 §19).
-	exportLimiter := middleware.NewRateLimiter(10, time.Minute)
+	exportLimiter := newLimiter(10, time.Minute)
 	route(mux, http.MethodGet, "/api/projects/{id}/export/html", middleware.Chain(http.HandlerFunc(projectHandler.ExportHTML), exportLimiter.Middleware))
 	route(mux, http.MethodGet, "/api/projects/{id}/export/android", middleware.Chain(http.HandlerFunc(projectHandler.ExportAndroid), exportLimiter.Middleware))
 	route(mux, http.MethodGet, "/api/projects/{id}/export/windows", middleware.Chain(http.HandlerFunc(projectHandler.ExportWindows), exportLimiter.Middleware))
 
+	// Android build routes (BATCH 7.8.3)
+	androidBuildLimiter := newLimiter(5, time.Minute)
+	route(mux, http.MethodPost, "/api/projects/{id}/build/android", middleware.Chain(http.HandlerFunc(androidBuildHandler.BuildAndroid), androidBuildLimiter.Middleware))
+	route(mux, http.MethodGet, "/api/projects/{id}/builds/android/{buildId}", http.HandlerFunc(androidBuildHandler.GetAndroidBuildStatus))
+	route(mux, http.MethodGet, "/api/projects/{id}/builds/{buildId}/artifact/{artifactId}", http.HandlerFunc(androidBuildHandler.DownloadAndroidArtifact))
+
 	// Phase 3: Ask AI. Provider comes from AI_* env vars; without them the
 	// endpoint reports AI_NOT_CONFIGURED honestly. Keys never leave the server.
+	// Batch 7.5.0: multi-model routing (env-configurable tiers, deterministic
+	// classifier, expert gating, token/cost metering, daily budget guard).
+	routerCfg := ai.LoadRouterConfig(os.Getenv)
 	aiHandler := ai.NewHandler(aiProvider, authService.Authenticate, db, ai.CookieConfig{Name: cfg.Cookie.Name},
-		ai.WithPurchaseAvailability(purchaseService.PurchaseAvailable))
-	aiLimiter := middleware.NewRateLimiter(10, time.Minute)
+		ai.WithPurchaseAvailability(purchaseService.PurchaseAvailable),
+		ai.WithRouter(routerCfg))
+	aiLimiter := newLimiter(10, time.Minute)
 	route(mux, http.MethodPost, "/api/ai/command", middleware.Chain(http.HandlerFunc(aiHandler.Command), aiLimiter.Middleware))
 	route(mux, http.MethodGet, "/api/ai/credits", http.HandlerFunc(aiHandler.Credits))
 	route(mux, http.MethodGet, "/api/ai/credits/activity", http.HandlerFunc(aiHandler.CreditActivity))
@@ -253,7 +302,7 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 		}
 		return inserted.ID, nil // bare id — the importer remaps asset:<old> → asset:<new>
 	}
-	uploadLimiter := middleware.NewRateLimiter(30, time.Minute)
+	uploadLimiter := newLimiter(30, time.Minute)
 
 	routeMethods(mux, "/api/projects/{id}/assets", map[string]http.Handler{
 		http.MethodPost: middleware.Chain(http.HandlerFunc(assetHandler.Upload), uploadLimiter.Middleware),
@@ -261,6 +310,22 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	})
 	route(mux, http.MethodGet, "/api/assets/{id}/raw", http.HandlerFunc(assetHandler.Raw))
 	route(mux, http.MethodDelete, "/api/assets/{id}", http.HandlerFunc(assetHandler.Delete))
+
+	// TASK 69: the Feedback Center ("Kritik & Saran") — ONE canonical
+	// submission route, anonymous or attributed, capped per IP so the
+	// inbox cannot be flooded.
+	feedbackStore := feedback.NewStore(db)
+	feedbackHandler := feedback.NewHandler(feedbackStore, authService, config.CookieConfig{Name: cfg.Cookie.Name})
+	feedbackLimiter := newLimiter(5, time.Minute)
+	route(mux, http.MethodPost, "/api/feedback", middleware.Chain(http.HandlerFunc(feedbackHandler.Create), feedbackLimiter.Middleware))
+
+	// BATCH 3: the Early Access waitlist — ONE canonical public signup route
+	// behind the landing CTA. Anonymous, idempotent on email, and capped per IP
+	// so the list cannot be flooded.
+	waitlistStore := waitlist.NewStore(db)
+	waitlistHandler := waitlist.NewHandler(waitlistStore)
+	waitlistLimiter := newLimiter(5, time.Minute)
+	route(mux, http.MethodPost, "/api/waitlist", middleware.Chain(http.HandlerFunc(waitlistHandler.Create), waitlistLimiter.Middleware))
 
 	// Every other path is a JSON 404 — future features get real routes,
 	// never silent defaults.
@@ -275,6 +340,15 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 		middleware.CORS(cfg.AllowedOrigins),
 		middleware.OriginGuard(cfg.AllowedOrigins),
 	)
+}
+
+// clouddbAuthorizer adapts the project service's owner-scoped Get to the
+// clouddb.Authorizer interface (no import cycle: clouddb defines the interface).
+type clouddbAuthorizer struct{ projects *project.Service }
+
+func (a clouddbAuthorizer) AuthorizeProject(ctx context.Context, ownerID, projectID string) error {
+	_, err := a.projects.Get(ctx, ownerID, projectID)
+	return err
 }
 
 // route registers a method-specific handler and a same-path fallback that
@@ -315,7 +389,7 @@ func Run(cfg config.Config, db *sql.DB) error {
 	defer stop()
 
 	// Background hygiene: purge expired sessions and tokens hourly.
-	authService := auth.NewService(db, cfg, auth.NewLogMailer(slog.Default()), slog.Default())
+	authService := auth.NewService(db, cfg, authMailer(), slog.Default())
 	authService.StartCleanup(ctx)
 
 	serverError := make(chan error, 1)
@@ -335,4 +409,18 @@ func Run(cfg config.Config, db *sql.DB) error {
 		defer cancel()
 		return srv.Shutdown(shutdownCtx)
 	}
+}
+
+// authMailer resolves the email transport: Resend when RESEND_ENABLED=true and
+// a valid API key is present, otherwise the dev-only LogMailer. Never sends
+// real email in local development unless explicitly opted in.
+func authMailer() auth.Mailer {
+	emailCfg := email.FromEnv()
+	var mailer auth.Mailer = auth.NewLogMailer(slog.Default())
+	if provider, err := email.NewProvider(emailCfg); err == nil && provider != nil {
+		mailer = provider
+	} else if err != nil {
+		slog.Warn("email: provider misconfigured, falling back to log mailer", "error", err)
+	}
+	return mailer
 }

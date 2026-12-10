@@ -45,7 +45,7 @@ export function SecurityIdentity() {
             Verify your email to secure account recovery.
           </p>
           {resendState === "sent" ? (
-            <span className="text-[13px] text-amber/80">New link sent — check your inbox.</span>
+            <span className="text-[13px] text-amber/80">New link sent. Check your inbox.</span>
           ) : (
             <Button
               variant="secondary"

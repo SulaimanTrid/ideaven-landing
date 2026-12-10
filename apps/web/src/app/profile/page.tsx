@@ -4,7 +4,7 @@ import { ProfileContent } from "@/components/profile/profile-content";
 
 export const metadata: Metadata = {
   title: "Your profile",
-  description: "Your Ideaven profile — how you appear across the platform.",
+  description: "Your Ideaven profile. How you appear across the platform.",
   robots: { index: false, follow: false },
 };
 

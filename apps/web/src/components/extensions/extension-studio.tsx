@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -241,7 +241,7 @@ export function ExtensionStudio({ id }: { id: string }) {
             spellCheck={false}
             rows={16}
             aria-label="Extension manifest JSON"
-            className="mt-2 w-full rounded-xl border border-line bg-code p-4 font-mono text-[12.5px] leading-6 text-fog focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="mt-2 w-full rounded-xl border border-line bg-code p-4 font-mono text-[12.5px] leading-6 text-fog focus-ring-violet"
           />
           {(() => {
             if (manifestText.trim() === "") return null;
@@ -352,7 +352,7 @@ export function ExtensionStudio({ id }: { id: string }) {
             rows={18}
             aria-label="Extension source code"
             placeholder={"package com.example.myextension\n\npublic class MyExtension {\n  // ...\n}"}
-            className="min-h-0 w-full flex-1 resize-none bg-transparent p-4 font-mono text-[12.5px] leading-6 text-fog placeholder:text-mist/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="min-h-0 w-full flex-1 resize-none bg-transparent p-4 font-mono text-[12.5px] leading-6 text-fog placeholder:text-mist/60 focus-ring-violet"
           />
           </div>
           <div className="mt-3 flex items-center gap-3">
@@ -382,7 +382,7 @@ export function ExtensionStudio({ id }: { id: string }) {
             spellCheck={false}
             rows={14}
             aria-label="Extension documentation markdown"
-            className="mt-3 w-full rounded-xl border border-line bg-code p-4 font-mono text-[12.5px] leading-6 text-fog focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-mint"
+            className="mt-3 w-full rounded-xl border border-line bg-code p-4 font-mono text-[12.5px] leading-6 text-fog focus-ring-violet"
           />
           <div className="mt-3 flex items-center gap-3">
             <button

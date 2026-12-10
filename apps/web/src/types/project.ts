@@ -35,6 +35,7 @@ export type PropsMap = Record<string, string | number | boolean>;
  */
 export interface ProjectModel {
   schemaVersion: number;
+  revision: number;
   type: ProjectType;
   settings: {
     theme: string;
@@ -148,6 +149,10 @@ export interface ProjectModelBlock {
   children?: ProjectModelBlock[];
   /** Optional "else" branch of an if. */
   elseChildren?: ProjectModelBlock[];
+  /** Blockly mutation data for dynamic blocks (e.g., if/else-if chains). */
+  mutation?: Record<string, any>;
+  /** Blockly extraState for arbitrary block metadata. */
+  extraState?: Record<string, any>;
 }
 
 export interface ProjectModelComponent {
