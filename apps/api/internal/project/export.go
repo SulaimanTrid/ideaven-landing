@@ -5156,18 +5156,18 @@ func getGradlewScript() []byte {
 		"APP_NAME=\"Gradle\"\n" +
 		"APP_BASE_NAME=`basename \"$0\"`\n\n" +
 		"# Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.\n" +
-		"DEFAULT_JVM_OPTS='\"-Xmx2048m\"'\n\n" +
+		"DEFAULT_JVM_OPTS='-Dfile.encoding=UTF-8 \"-Xmx64m\" \"-Xms64m\"'\n\n" +
 		"# Use the maximum available, or set MAX_FD != -1 to use that value.\n" +
 		"MAX_FD=\"maximum\"\n\n" +
 		"warn () {\n" +
 		"    echo \"$*\"\n" +
-		"}\n\n" +
+		"} >&2\n\n" +
 		"die () {\n" +
 		"    echo\n" +
 		"    echo \"$*\"\n" +
 		"    echo\n" +
 		"    exit 1\n" +
-		"}\n\n" +
+		"} >&2\n\n" +
 		"# OS specific support (must be 'true' or 'false').\n" +
 		"cygwin=false\n" +
 		"msys=false\n" +
@@ -5231,12 +5231,47 @@ func getGradlewScript() []byte {
 		"    ROOTDIRS=`echo \"$ROOTDIRSRAW\" | sed 's/:$//'`\n" +
 		"    CYGPATTERN=\"^($ROOTDIRS).*$\"\n" +
 		"fi\n\n" +
-		"# Split up the JVM_OPTS And GRADLE_OPTS values into an array, following the shell quoting and substitution rules\n" +
-		"# Save original Gradle command line arguments\n" +
-		"GRADLE_ARGS=\"$@\"\n" +
-		"eval set -- $DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS\n" +
-		"set -- \"$@\" \"-Dorg.gradle.appname=$APP_BASE_NAME\"\n\n" +
-		"exec \"$JAVACMD\" \"$@\" -classpath \"$CLASSPATH\" org.gradle.wrapper.GradleWrapperMain $GRADLE_ARGS\n")
+		"# Collect all arguments for the java command, stacking in reverse order:\n" +
+		"#   * args from the command line\n" +
+		"#   * the main class name\n" +
+		"#   * -classpath\n" +
+		"#   * -D...appname settings\n" +
+		"#   * DEFAULT_JVM_OPTS, JAVA_OPTS, and GRADLE_OPTS environment variables.\n\n" +
+		"set -- \\\n" +
+		"        \"-Dorg.gradle.appname=$APP_BASE_NAME\" \\\n" +
+		"        -classpath \"$CLASSPATH\" \\\n" +
+		"        org.gradle.wrapper.GradleWrapperMain \\\n" +
+		"        \"$@\"\n\n" +
+		"# Stop when \"xargs\" is not available.\n" +
+		"if ! command -v xargs >/dev/null 2>&1\n" +
+		"then\n" +
+		"    die \"xargs is not available\"\n" +
+		"fi\n\n" +
+		"# Use \"xargs\" to parse quoted args.\n" +
+		"#\n" +
+		"# With -n1 it outputs one arg per line, with the quotes and backslashes removed.\n" +
+		"#\n" +
+		"# In Bash we could simply go:\n" +
+		"#\n" +
+		"#   readarray ARGS < <( xargs -n1 <<<\"$var\" ) &&\n" +
+		"#   set -- \"${ARGS[@]}\" \"$@\"\n" +
+		"#\n" +
+		"# but POSIX shell has neither arrays nor command substitution, so instead we\n" +
+		"# post-process each arg (as a line of input to sed) to backslash-escape any\n" +
+		"# character that might be a shell metacharacter, then use eval to reverse\n" +
+		"# that process (while maintaining the separation between arguments), and wrap\n" +
+		"# the whole thing up as a single \"set\" statement.\n" +
+		"#\n" +
+		"# This will of course break if any of these variables contains a newline or\n" +
+		"# an unmatched quote.\n" +
+		"\n" +
+		"eval \"set -- $(\n" +
+		"        printf '%s\\n' \"$DEFAULT_JVM_OPTS $JAVA_OPTS $GRADLE_OPTS\" |\n" +
+		"        xargs -n1 |\n" +
+		"        sed ' s~[^-[:alnum:]+,./:=@_]~\\\\\\&~g; ' |\n" +
+		"        tr '\\n' ' '\n" +
+		"    )\" '\"$@\"'\n\n" +
+		"exec \"$JAVACMD\" \"$@\"\n")
 }
 
 // getGradlewBatScript returns the Windows gradlew.bat script.
