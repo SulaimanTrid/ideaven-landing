@@ -385,7 +385,7 @@ func verifyWrapperProperties(root string) error {
 		return fmt.Errorf("not using gradle-8.7-bin.zip")
 	}
 	// Verify distributionSha256Sum
-	expectedDistSHA256 := "194717442575a6f96e1c1befa2c30e9a4fc90f701d7aee33eb879b79e7ff05c0"
+	expectedDistSHA256 := "544c35d6bd849ae8a5ed0bcea39ba677dc40f49df7d1835561582da2009b961d"
 	if !strings.Contains(content, expectedDistSHA256) {
 		return fmt.Errorf("missing or incorrect distributionSha256Sum")
 	}
