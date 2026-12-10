@@ -123,6 +123,8 @@ jobs:
           fi
           chmod +x "$PROJECT_DIR/gradlew"
           cd "$PROJECT_DIR"
+          # POSIX shell syntax validation for gradlew
+          sh -n gradlew
           ./gradlew --version --no-daemon
           ./gradlew assembleDebug --no-daemon
           APK_SRC="app/build/outputs/apk/debug/app-debug.apk"
@@ -274,9 +276,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'pnpm'
           cache-dependency-path: 'pnpm-lock.yaml'
+
+      - name: Verify Node and pnpm versions
+        run: |
+          node --version
+          pnpm --version
 
       # Install from the workspace root (pnpm-lock.yaml lives at the root).
       - name: Install pnpm dependencies
