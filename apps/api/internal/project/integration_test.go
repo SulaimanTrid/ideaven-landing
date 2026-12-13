@@ -130,6 +130,8 @@ func newHarness(t *testing.T) *harness {
 	mux.HandleFunc("GET /api/public/stats", projectHandler.PublicStats)
 	mux.HandleFunc("GET /api/templates", projectHandler.ListTemplates)
 	mux.HandleFunc("POST /api/projects/{id}/migrate-workspace", projectHandler.MigrateWorkspace)
+	mux.HandleFunc("POST /api/projects/{id}/build/stream", projectHandler.BuildStream)
+	mux.HandleFunc("GET /api/projects/{id}/builds", projectHandler.ListBuilds)
 	mux.HandleFunc("GET /api/projects/{id}/export/html", projectHandler.ExportHTML)
 	mux.HandleFunc("GET /api/projects/{id}/export/android", projectHandler.ExportAndroid)
 
@@ -823,8 +825,8 @@ func TestMigrateWorkspace(t *testing.T) {
 			}, "logic": map[string]any{}},
 		},
 		"navigation": map[string]any{"startScreenId": "screen-home"},
-		"variables": []any{},
-		"assets":    []any{},
+		"variables":  []any{},
+		"assets":     []any{},
 	}
 	res := putModel(t, h, cookie, projectID, model)
 	if res.StatusCode != http.StatusOK {

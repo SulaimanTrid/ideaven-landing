@@ -104,9 +104,10 @@ function BrandLink({ className }: { className?: string }) {
 }
 
 function UserBlock() {
-  const { user, logout } = useAuth();
+  const { user, logout, isDevMode, loginAsDeveloper } = useAuth();
   const { t } = useI18n();
   const [signingOut, setSigningOut] = useState(false);
+  const isDev = process.env.NODE_ENV === "development";
 
   return (
     <div className="flex items-center gap-3 rounded-xl border border-line bg-card p-3">
@@ -114,6 +115,20 @@ function UserBlock() {
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{user?.displayName}</p>
         <p className="truncate text-[12px] text-mist">@{user?.username}</p>
+        {isDevMode ? (
+          <span className="mt-1 inline-block rounded-full border border-amber/50 bg-amber/10 px-2 py-0.5 font-mono text-[9px] font-semibold tracking-[0.14em] text-amber uppercase">
+            Dev mode
+          </span>
+        ) : null}
+        {!user && isDev ? (
+          <button
+            type="button"
+            onClick={() => void loginAsDeveloper()}
+            className="mt-1 block text-[11px] font-medium text-violet underline-offset-4 hover:underline"
+          >
+            Developer login
+          </button>
+        ) : null}
       </div>
       <button
         type="button"

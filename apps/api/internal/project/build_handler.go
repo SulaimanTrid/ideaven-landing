@@ -3,6 +3,7 @@ package project
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -13,15 +14,15 @@ import (
 // buildEvent is the SSE wire shape for a project build: a state transition or
 // a structured log line, plus one terminal result.
 type buildEvent struct {
-	Type      string `json:"type"` // state | log | result
-	State     string `json:"state,omitempty"`
-	Entry     *build.Entry `json:"entry,omitempty"`
-	OK        bool   `json:"ok,omitempty"`
-	BuildID   string `json:"buildId,omitempty"`
-	Checksum  string `json:"checksum,omitempty"`
-	Size      int    `json:"size,omitempty"`
-	Error     string `json:"error,omitempty"`
-	FailedStep string `json:"failedStep,omitempty"`
+	Type       string       `json:"type"` // state | log | result
+	State      string       `json:"state,omitempty"`
+	Entry      *build.Entry `json:"entry,omitempty"`
+	OK         bool         `json:"ok,omitempty"`
+	BuildID    string       `json:"buildId,omitempty"`
+	Checksum   string       `json:"checksum,omitempty"`
+	Size       int          `json:"size,omitempty"`
+	Error      string       `json:"error,omitempty"`
+	FailedStep string       `json:"failedStep,omitempty"`
 }
 
 // sseEmitter adapts the build.Emitter to an SSE writer.
@@ -43,6 +44,18 @@ func (e sseEmitter) State(s build.State) {
 func (h *Handler) BuildStream(w http.ResponseWriter, r *http.Request) {
 	current, err := h.currentUser(r)
 	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+
+	// Ownership is verified before the body is parsed, before the stream
+	// opens, and before the pipeline runs: a non-owner (or a malformed or
+	// missing project ID) gets the same plain 404 as every other project
+	// route and can trigger no build computation or side effect at all.
+	// Service.Get is owner-scoped and collapses missing/foreign/malformed
+	// IDs to that uniform not-found.
+	projectID := r.PathValue("id")
+	if _, err := h.service.Get(r.Context(), current.ID, projectID); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
@@ -82,7 +95,6 @@ func (h *Handler) BuildStream(w http.ResponseWriter, r *http.Request) {
 		return controller.Flush()
 	}
 
-	projectID := r.PathValue("id")
 	req := build.Request{
 		ProjectID:        projectID,
 		Origin:           origin,
@@ -93,8 +105,12 @@ func (h *Handler) BuildStream(w http.ResponseWriter, r *http.Request) {
 	started := time.Now().UTC()
 	res := build.NewPipeline().Run(r.Context(), req, sseEmitter{emit: emit})
 
-	// Persist the run (best effort — a history write failure must not fail the
-	// build the user already saw stream).
+	// Persist the run. Build history is the record of truth for builds, so
+	// a recording failure must never be reported as a successful build: log
+	// it server-side (IDs and the error only, never request content) and
+	// flip the terminal result to a failure the client can see. The insert
+	// itself is a single atomic statement, so a failure leaves no partial
+	// or phantom build row behind.
 	failedStep := ""
 	if !res.OK && res.State == build.StateFailed {
 		for _, l := range res.Issues {
@@ -104,7 +120,7 @@ func (h *Handler) BuildStream(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	_ = h.service.AddBuild(r.Context(), current.ID, projectID, BuildRecord{
+	recordErr := h.service.AddBuild(r.Context(), current.ID, projectID, BuildRecord{
 		BuildID:    res.BuildID,
 		Origin:     origin,
 		Status:     string(res.State),
@@ -115,11 +131,21 @@ func (h *Handler) BuildStream(w http.ResponseWriter, r *http.Request) {
 		CreatedAt:  started,
 		FinishedAt: time.Now().UTC(),
 	})
+	ok := res.OK
+	errText := firstError(res.Issues)
+	if recordErr != nil {
+		slog.Error("project build: could not record build history",
+			"project_id", projectID, "build_id", res.BuildID, "user_id", current.ID, "error", recordErr)
+		ok = false
+		if errText == "" {
+			errText = "The build ran but could not be saved to build history. Please try again."
+		}
+	}
 
 	_ = emit(buildEvent{
-		Type: "result", OK: res.OK, BuildID: res.BuildID,
+		Type: "result", OK: ok, BuildID: res.BuildID,
 		Checksum: res.Checksum, Size: res.Size,
-		Error: firstError(res.Issues), FailedStep: failedStep,
+		Error: errText, FailedStep: failedStep,
 	})
 }
 

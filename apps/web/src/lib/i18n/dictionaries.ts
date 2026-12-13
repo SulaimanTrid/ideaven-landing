@@ -177,6 +177,9 @@ export const dictionaries = {
     "auth.passwordPlaceholder": "Your password",
     "auth.forgot": "Forgot your password?",
     "auth.signIn": "Sign in",
+    "auth.devLogin": "Developer mode — enter the dashboard without an account",
+    "auth.devLoginNote":
+      "Local development only. Tries the seeded admin/admin account first, then falls back to a local dev session so every dashboard can be tested without the API. Never shown in production.",
     "auth.newHere": "New to Ideaven?",
     "auth.createAccount": "Create an account",
     "auth.signupTitle": "Create your account",
@@ -900,6 +903,7 @@ export const dictionaries = {
     "dash.goodToSeeYou": "Selamat melihat kamu",
     "dash.welcome": "Selamat datang kembali.",
     "dash.welcomeSub": "Apa yang akan kamu buat hari ini?",
+    "dashboard.workspacePreview": "Pratinjau workspace",
     "dash.newLinkSent": "Tautan baru telah dikirim — periksa kotak masukmu.",
     "dash.createProject": "Buat Proyek",
     "dash.recentProjects": "Proyek Terbaru",
@@ -1065,6 +1069,9 @@ export const dictionaries = {
     "auth.passwordPlaceholder": "Kata sandimu",
     "auth.forgot": "Lupa kata sandi?",
     "auth.signIn": "Masuk",
+    "auth.devLogin": "Mode developer — masuk dashboard tanpa akun",
+    "auth.devLoginNote":
+      "Khusus development lokal. Mencoba akun admin/admin bawaan dulu, lalu fallback ke sesi dev lokal agar semua dashboard bisa dites tanpa API. Tidak pernah muncul di production.",
     "auth.newHere": "Baru di Ideaven?",
     "auth.createAccount": "Buat akun",
     "auth.signupTitle": "Buat akunmu",

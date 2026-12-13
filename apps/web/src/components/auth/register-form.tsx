@@ -48,7 +48,7 @@ export function validateRegisterForm(input: {
 
 export function RegisterForm() {
   const { t } = useI18n();
-  const { register } = useAuth();
+  const { register, loginAsDeveloper } = useAuth();
   const router = useRouter();
 
   const [form, setForm] = useState({
@@ -61,6 +61,19 @@ export function RegisterForm() {
   const [pending, setPending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const isDev = process.env.NODE_ENV === "development";
+  const [devPending, setDevPending] = useState(false);
+
+  async function onDevLogin() {
+    setDevPending(true);
+    setFormError(null);
+    const ok = await loginAsDeveloper();
+    if (ok) {
+      router.replace(safeNextPath(new URLSearchParams(window.location.search).get("next")));
+      return;
+    }
+    setDevPending(false);
+  }
 
   function setField(field: keyof typeof form) {
     return (value: string) => {
@@ -195,6 +208,20 @@ export function RegisterForm() {
       <SubmitButton pending={pending} pendingLabel={t("common.loading")}>
         {t("auth.join")}
       </SubmitButton>
+
+      {isDev ? (
+        <div className="mt-1 rounded-xl border border-dashed border-amber/50 bg-amber/10 p-3">
+          <button
+            type="button"
+            onClick={onDevLogin}
+            disabled={devPending || pending}
+            className="flex w-full items-center justify-center rounded-lg border border-line bg-card px-4 py-2.5 text-sm font-medium text-ink transition-colors focus-ring-violet hover:bg-surface disabled:opacity-60"
+          >
+            {devPending ? t("common.saving") : t("auth.devLogin")}
+          </button>
+          <p className="mt-2 text-[12px] leading-5 text-fog">{t("auth.devLoginNote")}</p>
+        </div>
+      ) : null}
 
       <p className="text-center text-sm text-fog">
         {t("auth.haveAccount")}{" "}

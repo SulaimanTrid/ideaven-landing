@@ -88,6 +88,39 @@ order, each in its own transaction, guarded by a Postgres advisory lock. The
 A failed migration aborts startup and rolls back that migration only; fix the
 error and restart. Existing data is never dropped.
 
+## One command (Windows, recommended)
+
+```powershell
+# from the repo root — starts PostgreSQL, builds + starts the Go API
+# (:8090), and starts the web app (:3000). Idempotent: services that are
+# already healthy are left alone.
+pnpm dev:full
+# equivalent:
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
+```
+
+Stop everything (PostgreSQL keeps running unless `-Postgres` is passed):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\stop-dev.ps1
+```
+
+Check status at any time:
+
+```powershell
+Invoke-WebRequest http://localhost:8090/api/health   # {"status":"ok",...}
+Invoke-WebRequest http://localhost:3000              # 200
+```
+
+`scripts/dev.ps1` resolves the toolchain in this order: portable copies in
+`<workspace>/tools` (`go/bin`, `pgsql/bin` + `pgdata`, `node-*-win-x64`),
+then the system PATH. A system Go with modules download plus any reachable
+PostgreSQL matching `DATABASE_URL` works too — the portable cluster is a
+convenience, not a requirement. Secrets stay in `apps/api/.env` /
+`apps/api/.env.local` (gitignored) and in `apps/web/.env.local`; never commit
+them. On macOS/Linux use `pnpm dev:all` (`scripts/dev.sh`) with Go and
+PostgreSQL on PATH.
+
 ## 5. Start the API
 
 ```powershell

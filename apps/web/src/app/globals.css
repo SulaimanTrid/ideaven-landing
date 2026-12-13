@@ -513,6 +513,44 @@
   }
 }
 
+/*
+ * Floating pill navbar surface — background/shadow deepen on scroll. The pill
+ * keeps its own transition list so it never fights Motion or GSAP transforms.
+ */
+.floating-pill {
+  transition:
+    background-color var(--duration-standard) var(--ease-enter),
+    border-color var(--duration-standard) var(--ease-enter),
+    box-shadow var(--duration-standard) var(--ease-enter);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-pill {
+    transition: none;
+  }
+}
+
+/* Lenis smooth scroll (landing page only — the LandingSmoothScroll component
+ * is mounted from the landing page, so these rules only apply while it runs).
+ * `scroll-behavior: smooth` above would fight Lenis' own smoothing, so it is
+ * disabled only under the `lenis-smooth` class Lenis adds to <html>. */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
 /* Tailwind v4 native focus-visible ring utilities using theme-aware color */
 @utility focus-ring-violet {
   outline: none;

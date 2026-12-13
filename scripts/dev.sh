@@ -22,7 +22,7 @@ trap cleanup EXIT INT TERM
   go run ./cmd/api
 ) &
 API_PID=$!
-echo "API  → http://localhost:8080/api/health  (pid $API_PID)"
+echo "API  → http://localhost:8090/api/health  (pid $API_PID; port from apps/api/.env API_ADDR)"
 
 # --- Web ---
 (

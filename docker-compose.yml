@@ -1,0 +1,24 @@
+# Optional local PostgreSQL for IDEAVEN development.
+# Native PostgreSQL (see docs/DEVELOPMENT.md) needs no Docker; this file is a
+# convenience for developers who already run Docker. Development only — never
+# point this at production data.
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: ideaven-postgres
+    environment:
+      POSTGRES_USER: ideaven
+      POSTGRES_PASSWORD: ideaven
+      POSTGRES_DB: ideaven
+    ports:
+      - "5432:5432"
+    volumes:
+      - ideaven_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ideaven -d ideaven"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  ideaven_pgdata:

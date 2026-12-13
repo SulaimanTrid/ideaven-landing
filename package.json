@@ -7,6 +7,7 @@
     "dev": "pnpm --filter @ideaven/web dev",
     "dev:api": "pnpm --filter @ideaven/api dev",
     "dev:all": "bash scripts/dev.sh",
+    "dev:full": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev.ps1",
     "build": "pnpm --filter @ideaven/web build",
     "build:api": "pnpm --filter @ideaven/api build",
     "check": "pnpm -r --if-present check",

@@ -66,7 +66,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   } catch {
     throw new ApiError(
       "NETWORK_ERROR",
-      "Cannot reach the Ideaven service. Check your connection and try again.",
+      process.env.NODE_ENV === "development"
+        ? `Cannot reach the Ideaven API${API_BASE_URL ? ` at ${API_BASE_URL}` : ""}. Start the Go API locally (port 8090), or use Developer mode on the login page to test the dashboards without it.`
+        : "Cannot reach the Ideaven service. Check your connection and try again.",
     );
   }
 

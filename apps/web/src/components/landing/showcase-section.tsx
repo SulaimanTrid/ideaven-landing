@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { motion } from "motion/react";
 import { useI18n } from "@/lib/i18n/i18n";
+import { usePrefersReducedMotion } from "./use-prefers-reduced-motion";
 import { Reveal } from "@/components/reveal";
 import { Showcase3D } from "@/components/landing/showcase-3d";
 import type { ShowcaseKind } from "@/components/landing/showcase-3d-scene";
@@ -16,6 +18,7 @@ const ORDER: ShowcaseKind[] = ["app", "game", "3d"];
  */
 export function ShowcaseSection() {
   const { t } = useI18n();
+  const reduceMotion = usePrefersReducedMotion();
   const [active, setActive] = useState<ShowcaseKind>("app");
 
   const tabKey: Record<ShowcaseKind, "landing.showcaseAppTab" | "landing.showcaseGameTab" | "landing.showcase3dTab"> = {
@@ -71,13 +74,23 @@ export function ShowcaseSection() {
                    role="tab"
                    aria-selected={on}
                    onClick={() => setActive(kind)}
-                   className={`press rounded-lg border px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors ${
+                   className={`press relative rounded-lg border px-4 py-2 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] transition-colors ${
                      on
-                       ? "border-violet/50 bg-violet/15 text-ink"
+                       ? reduceMotion
+                         ? "border-violet/50 bg-violet/15 text-ink"
+                         : "border-transparent text-ink"
                        : "border-line bg-surface text-mist hover:text-ink"
                    }`}
                  >
-                   {t(tabKey[kind])}
+                   {on && !reduceMotion && (
+                     <motion.span
+                       layoutId="showcase-tab-pill"
+                       transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                       className="absolute inset-0 rounded-lg border border-violet/50 bg-violet/15"
+                       aria-hidden="true"
+                     />
+                   )}
+                   <span className="relative">{t(tabKey[kind])}</span>
                  </button>
                );
              })}

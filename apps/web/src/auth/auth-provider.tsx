@@ -21,6 +21,8 @@ import type { AuthStatus, LoginRequest, RegisterRequest, User } from "@/types/au
 interface AuthContextValue {
   status: AuthStatus;
   user: User | null;
+  /** True while the local developer bypass session is active (dev only). */
+  isDevMode: boolean;
   /** Internal: updates the cached user after in-place profile changes. */
   setUser: (user: User) => void;
   /** Re-runs GET /auth/me — used after out-of-band changes (verify page). */
@@ -28,13 +30,69 @@ interface AuthContextValue {
   login: (input: LoginRequest) => Promise<User>;
   register: (input: RegisterRequest) => Promise<User>;
   logout: () => Promise<void>;
+  /**
+   * Developer-only bypass for local testing: tries the seeded dev admin
+   * account against the real API first, and falls back to a local mock
+   * session when the API is unreachable. Returns false outside development.
+   */
+  loginAsDeveloper: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const IS_DEV = process.env.NODE_ENV === "development";
+const DEV_AUTH_FLAG = "ideaven:dev-developer-auth";
+
+const DEV_DEVELOPER_USER: User = {
+  id: "00000000-0000-4000-8000-000000000001",
+  email: "developer@ideaven.local",
+  username: "developer",
+  displayName: "Developer",
+  bio: "Local development account. No real API session — data calls will fail until the Go API runs.",
+  avatarUrl: "",
+  locale: "",
+  emailVerified: true,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  lastLoginAt: "2026-01-01T00:00:00.000Z",
+};
+
+function hasDevAuthFlag(): boolean {
+  if (!IS_DEV) return false;
+  try {
+    return window.localStorage.getItem(DEV_AUTH_FLAG) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setDevAuthFlag(enabled: boolean) {
+  if (!IS_DEV) return;
+  try {
+    if (enabled) window.localStorage.setItem(DEV_AUTH_FLAG, "1");
+    else window.localStorage.removeItem(DEV_AUTH_FLAG);
+  } catch {
+    // Storage unavailable (private mode, quota) — the in-memory session
+    // still applies for this page load.
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [user, setUser] = useState<User | null>(null);
+  const [isDevMode, setIsDevMode] = useState(false);
+
+  const applyUnauthenticated = useCallback(() => {
+    if (hasDevAuthFlag()) {
+      setUser(DEV_DEVELOPER_USER);
+      setIsDevMode(true);
+      setStatus("authenticated");
+      return;
+    }
+    setUser(null);
+    setIsDevMode(false);
+    setStatus("unauthenticated");
+  }, []);
 
   // On mount: restore the session from the HttpOnly cookie, if any.
   useEffect(() => {
@@ -44,44 +102,68 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(({ user }) => {
         if (cancelled) return;
         setUser(user);
+        setIsDevMode(false);
         setStatus("authenticated");
       })
       .catch(() => {
         if (cancelled) return;
-        setUser(null);
-        setStatus("unauthenticated");
+        applyUnauthenticated();
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [applyUnauthenticated]);
 
   const refresh = useCallback(async () => {
     try {
       const { user } = await authApi.me();
       setUser(user);
+      setIsDevMode(false);
       setStatus("authenticated");
     } catch {
-      setUser(null);
-      setStatus("unauthenticated");
+      applyUnauthenticated();
     }
-  }, []);
+  }, [applyUnauthenticated]);
 
   const login = useCallback(async (input: LoginRequest) => {
     const { user } = await authApi.login(input);
+    setDevAuthFlag(false);
     setUser(user);
+    setIsDevMode(false);
     setStatus("authenticated");
     return user;
   }, []);
 
   const register = useCallback(async (input: RegisterRequest) => {
     const { user } = await authApi.register(input);
+    setDevAuthFlag(false);
     setUser(user);
+    setIsDevMode(false);
     setStatus("authenticated");
     return user;
   }, []);
 
+  const loginAsDeveloper = useCallback(async (): Promise<boolean> => {
+    if (!IS_DEV) return false;
+    try {
+      const { user } = await authApi.login({ identifier: "admin", password: "admin" });
+      setDevAuthFlag(false);
+      setUser(user);
+      setIsDevMode(false);
+      setStatus("authenticated");
+      return true;
+    } catch {
+      setDevAuthFlag(true);
+      setUser(DEV_DEVELOPER_USER);
+      setIsDevMode(true);
+      setStatus("authenticated");
+      return true;
+    }
+  }, []);
+
   const logout = useCallback(async () => {
+    setDevAuthFlag(false);
+    setIsDevMode(false);
     try {
       await authApi.logout();
     } finally {
@@ -93,8 +175,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ status, user, setUser, refresh, login, register, logout }),
-    [status, user, refresh, login, register, logout],
+    () => ({ status, user, isDevMode, setUser, refresh, login, register, logout, loginAsDeveloper }),
+    [status, user, isDevMode, refresh, login, register, logout, loginAsDeveloper],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
