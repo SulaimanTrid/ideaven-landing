@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { engineIdentityLabel } from "@/lib/project-meta";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { API_BASE_URL, publicApi, type CommunityPost } from "@/lib/api";
+import { publicApi, serverApiBaseUrl, type CommunityPost, type Publication } from "@/lib/api";
 import { LiveApp } from "@/components/runtime/live-app";
 import { RemixButton } from "@/components/community/remix-button";
 import { ProjectDiscussions } from "@/components/community/project-discussions";
@@ -20,19 +20,19 @@ interface PageProps {
   params: Promise<{ slug: string }>;
 }
 
-async function load(slug: string) {
+async function load(slug: string): Promise<{ publication: Publication | null; unavailable: boolean }> {
   try {
-    return await publicApi.project(slug);
+    return { publication: await publicApi.project(slug), unavailable: false };
   } catch (error) {
-    if ((error as { status?: number }).status === 404) return null;
-    throw error;
+    if ((error as { status?: number }).status === 404) return { publication: null, unavailable: false };
+    return { publication: null, unavailable: true };
   }
 }
 
 async function loadDiscussions(slug: string): Promise<CommunityPost[]> {
   try {
     const response = await fetch(
-      `${API_BASE_URL}/api/community/feed?projectSlug=${encodeURIComponent(slug)}&limit=10`,
+      `${serverApiBaseUrl()}/api/community/feed?projectSlug=${encodeURIComponent(slug)}&limit=10`,
       { cache: "no-store" },
     );
     if (!response.ok) return [];
@@ -45,7 +45,7 @@ async function loadDiscussions(slug: string): Promise<CommunityPost[]> {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const publication = await load(slug).catch(() => null);
+  const { publication } = await load(slug);
   if (!publication) return { title: "Not published" };
   // TASK 65 §31/§42: public-safe fields only (name, type, description).
   const description =
@@ -63,7 +63,21 @@ type: "website",
 
 export default async function PublishedProjectPage({ params }: PageProps) {
   const { slug } = await params;
-  const publication = await load(slug);
+  const { publication, unavailable } = await load(slug);
+  if (unavailable) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center px-4 text-center">
+        <p className="font-mono text-[11px] tracking-[0.16em] text-mist uppercase">Published project</p>
+        <h1 className="mt-2 text-2xl font-semibold text-ink">This project could not be loaded.</h1>
+        <p className="mt-2 text-sm leading-6 text-fog">
+          The Ideaven service may be unavailable right now. Try again in a moment.
+        </p>
+        <Link href="/explore" className="mt-6 rounded-full bg-violet px-4 py-2 text-sm text-white">
+          Explore projects
+        </Link>
+      </main>
+    );
+  }
   if (!publication) notFound();
   const discussions = await loadDiscussions(slug);
 

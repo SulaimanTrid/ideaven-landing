@@ -127,6 +127,34 @@ func TestLoadRejectsInvalidDevelopmentAdminSetting(t *testing.T) {
 	}
 }
 
+func TestLoadIgnoresZeroPort(t *testing.T) {
+	setLoadTestEnv(t, EnvDevelopment, "false")
+	t.Setenv("PORT", "0")
+	t.Setenv("API_ADDR", ":8090")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Addr != ":8090" {
+		t.Fatalf("expected PORT=0 to fall back to API_ADDR :8090, got %q", cfg.Addr)
+	}
+}
+
+func TestLoadPortWinsOverAPIAddr(t *testing.T) {
+	setLoadTestEnv(t, EnvDevelopment, "false")
+	t.Setenv("PORT", "8080")
+	t.Setenv("API_ADDR", ":8090")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Addr != ":8080" {
+		t.Fatalf("expected PORT :8080 to win over API_ADDR, got %q", cfg.Addr)
+	}
+}
+
 func TestLoadTrustedProxies(t *testing.T) {
 	setLoadTestEnv(t, EnvDevelopment, "false")
 	t.Setenv("API_TRUSTED_PROXIES", "10.0.0.0/8, 192.168.1.5")

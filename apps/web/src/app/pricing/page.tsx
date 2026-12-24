@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ButtonLink } from "@ideaven/ui";
 import { IconCheck } from "@/components/visuals/icons";
-import { API_BASE_URL, type CreditPackage } from "@/lib/api";
+import { serverApiBaseUrl, type CreditPackage } from "@/lib/api";
 
 /**
  * Pricing (roadmap 23 + TASK 12): the free tier is real and derived from the
@@ -21,7 +21,7 @@ const FREE_PER_DAY = 20;
 
 async function loadPricing(): Promise<{ packages: CreditPackage[]; purchaseAvailable: boolean } | null> {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/credits/packages`, {
+    const response = await fetch(`${serverApiBaseUrl()}/api/credits/packages`, {
       cache: "no-store",
     });
     if (!response.ok) return null;

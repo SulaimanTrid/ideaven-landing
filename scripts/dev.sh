@@ -19,7 +19,9 @@ trap cleanup EXIT INT TERM
 # --- API ---
 (
   cd "$ROOT_DIR/apps/api"
-  go run ./cmd/api
+  # Pin the API port so an inherited PORT (for example PORT=0) cannot make
+  # the API bind a random port.
+  PORT=8090 API_ADDR=:8090 go run ./cmd/api
 ) &
 API_PID=$!
 echo "API  → http://localhost:8090/api/health  (pid $API_PID; port from apps/api/.env API_ADDR)"

@@ -224,7 +224,7 @@ func Load() (Config, error) {
 		// Managed platforms (Vercel, Render) dictate the port via PORT.
 		// PORT is the primary source; API_ADDR is only a local-dev fallback.
 		// Vercel provides PORT as a number (e.g., "8080"); normalize to ":8080".
-		Addr:        normalizeAddr(envOr("PORT", envOr("API_ADDR", ":8080"))),
+		Addr:        listenAddr(),
 		ReadTimeout: 10 * time.Second,
 		// WriteTimeout is 0 (disabled) at the server level. SSE handlers manage
 		// their own per-request write deadline via ResponseController.SetWriteDeadline.
@@ -306,6 +306,20 @@ func envOr(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+// listenAddr resolves the listen address from PORT first (managed platforms),
+// then API_ADDR, then ":8080". PORT=0 is treated as unset: Go binds a random
+// port for it, and a leaked shell PORT=0 must not override API_ADDR.
+func listenAddr() string {
+	port := envOr("PORT", "")
+	if port == "0" || port == ":0" {
+		port = ""
+	}
+	if port != "" {
+		return normalizeAddr(port)
+	}
+	return normalizeAddr(envOr("API_ADDR", ":8080"))
 }
 
 // normalizeAddr ensures the listen address has a leading colon.

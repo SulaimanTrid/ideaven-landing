@@ -50,6 +50,36 @@ import type {
 // NEXT_PUBLIC_API_URL in .env.local (e.g. http://localhost:8081).
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 
+/**
+ * Base URL for fetches that run in Node (server components / route handlers).
+ * An empty API_BASE_URL means same-origin, which browsers resolve but Node's
+ * fetch rejects with ERR_INVALID_URL. Local development falls back to the /api
+ * proxy target; production falls back to the public site origin, where the
+ * API service is routed behind /api/*. Browser callers keep same-origin ("").
+ */
+function trimTrailingSlash(value: string): string {
+  return value.replace(/\/+$/, "");
+}
+
+function isAbsoluteHttpUrl(value: string): boolean {
+  return /^https?:\/\/[^/\s]+/i.test(value);
+}
+
+export function serverApiBaseUrl(): string {
+  if (API_BASE_URL) return trimTrailingSlash(API_BASE_URL);
+  if (typeof window !== "undefined") return "";
+  if (process.env.NODE_ENV === "development") {
+    return trimTrailingSlash(process.env.IDEAVEN_API_PROXY_TARGET || "http://127.0.0.1:8090");
+  }
+  const siteUrl = trimTrailingSlash(process.env.NEXT_PUBLIC_SITE_URL || "");
+  if (!isAbsoluteHttpUrl(siteUrl)) {
+    throw new Error(
+      "serverApiBaseUrl: set NEXT_PUBLIC_API_URL or NEXT_PUBLIC_SITE_URL to an absolute http(s) URL outside development.",
+    );
+  }
+  return siteUrl;
+}
+
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
@@ -840,7 +870,7 @@ export interface Publication extends PublicationSummary {
 export const publicApi = {
   async project(slug: string): Promise<Publication> {
     const response = await fetch(
-      `${API_BASE_URL}/api/public/projects/${encodeURIComponent(slug)}`,
+      `${serverApiBaseUrl()}/api/public/projects/${encodeURIComponent(slug)}`,
       { cache: "no-store" },
     );
     if (!response.ok) {
@@ -855,7 +885,7 @@ export const publicApi = {
   },
 
   async list(limit = 24): Promise<PublicationSummary[]> {
-    const response = await fetch(`${API_BASE_URL}/api/public/projects?limit=${limit}`, {
+    const response = await fetch(`${serverApiBaseUrl()}/api/public/projects?limit=${limit}`, {
       cache: "no-store",
     });
     if (!response.ok) return [];
@@ -869,7 +899,7 @@ export const publicApi = {
     publications: PublicationSummary[];
   } | null> {
     const response = await fetch(
-      `${API_BASE_URL}/api/public/creators/${encodeURIComponent(username)}`,
+      `${serverApiBaseUrl()}/api/public/creators/${encodeURIComponent(username)}`,
       { cache: "no-store" },
     );
     if (!response.ok) return null;
@@ -882,7 +912,7 @@ export const publicApi = {
   /** Honest platform counters, derived from real rows. */
   async stats(): Promise<PlatformStats | null> {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/public/stats`, { cache: "no-store" });
+      const response = await fetch(`${serverApiBaseUrl()}/api/public/stats`, { cache: "no-store" });
       if (!response.ok) return null;
       const data = (await response.json()) as { stats: PlatformStats };
       return data.stats;

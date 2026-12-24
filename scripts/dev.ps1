@@ -99,6 +99,10 @@ if (Test-HttpOk "http://localhost:8090/api/health") {
   if (-not (Test-Path $apiExe)) {
     throw "API binary not found at $apiExe. Re-run without -SkipBuild."
   }
+  # Pin the API port so a PORT value inherited from the shell (for example
+  # PORT=0) cannot make the API bind a random port.
+  $env:PORT = "8090"
+  $env:API_ADDR = ":8090"
   Write-Host "[dev] Starting API on :8090 (its console window shows migration + startup logs)..."
   Start-Process -FilePath $apiExe -WorkingDirectory $apiDir
   if (-not (Wait-HttpOk "http://localhost:8090/api/health" 45 "API")) {

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Builder } from "./builder/builder";
-import { API_BASE_URL } from "@/lib/api";
+import { serverApiBaseUrl } from "@/lib/api";
 import { engineIdentityLabel } from "@/lib/project-meta";
 
 /**
@@ -17,7 +17,7 @@ import { engineIdentityLabel } from "@/lib/project-meta";
 async function loadProject(id: string): Promise<{ type: string; name: string } | null> {
   try {
     const session = (await cookies()).get("ideaven_session")?.value;
-    const res = await fetch(`${API_BASE_URL}/api/projects/${encodeURIComponent(id)}`, {
+    const res = await fetch(`${serverApiBaseUrl()}/api/projects/${encodeURIComponent(id)}`, {
       headers: session ? { Cookie: `ideaven_session=${session}` } : undefined,
       cache: "no-store",
     });

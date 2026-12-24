@@ -44,6 +44,10 @@ var tagPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,23}$`)
 // slugShape mirrors the project slug generator's output alphabet.
 var slugShape = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
+// uuidShape matches a canonical UUID, so a malformed id is answered as a
+// missing post instead of reaching Postgres as invalid uuid input.
+var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
 // Service holds the community business logic.
 type Service struct {
 	db     *sql.DB
@@ -249,6 +253,9 @@ func (s *Service) Feed(ctx context.Context, viewerID string, in FeedInput, limit
 
 // Get returns one visible post.
 func (s *Service) Get(ctx context.Context, viewerID, id string) (*Post, error) {
+	if !uuidShape.MatchString(id) {
+		return nil, notFound()
+	}
 	row := s.db.QueryRowContext(ctx,
 		"SELECT * FROM ("+feedSelect+") feed WHERE id = $2", nullableUUID(viewerID), id)
 	p, err := scanPost(row, viewerID)
