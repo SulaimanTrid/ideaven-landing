@@ -1139,3 +1139,23 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   .ik-mb-icon { transition: none; }
   .ik-kpal-note { animation: none; }
 }
+
+/* Ask to AI draggable state */
+.ask-ai-fab--dragging {
+  box-shadow: 0 24px 48px -12px rgb(31 71 198 / 0.75), 0 4px 12px rgb(28 31 38 / 0.18);
+  transform: scale(1.04);
+}
+.ask-ai-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 999px;
+  border: 1px solid rgb(31 71 198 / 0.35);
+  background: #ffffff;
+  color: #1f47c6;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px -10px rgb(31 71 198 / 0.6);
+}

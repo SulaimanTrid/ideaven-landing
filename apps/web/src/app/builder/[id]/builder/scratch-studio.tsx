@@ -278,6 +278,7 @@ export function ScratchStudio({
             empty={credits !== null && credits.remaining === 0}
             onClick={onAskAI}
             label="Ask to AI"
+            draggable={false}
           />
           <span className="text-[11px] text-white/80" role="status">
             {saveState === "saving" ? "Menyimpan…" : saveState === "dirty" ? "Belum tersimpan" : saveState === "error" ? "Gagal simpan" : "Tersimpan"}
