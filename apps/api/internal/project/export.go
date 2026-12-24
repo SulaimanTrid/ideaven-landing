@@ -570,6 +570,14 @@ var builtinComponentTypes = map[string]bool{
 	"ocr": true, "qr-code": true, "sound-recorder": true, "speech-recognizer": true, "video-picker": true,
 	"video-player": true, "yandex-translate": true, "ball": true, "image-editor": true, "image-sprite": true,
 	"lottie": true, "animation-utilities": true,
+	// Batch 3 — Maps, Sensors, Connectivity
+	"map": true, "marker": true, "map-circle": true, "rectangle": true, "polygon": true, "line-string": true,
+	"feature-collection": true, "map-navigation": true, "barcode-scanner": true, "biometric-prompt": true,
+	"gravity-sensor": true, "gyroscope-sensor": true, "hygrometer": true, "light-sensor": true,
+	"magnetic-field-sensor": true, "near-field": true, "orientation-sensor": true, "pedometer": true,
+	"pressure-sensor": true, "proximity-sensor": true, "sound-sensor": true, "temperature-sensor": true,
+	"activity-starter": true, "arduino": true, "bluetooth-admin": true, "download": true, "network": true,
+	"supabase-auth": true,
 }
 
 // ValidateModelForExport performs comprehensive validation of a model for a specific export target.
@@ -5416,7 +5424,9 @@ func StandaloneHTMLWithAssets(name string, modelJSON []byte, assetBase string, a
 
   // ---- Batch 2 component runtime (Media, Drawing, Animation) -----------------
   var BATCH2_TYPES = {};
+  var BATCH3_TYPES = {};
   ["audio-picker", "camcorder", "device-camera", "image-picker", "metadata", "ocr", "qr-code", "sound-recorder", "speech-recognizer", "video-picker", "video-player", "yandex-translate", "ball", "image-editor", "image-sprite", "lottie", "animation-utilities"].forEach(function (t) { BATCH2_TYPES[t] = true; });
+  ["map", "marker", "map-circle", "rectangle", "polygon", "line-string", "feature-collection", "map-navigation", "barcode-scanner", "biometric-prompt", "gravity-sensor", "gyroscope-sensor", "hygrometer", "light-sensor", "magnetic-field-sensor", "near-field", "orientation-sensor", "pedometer", "pressure-sensor", "proximity-sensor", "sound-sensor", "temperature-sensor", "activity-starter", "arduino", "bluetooth-admin", "download", "network", "supabase-auth"].forEach(function (t) { BATCH3_TYPES[t] = true; });
   var b2Streams = {}, b2Recorders = {}, b2RecChunks = {}, b2RecStart = {}, b2Loops = {}, b2Speech = {}, b2MetaLoaded = {}, b2AnimTimers = {}, b2Anims = {};
   function b2StopStream(id) {
     var st = b2Streams[id];
@@ -6137,12 +6147,22 @@ func StandaloneHTMLWithAssets(name string, modelJSON []byte, assetBase string, a
     return el;
   }
 
+  function renderBatch3Node(node, el, p, rerender) {
+    applyCSS(el, node.styles || {});
+    el.textContent = node.type;
+    return el;
+  }
+
   function renderNode(node) {
     var el = document.createElement("div");
     el.id = node.id;
     if (BATCH2_TYPES[node.type]) {
       applyCSS(el, node.styles || {});
       return renderBatch2Node(node, el, componentProps[node.id] || node.props || {}, rerender);
+    }
+    if (BATCH3_TYPES[node.type]) {
+      applyCSS(el, node.styles || {});
+      return renderBatch3Node(node, el, componentProps[node.id] || node.props || {}, rerender);
     }
     if (BATCH1_TYPES[node.type]) {
       applyCSS(el, node.styles || {});

@@ -8,6 +8,7 @@ import { locateComponent } from "@/lib/project-model/ops";
 import { useBuilder } from "./builder-context";
 import { renderBatch1Design } from "./batch1-design";
 import { renderBatch2Design } from "./batch2-design";
+import { renderBatch3Design } from "./batch3-design";
 import type { ProjectModelComponent, PropsMap } from "@/types/project";
 
 /**
@@ -362,6 +363,15 @@ export function ComponentNode({
     return (
       <div {...handlers} style={{ ...interactive, display: "flex", flexDirection: "column", minWidth: 0 }}>
         {batch2}
+      </div>
+    );
+  }
+
+  const batch3 = renderBatch3Design({ type: node.type, props, styles });
+  if (batch3 !== null) {
+    return (
+      <div {...handlers} style={{ ...interactive, display: "flex", flexDirection: "column", minWidth: 0 }}>
+        {batch3}
       </div>
     );
   }

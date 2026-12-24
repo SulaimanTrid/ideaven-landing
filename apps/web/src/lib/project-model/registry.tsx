@@ -4,6 +4,7 @@ import type { PropsMap } from "@/types/project";
 import { kodularDesignedDefs } from "./kodular-catalog";
 import { BATCH1_COMPONENT_DEFS } from "./batch1-defs";
 import { BATCH2_COMPONENT_DEFS } from "./batch2-defs";
+import { BATCH3_COMPONENT_DEFS } from "./batch3-defs";
 
 /**
  * The Ideaven component registry. Every builder surface — palette, canvas
@@ -488,17 +489,6 @@ export const COMPONENT_DEFS: ComponentDef[] = [
     styleFields: [],
   },
   {
-    type: "activity-starter", label: "Activity Starter", category: "connectivity", container: false,
-    description: "Launch other Android apps by intent action or class.",
-    glyph: glyph("M5 12h13m0 0-4-4m4 4-4 4M6 5.5H4.5v13H6"),
-    defaultProps: {},
-    defaultStyles: {},
-    propFields: [],
-    styleFields: [],
-    designed:
-      "Activity Starter launches other Android apps by action/class. Meaningless inside a browser preview. It activates in the Android export (real intent wiring), on the export roadmap.",
-  },
-  {
     type: "bluetooth-client", label: "Bluetooth Client", category: "connectivity", container: false,
     description: "Connect to BLE devices (Web Bluetooth) and read/write characteristics. Requires a secure context and a user click.",
     glyph: glyph("M8 7.5 16 16.5l-4 3.5V4.5l4 3.5-8 9"),
@@ -911,6 +901,8 @@ COMPONENT_DEFS.push(
   ...BATCH1_COMPONENT_DEFS,
   // Batch 2 — Media, Drawing and Animation (batch2-defs.tsx).
   ...BATCH2_COMPONENT_DEFS,
+  // Batch 3 — Maps, Sensors, Connectivity (batch3-defs.tsx).
+  ...BATCH3_COMPONENT_DEFS,
 );
 
 /** Kodular-compatible App palette: catalog-only components. They exist in the

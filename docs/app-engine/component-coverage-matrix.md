@@ -101,36 +101,36 @@ No live component is a native Android View today: every live component runs as H
 
 | Component | Type | Subcategory | Status | Note |
 | --- | --- | --- | --- | --- |
-| Circle | `map-circle` | — | Catalog-only (designed) | — |
-| Feature Collection | `feature-collection` | — | Catalog-only (designed) | — |
-| Line String | `line-string` | — | Catalog-only (designed) | — |
-| Map | `map` | — | Catalog-only (designed) | — |
-| Marker | `marker` | — | Catalog-only (designed) | — |
-| Navigation | `map-navigation` | — | Catalog-only (designed) | — |
-| Polygon | `polygon` | — | Catalog-only (designed) | — |
-| Rectangle | `rectangle` | — | Catalog-only (designed) | — |
+| Circle | `map-circle` | — | Live | — |
+| Feature Collection | `feature-collection` | — | Live | — |
+| Line String | `line-string` | — | Live | — |
+| Map | `map` | — | Live | — |
+| Marker | `marker` | — | Live | — |
+| Navigation | `map-navigation` | — | Live | — |
+| Polygon | `polygon` | — | Live | — |
+| Rectangle | `rectangle` | — | Live | — |
 
 ### Sensors
 
 | Component | Type | Subcategory | Status | Note |
 | --- | --- | --- | --- | --- |
 | Accelerometer Sensor | `accelerometer-sensor` | — | Live | — |
-| Barcode Scanner | `barcode-scanner` | — | Catalog-only (designed) | — |
-| Biometric Prompt | `biometric-prompt` | — | Catalog-only (designed) | — |
+| Barcode Scanner | `barcode-scanner` | — | Live | — |
+| Biometric Prompt | `biometric-prompt` | — | Live | — |
 | Clock | `clock` | — | Live | — |
-| Gravity Sensor | `gravity-sensor` | — | Catalog-only (designed) | — |
-| Gyroscope Sensor | `gyroscope-sensor` | — | Catalog-only (designed) | — |
-| Hygrometer | `hygrometer` | — | Catalog-only (designed) | — |
-| Light Sensor | `light-sensor` | — | Catalog-only (designed) | — |
+| Gravity Sensor | `gravity-sensor` | — | Live | — |
+| Gyroscope Sensor | `gyroscope-sensor` | — | Live | — |
+| Hygrometer | `hygrometer` | — | Live | — |
+| Light Sensor | `light-sensor` | — | Live | — |
 | Location Sensor | `location-sensor` | — | Live | — |
-| Magnetic Field Sensor | `magnetic-field-sensor` | — | Catalog-only (designed) | — |
-| Near Field | `near-field` | — | Catalog-only (designed) | — |
-| Orientation Sensor | `orientation-sensor` | — | Catalog-only (designed) | — |
-| Pedometer | `pedometer` | — | Catalog-only (designed) | — |
-| Pressure Sensor | `pressure-sensor` | — | Catalog-only (designed) | — |
-| Proximity Sensor | `proximity-sensor` | — | Catalog-only (designed) | — |
-| Sound Sensor | `sound-sensor` | — | Catalog-only (designed) | — |
-| Temperature Sensor | `temperature-sensor` | — | Catalog-only (designed) | — |
+| Magnetic Field Sensor | `magnetic-field-sensor` | — | Live | — |
+| Near Field | `near-field` | — | Live | — |
+| Orientation Sensor | `orientation-sensor` | — | Live | — |
+| Pedometer | `pedometer` | — | Live | — |
+| Pressure Sensor | `pressure-sensor` | — | Live | — |
+| Proximity Sensor | `proximity-sensor` | — | Live | — |
+| Sound Sensor | `sound-sensor` | — | Live | — |
+| Temperature Sensor | `temperature-sensor` | — | Live | — |
 
 ### Social
 
@@ -195,15 +195,15 @@ No live component is a native Android View today: every live component runs as H
 
 | Component | Type | Subcategory | Status | Note |
 | --- | --- | --- | --- | --- |
-| Activity Starter | `activity-starter` | — | Catalog-only (designed) | Registry entry has its own designed reason (Android intent wiring on the roadmap) |
-| Arduino | `arduino` | — | Catalog-only (designed) | — |
-| Bluetooth Admin | `bluetooth-admin` | — | Catalog-only (designed) | — |
+| Activity Starter | `activity-starter` | — | Live | Registry entry has its own designed reason (Android intent wiring on the roadmap) |
+| Arduino | `arduino` | — | Live | — |
+| Bluetooth Admin | `bluetooth-admin` | — | Live | — |
 | Bluetooth Client | `bluetooth-client` | — | Live | — |
 | Bluetooth Server | `bluetooth-server` | — | Catalog-only (designed) | Registry entry has its own designed reason (GATT peripheral needs a native runtime) |
-| Download | `download` | — | Catalog-only (designed) | — |
+| Download | `download` | — | Live | — |
 | FTP | `ftp` | — | Catalog-only (designed) | — |
-| Network | `network` | — | Catalog-only (designed) | — |
-| Supabase Authentication | `supabase-auth` | — | Catalog-only (designed) | Requires a Supabase project URL and publishable key. |
+| Network | `network` | — | Live | — |
+| Supabase Authentication | `supabase-auth` | — | Live | Requires a Supabase project URL and publishable key. |
 | Web | `web` | — | Live | — |
 | Wifi | `wifi` | — | Catalog-only (designed) | — |
 

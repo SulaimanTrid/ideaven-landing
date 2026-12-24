@@ -7,8 +7,10 @@ import { getDef } from "@/lib/project-model/registry";
 import { CANVAS_ICON_PATHS } from "@/lib/project-model/icon-paths";
 import { BATCH1_TYPES } from "@/lib/project-model/batch1-helpers";
 import { BATCH2_TYPES } from "@/lib/project-model/batch2-helpers";
+import { BATCH3_TYPES } from "@/lib/project-model/batch3-helpers";
 import { Batch1RuntimeNode } from "./batch1-runtime";
 import { Batch2RuntimeNode } from "./batch2-runtime";
+import { Batch3RuntimeNode } from "./batch3-runtime";
 import type { ProjectModelComponent, PropsMap } from "@/types/project";
 
 // Media elements whose initial props (volume/muted/loop) have already been
@@ -87,6 +89,23 @@ export function RuntimeNode({ node, runtime, emit, setProps, canvases }: Runtime
         emit={emit}
         setProps={setProps}
         childNodes={[]}
+      />
+    );
+  }
+
+  if (BATCH3_TYPES.has(node.type)) {
+    return (
+      <Batch3RuntimeNode
+        node={node}
+        props={props}
+        styles={styles}
+        base={base}
+        runtime={runtime}
+        emit={emit}
+        setProps={setProps}
+        childNodes={(node.children ?? []).map((child) => (
+          <RuntimeNode key={child.id} node={child} runtime={runtime} emit={emit} setProps={setProps} canvases={canvases} />
+        ))}
       />
     );
   }

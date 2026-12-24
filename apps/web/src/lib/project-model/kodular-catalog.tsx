@@ -465,6 +465,14 @@ const KODULAR_LIVE_TYPES: ReadonlySet<string> = new Set([
   "sound-recorder", "speech-recognizer", "video-picker", "video-player", "yandex-translate",
   // Batch 2 — Drawing and Animation (+ Animation Utilities)
   "ball", "image-editor", "image-sprite", "lottie", "animation-utilities",
+  // Batch 3 — Maps
+  "map", "marker", "map-circle", "rectangle", "polygon", "line-string", "feature-collection", "map-navigation",
+  // Batch 3 — Sensors
+  "barcode-scanner", "biometric-prompt", "gravity-sensor", "gyroscope-sensor", "hygrometer", "light-sensor",
+  "magnetic-field-sensor", "near-field", "orientation-sensor", "pedometer", "pressure-sensor",
+  "proximity-sensor", "sound-sensor", "temperature-sensor",
+  // Batch 3 — Connectivity
+  "activity-starter", "arduino", "bluetooth-admin", "download", "network", "supabase-auth",
 ]);
 
 const KODULAR_DESIGNED_REASON =
