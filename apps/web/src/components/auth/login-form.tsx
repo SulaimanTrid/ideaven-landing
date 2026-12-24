@@ -8,8 +8,7 @@ import { authApi } from "@/lib/api";
 import { FormAlert, SubmitButton } from "@/components/auth/form-alert";
 import { FormField, PasswordInput, TextInput } from "@/components/auth/form-field";
 import { Button, ButtonLink } from "@ideaven/ui";
-import { MotionButton } from "@/components/ui/motion-primitives";
-import { IconGoogle, IconFacebook, IconDiscord, IconGithub, IconGitlab } from "@/icons/icon-registry";
+import { OAuthButton } from "@/components/auth/oauth-button";
 import { ApiError } from "@/types/auth";
 import { useI18n, type TranslationKey } from "@/lib/i18n/i18n";
 import type { OAuthProvider, OAuthProvidersConfig } from "@/types/auth";
@@ -148,21 +147,14 @@ export function LoginForm() {
             const configured = providers ? providers[provider] !== false : true;
             const label = `Sign in with ${provider.charAt(0).toUpperCase() + provider.slice(1)}`;
             return (
-              <MotionButton
+              <OAuthButton
                 key={provider}
-                type="button"
-                disabled={!configured}
-                title={configured ? label : t("auth.providerNotConfigured")}
+                provider={provider}
+                configured={configured}
                 onClick={() => oauthLogin(provider, safeNextPath(new URLSearchParams(window.location.search).get("next")))}
-                className="h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-card text-mist hover:bg-surface hover:text-ink focus-ring-violet disabled:cursor-not-allowed disabled:opacity-40"
-                aria-label={label}
-              >
-                {provider === "google" && <IconGoogle size={18} />}
-                {provider === "facebook" && <IconFacebook size={18} />}
-                {provider === "discord" && <IconDiscord size={18} />}
-                {provider === "github" && <IconGithub size={18} />}
-                {provider === "gitlab" && <IconGitlab size={18} />}
-              </MotionButton>
+                ariaLabel={label}
+                title={configured ? label : t("auth.providerNotConfigured")}
+              />
             );
           })}
         </div>

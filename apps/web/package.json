@@ -18,6 +18,8 @@
   },
   "dependencies": {
     "@gsap/react": "2.1.2",
+    "@iconify-icons/logos": "^2.0.8",
+    "@iconify/react": "^6.0.5",
     "@ideaven/ui": "workspace:*",
     "@monaco-editor/react": "4.7.0",
     "@sentry/browser": "^11.28.0",

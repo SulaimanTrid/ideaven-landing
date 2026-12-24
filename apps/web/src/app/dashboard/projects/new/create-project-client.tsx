@@ -8,6 +8,7 @@ import { projectApi, templateApi, type TemplateBrief } from "@/lib/api";
 import { ApiError } from "@/types/auth";
 import type { ProjectType } from "@/types/project";
 import { PROJECT_TYPES, isFlagshipType, projectTypeLabel } from "@/lib/project-meta";
+import { is3DEnabled } from "@/lib/feature-flags";
 import { CreationPreview } from "@/components/visuals/creation-preview";
 import {
   IconAppWindow,
@@ -44,9 +45,13 @@ interface EnvironmentCard {
   accentBorder: string;
   accentText: string;
   chipBg: string;
+  disabled?: boolean;
+  badge?: string;
   chipBorder: string;
   chipText: string;
 }
+
+const IS_3D_ENABLED = is3DEnabled();
 
 const ENVIRONMENTS: EnvironmentCard[] = [
   {
@@ -92,10 +97,11 @@ const ENVIRONMENTS: EnvironmentCard[] = [
     label: "3D ENGINE · FOUNDATION AVAILABLE",
     envLabel: "3D Game Engine",
     title: "3D Game",
-    description:
-      "Build 3D scenes and playable experiences with real 3D objects, cameras, lighting, physics, transforms, and character control.",
+    description: IS_3D_ENABLED
+      ? "Build 3D scenes and playable experiences with real 3D objects, cameras, lighting, physics, transforms, and character control."
+      : "3D creation is in development and will be available in a future release. App and 2D are the launch environments.",
     chips: ["3D Scene", "Cube / Sphere / Plane", "Camera", "Lighting", "Physics", "Controller"],
-    action: "Start 3D Game",
+    action: IS_3D_ENABLED ? "Start 3D Game" : "Coming Soon",
     icon: <IconCube3D size={24} />,
     preview: <CreationPreview type="3d" className="h-28 w-full" />,
     accentColor: "sky",
@@ -105,6 +111,8 @@ const ENVIRONMENTS: EnvironmentCard[] = [
     chipBg: "bg-sky/10",
     chipBorder: "border-sky/30",
     chipText: "text-sky",
+    disabled: !IS_3D_ENABLED,
+    badge: IS_3D_ENABLED ? undefined : "Coming Soon",
   },
 ];
 
@@ -133,6 +141,7 @@ export function CreateProjectClient() {
   useEffect(() => {
     if (!preselected) return;
     if (!PROJECT_TYPES.includes(preselected as ProjectType)) return;
+    if (preselected === "3d" && !IS_3D_ENABLED) return;
     setProjectType(preselected as ProjectType);
     setStep(2);
     // Consume the param so a manual "Change environment" stays respected.
@@ -169,6 +178,7 @@ export function CreateProjectClient() {
   };
 
   const chooseEnvironment = (type: ProjectType) => {
+    if (type === "3d" && !IS_3D_ENABLED) return;
     setProjectType(type);
     setMethod(null);
     setSelectedTemplate(null);
@@ -203,6 +213,7 @@ export function CreateProjectClient() {
                   key={env.type}
                   env={env}
                   onStart={() => chooseEnvironment(env.type)}
+                  disabled={env.disabled}
                 />
               ))}
             </div>
@@ -405,7 +416,7 @@ export function CreateProjectClient() {
 
 /** One creation-environment card: icon, honest env label, capability chips,
  * a preview derived from the real system, and the Start action. */
-function EnvironmentCardView({ env, onStart }: { env: EnvironmentCard; onStart: () => void }) {
+function EnvironmentCardView({ env, onStart, disabled }: { env: EnvironmentCard; onStart: () => void; disabled?: boolean }) {
   const hoverBg = env.accentBg.replace("/20", "/30");
 
   return (
@@ -417,7 +428,14 @@ function EnvironmentCardView({ env, onStart }: { env: EnvironmentCard; onStart: 
         <span className={`flex h-11 w-11 items-center justify-center rounded-xl ${env.accentBg} ${env.accentText}`}>
           {env.icon}
         </span>
-        <span className="font-mono text-[9px] tracking-[0.16em] text-mist uppercase">{env.label}</span>
+        <span className="flex items-center gap-2">
+          {env.badge ? (
+            <span className="rounded-md border border-sky/40 bg-sky/10 px-2 py-0.5 font-mono text-[9px] tracking-[0.16em] text-sky uppercase">
+              {env.badge}
+            </span>
+          ) : null}
+          <span className="font-mono text-[9px] tracking-[0.16em] text-mist uppercase">{env.label}</span>
+        </span>
       </div>
 
       {env.preview}
@@ -441,10 +459,15 @@ function EnvironmentCardView({ env, onStart }: { env: EnvironmentCard; onStart: 
       <button
         type="button"
         onClick={onStart}
-        className={`mt-auto inline-flex items-center justify-center gap-1.5 rounded-lg border px-4 py-2.5 text-[13.5px] font-medium transition-colors hover:text-ink focus-ring-violet ${env.accentBorder} ${env.accentBg} ${env.accentText} hover:${hoverBg}`}
+        disabled={disabled}
+        className={`mt-auto inline-flex items-center justify-center gap-1.5 rounded-lg border px-4 py-2.5 text-[13.5px] font-medium transition-colors focus-ring-violet ${
+          disabled
+            ? "cursor-not-allowed border-line bg-card text-mist opacity-60"
+            : `${env.accentBorder} ${env.accentBg} ${env.accentText} hover:text-ink hover:${hoverBg}`
+        }`}
       >
         {env.action}
-        <IconArrowRight size={15} />
+        {!disabled ? <IconArrowRight size={15} /> : null}
       </button>
     </article>
   );

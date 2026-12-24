@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@ideaven/ui";
 import { authApi } from "@/lib/api";
 import { FormAlert } from "@/components/auth/form-alert";
+import { OAuthButton } from "@/components/auth/oauth-button";
 import { ApiError, type LinkedProvider, type OAuthProvider } from "@/types/auth";
 
 const PROVIDERS: { id: OAuthProvider; label: string }[] = [
@@ -93,16 +94,17 @@ export function ConnectedAccounts() {
         {PROVIDERS.filter((provider) => !linkedIds.has(provider.id)).map((provider) => {
           const isConfigured = configured[provider.id] !== false;
           return (
-            <Button
+            <OAuthButton
               key={provider.id}
-              variant="secondary"
-              size="sm"
-              disabled={!isConfigured}
-              title={isConfigured ? undefined : "This sign-in provider is not configured yet."}
+              provider={provider.id}
+              configured={isConfigured}
+              iconSize={16}
+              label={"Connect " + provider.label}
+              ariaLabel={"Connect " + provider.label}
+              title={isConfigured ? "Connect " + provider.label : "This sign-in provider is not configured yet."}
               onClick={() => authApi.oauthLinkAuthorize(provider.id)}
-            >
-              Connect {provider.label}
-            </Button>
+              className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-card px-3 text-[13px] text-mist hover:bg-surface hover:text-ink focus-ring-violet disabled:cursor-not-allowed disabled:opacity-40"
+            />
           );
         })}
         {PROVIDERS.every((provider) => linkedIds.has(provider.id)) ? (

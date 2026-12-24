@@ -1,5 +1,11 @@
 import type { SVGProps } from "react";
 import * as Lucide from "lucide-react";
+import { Icon } from "@iconify/react";
+import googleIcon from "@iconify-icons/logos/google-icon";
+import facebookLogo from "@iconify-icons/logos/facebook";
+import discordIcon from "@iconify-icons/logos/discord-icon";
+import githubIcon from "@iconify-icons/logos/github-icon";
+import gitlabLogo from "@iconify-icons/logos/gitlab";
 
 // Custom hand-drawn icons (brand identity) — imported then re-exported so they
 // are also usable as values in ICON_MAP below.
@@ -120,103 +126,28 @@ export const IconTablet = Lucide.Tablet;
 // Social provider icons (not in Lucide). Brand-colored, 24x24 stroke icons
 // matching the hand-drawn stroke language of the custom set.
 export function IconGoogle(props: IconProps) {
-  return (
-    <svg
-      width={props.size ?? 16}
-      height={props.size ?? 16}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-      {...props}
-    >
-      <path d="M22 5.6a10.4 10.4 0 0 0-2-3.6c-2.6-1.2-5.5-1.8-8.4-1.8s-5.8.6-8.4 1.8c-2 1-3.6 2.5-4.7 4.4l-1.6-1.6C4.5 3.3 6.6 2 9 2s4.5 1.3 6 3.4c1.6 2.2 2.4 4.9 2.1 7.7h-3v-3.2c0-.4-.1-.8-.2-1.2-1.3-2.4-3.6-3.8-6.3-3.8-1.7 0-3.3.6-4.5 1.6L1.8 11.2c1.6 1.4 3.6 2.2 5.7 2.2 1 0 2-.2 2.9-.6v3.2h3c.3 0 .7-.1 1-.3 1-1 1.5-2.4 1.2-3.8z" />
-    </svg>
-  );
+  const { size = 16, className, style } = props;
+  return <Icon icon={googleIcon} width={size} height={size} className={className} style={style} aria-hidden="true" focusable="false" />;
 }
 
 export function IconFacebook(props: IconProps) {
-  return (
-    <svg
-      width={props.size ?? 16}
-      height={props.size ?? 16}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-      {...props}
-    >
-      <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z" />
-    </svg>
-  );
+  const { size = 16, className, style } = props;
+  return <Icon icon={facebookLogo} width={size} height={size} className={className} style={style} aria-hidden="true" focusable="false" />;
 }
 
 export function IconDiscord(props: IconProps) {
-  return (
-    <svg
-      width={props.size ?? 16}
-      height={props.size ?? 16}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-      {...props}
-    >
-      <path d="M12 22c5.5 0 10-4.5 10-10S17.5 2 12 2 2 6.5 2 12s4.5 10 10 10zM7.5 8c-.4 0-.8.1-1.1.3-.3.2-.5.6-.5 1s.2.8.5 1c.3.2.7.3 1.1.3.4 0 .8-.1 1.1-.3.3-.2.5-.6.5-1s-.2-.8-.5-1c-.3-.2-.7-.3-1.1-.3m9 0c-.4 0-.8.1-1.1.3-.3.2-.5.6-.5 1s.2.8.5 1c.3.2.7.3 1.1.3.4 0 .8-.1 1.1-.3.3-.2.5-.6.5-1s-.2-.8-.5-1c-.3-.2-.7-.3-1.1-.3m-4.5 9c-.6 0-1.1-.2-1.5-.7-.4-.4-.6-1-.6-1.6s.2-1.2.6-1.6c.4-.4 1-.7 1.5-.7.6 0 1.1.2 1.5.7.4.4.6 1 .6 1.6s-.2 1.2-.6 1.6c-.4.4-.9.7-1.5.7m4.5 0c-.6 0-1.1-.2-1.5-.7-.4-.4-.6-1-.6-1.6s.2-1.2.6-1.6c.4-.4 1-.7 1.5-.7.6 0 1.1.2 1.5.7.4.4.6 1 .6 1.6s-.2 1.2-.6 1.6c-.4.4-.9.7-1.5.7" />
-    </svg>
-  );
+  const { size = 16, className, style } = props;
+  return <Icon icon={discordIcon} width={size} height={size} className={className} style={style} aria-hidden="true" focusable="false" />;
 }
 
 export function IconGithub(props: IconProps) {
-  return (
-    <svg
-      width={props.size ?? 16}
-      height={props.size ?? 16}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-      {...props}
-    >
-      <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.8c0-3.3-3-6-6-6s-6 2.7-6 6v3.8c0 .2-.1.4-.2.6M19 16h-2M7 16h2m12-4c0-1.8-.9-3.5-2.3-4.6-.3-.2-.5-.5-.5-.9 0-.6.2-1.2.7-1.6.4-.4 1-.6 1.6-.6.6 0 1.2.2 1.6.6.4.4.6 1 .6 1.6 0 .6-.2 1.2-.7 1.6-.3.2-.6.5-.9.5-1.4 1.1-2.3 2.8-2.3 4.6zM12 4.5c-3 1-5 4-5 7.5 0 .2.1.5.2.7.1.3.3.6.6.9.3.4.8.6 1.3.6.6 0 1.2-.2 1.6-.6.4-.4.6-1 .6-1.6 0-.6-.2-1.2-.7-1.6-.3-.2-.6-.5-.9-.5" />
-    </svg>
-  );
+  const { size = 16, className, style } = props;
+  return <Icon icon={githubIcon} width={size} height={size} className={className} style={style} aria-hidden="true" focusable="false" />;
 }
 
 export function IconGitlab(props: IconProps) {
-  return (
-    <svg
-      width={props.size ?? 16}
-      height={props.size ?? 16}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-      {...props}
-    >
-      <path d="M22 13v-2c0-1.1-.9-2-2-2h-3v-2c0-1.1-.9-2-2-2H9c-1.1 0-2 .9-2 2v2H6c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h3v2c0 1.1.9 2 2 2h3c1.1 0 2-.9 2-2v-2h3c1.1 0 2-.9 2-2zM12 2c-3.3 0-6 2.7-6 6s2.7 6 6 6 6-2.7 6-6-2.7-6-6-6z" />
-    </svg>
-  );
+  const { size = 16, className, style } = props;
+  return <Icon icon={gitlabLogo} width={size} height={size} className={className} style={style} aria-hidden="true" focusable="false" />;
 }
 
 export type IconProps = SVGProps<SVGSVGElement> & { size?: number };
