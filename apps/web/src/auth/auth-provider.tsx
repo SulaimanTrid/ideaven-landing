@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { authApi } from "@/lib/api";
-import type { AuthStatus, LoginRequest, RegisterRequest, User } from "@/types/auth";
+import type { AuthStatus, LoginRequest, OAuthProvider, RegisterRequest, User } from "@/types/auth";
 
 /**
  * Single source of truth for authentication state. Mounts once in the root
@@ -29,6 +29,8 @@ interface AuthContextValue {
   refresh: () => Promise<void>;
   login: (input: LoginRequest) => Promise<User>;
   register: (input: RegisterRequest) => Promise<User>;
+  /** Initiates an OAuth sign-in flow (navigates to the provider's auth page). */
+  oauthLogin: (provider: OAuthProvider, next?: string) => void;
   logout: () => Promise<void>;
   /**
    * Developer-only bypass for local testing: tries the seeded dev admin
@@ -46,6 +48,8 @@ const DEV_AUTH_FLAG = "ideaven:dev-developer-auth";
 const DEV_DEVELOPER_USER: User = {
   id: "00000000-0000-4000-8000-000000000001",
   email: "developer@ideaven.local",
+  phone: "",
+  phoneVerified: false,
   username: "developer",
   displayName: "Developer",
   bio: "Local development account. No real API session — data calls will fail until the Go API runs.",
@@ -143,6 +147,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return user;
   }, []);
 
+  const oauthLogin = useCallback((provider: OAuthProvider, next?: string) => {
+    setDevAuthFlag(false);
+    authApi.oauthAuthorize(provider, next);
+  }, []);
+
   const loginAsDeveloper = useCallback(async (): Promise<boolean> => {
     if (!IS_DEV) return false;
     try {
@@ -175,8 +184,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ status, user, isDevMode, setUser, refresh, login, register, logout, loginAsDeveloper }),
-    [status, user, isDevMode, refresh, login, register, logout, loginAsDeveloper],
+    () => ({ status, user, isDevMode, setUser, refresh, login, register, oauthLogin, logout, loginAsDeveloper }),
+    [status, user, isDevMode, refresh, login, register, oauthLogin, logout, loginAsDeveloper],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

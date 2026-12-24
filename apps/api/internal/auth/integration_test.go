@@ -17,6 +17,7 @@ import (
 	"ideaven/apps/api/internal/auth"
 	"ideaven/apps/api/internal/config"
 	"ideaven/apps/api/internal/database"
+	"ideaven/apps/api/internal/sms"
 )
 
 // ---- test environment ------------------------------------------------------
@@ -34,16 +35,20 @@ var testSecret = bytes.Repeat([]byte{0x5a}, 32)
 // captureMailer records outgoing links so tests can walk the email flows.
 type captureMailer struct {
 	verificationLinks []string
+	verificationTo    []string
 	resetLinks        []string
+	resetTo           []string
 }
 
 func (m *captureMailer) SendEmailVerification(ctx context.Context, to, link, operationID string) error {
 	m.verificationLinks = append(m.verificationLinks, link)
+	m.verificationTo = append(m.verificationTo, to)
 	return nil
 }
 
 func (m *captureMailer) SendPasswordReset(ctx context.Context, to, link, operationID string) error {
 	m.resetLinks = append(m.resetLinks, link)
+	m.resetTo = append(m.resetTo, to)
 	return nil
 }
 
@@ -72,6 +77,8 @@ func (m *captureMailer) lastResetToken() string {
 type harness struct {
 	db      *sql.DB
 	mailer  *captureMailer
+	service *auth.Service
+	smsMock *sms.MockProvider
 	handler http.Handler
 	server  *httptest.Server
 }
@@ -114,11 +121,26 @@ func newHarness(t *testing.T) *harness {
 			Name: "ideaven_session", Secure: false, HTTPOnly: true,
 			SameSite: "Lax", Path: "/", MaxAge: 7 * 24 * time.Hour,
 		},
+		// E2E OAuth tests intercept the provider URLs with a mock transport.
+		// Production configuration comes from environment variables instead.
+		OAuth: config.OAuthConfig{
+			RedirectBase:       "http://localhost:8090",
+			GoogleClientID:     "e2e-google-id",
+			GoogleClientSecret: "e2e-google-secret",
+			GitHubClientID:     "e2e-github-id",
+			GitHubClientSecret: "e2e-github-secret",
+			GitLabClientID:     "e2e-gitlab-id",
+			GitLabClientSecret: "e2e-gitlab-secret",
+		},
 	}
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	mailer := &captureMailer{}
-	authHandler := auth.NewHandler(auth.NewService(db, cfg, mailer, logger), cfg.Cookie)
+	service := auth.NewService(db, cfg, mailer, logger)
+	smsMock := sms.NewMockProvider()
+	service.SetSMSProvider(smsMock)
+	service.SetPhoneVerificationEnabled(true)
+	authHandler := auth.NewHandler(service, cfg.Cookie, cfg.AppURL)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/auth/register", authHandler.Register)
@@ -132,11 +154,20 @@ func newHarness(t *testing.T) *harness {
 	mux.HandleFunc("POST /api/auth/resend-verification", authHandler.ResendVerification)
 	mux.HandleFunc("PATCH /api/profile", authHandler.UpdateProfile)
 	mux.HandleFunc("POST /api/auth/change-password", authHandler.ChangePassword)
+	mux.HandleFunc("POST /api/auth/change-email", authHandler.ChangeEmail)
+	mux.HandleFunc("POST /api/auth/phone/send", authHandler.SendPhoneOTP)
+	mux.HandleFunc("POST /api/auth/phone/verify", authHandler.VerifyPhoneOTP)
+	mux.HandleFunc("GET /api/auth/oauth/providers", authHandler.OAuthProviders)
+	mux.HandleFunc("GET /api/auth/oauth/{provider}/authorize", authHandler.OAuthAuthorize)
+	mux.HandleFunc("GET /api/auth/oauth/{provider}/callback", authHandler.OAuthCallback)
+	mux.HandleFunc("POST /api/auth/oauth/link/complete", authHandler.OAuthLinkComplete)
+	mux.HandleFunc("GET /api/auth/account/providers", authHandler.LinkedProviders)
+	mux.HandleFunc("DELETE /api/auth/account/providers/{provider}", authHandler.UnlinkProvider)
 
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 
-	return &harness{db: db, mailer: mailer, handler: mux, server: server}
+	return &harness{db: db, mailer: mailer, service: service, smsMock: smsMock, handler: mux, server: server}
 }
 
 // call performs a JSON request against the harness server.
@@ -699,6 +730,10 @@ func TestResendVerificationIssuesNewToken(t *testing.T) {
 	h := newHarness(t)
 	register(t, h, "ada@example.com", "ada", "correct horse")
 	first := h.mailer.lastVerificationToken()
+	// Age the first token past the per-account resend cooldown.
+	if _, err := h.db.Exec(`UPDATE email_verification_tokens SET created_at = now() - interval '2 minutes'`); err != nil {
+		t.Fatalf("age verification token: %v", err)
+	}
 
 	res, payload := call(t, h, http.MethodPost, "/api/auth/resend-verification", map[string]string{"email": "ada@example.com"}, nil)
 	if res.StatusCode != http.StatusOK {

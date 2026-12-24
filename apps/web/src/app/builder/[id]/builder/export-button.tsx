@@ -146,6 +146,14 @@ export function ExportButton() {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
+  // The Kodular-style menu bar and the Scratch top bar open this same export
+  // panel through a window event, so export always goes through one UI.
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener("ideaven:open-export", onOpen);
+    return () => window.removeEventListener("ideaven:open-export", onOpen);
+  }, []);
+
   // Pipeline state
   const [activeTarget, setActiveTarget] = useState<Target | null>(null);
   const [stages, setStages] = useState<Stage[]>(INITIAL_STAGES);

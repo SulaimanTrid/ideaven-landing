@@ -73,7 +73,7 @@ func newHarness(t *testing.T) *harness {
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	authService := auth.NewService(db, cfg, silentMailer{}, logger)
-	authHandler := auth.NewHandler(authService, cfg.Cookie)
+	authHandler := auth.NewHandler(authService, cfg.Cookie, cfg.AppURL)
 	extensionService := extension.NewService(db, "")
 	extensionHandler := extension.NewHandler(extensionService, authService.Authenticate, cfg.Cookie,
 		extension.WithFixProvider(stubFixProvider{}))

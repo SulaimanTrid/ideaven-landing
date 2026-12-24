@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useRef } from "react";
 import { cssFor } from "@/app/builder/[id]/builder/renderer";
 import { imageUrl } from "@/lib/api";
 import { getDef } from "@/lib/project-model/registry";
 import { CANVAS_ICON_PATHS } from "@/lib/project-model/icon-paths";
+import { BATCH1_TYPES } from "@/lib/project-model/batch1-helpers";
+import { BATCH2_TYPES } from "@/lib/project-model/batch2-helpers";
+import { Batch1RuntimeNode } from "./batch1-runtime";
+import { Batch2RuntimeNode } from "./batch2-runtime";
 import type { ProjectModelComponent, PropsMap } from "@/types/project";
 
 // Media elements whose initial props (volume/muted/loop) have already been
@@ -32,6 +36,8 @@ export function RuntimeNode({ node, runtime, emit, setProps, canvases }: Runtime
   const base = cssFor(styles);
   const props: PropsMap = runtime?.getComponentProps(node.id) ?? node.props ?? {};
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const drawingRef = useRef(false);
+  const lastPointRef = useRef<{ x: number; y: number } | null>(null);
 
   // Register interactive canvas surfaces so draw blocks paint on the real
   // element, and paint the model's background onto it.
@@ -51,6 +57,38 @@ export function RuntimeNode({ node, runtime, emit, setProps, canvases }: Runtime
 
   if (!def) {
     return <div style={{ ...base, color: "#8a91a3", fontSize: 13, padding: 12 }}>Unknown “{node.type}”</div>;
+  }
+
+  if (BATCH1_TYPES.has(node.type)) {
+    return (
+      <Batch1RuntimeNode
+        node={node}
+        props={props}
+        styles={styles}
+        base={base}
+        runtime={runtime}
+        emit={emit}
+        setProps={setProps}
+        childNodes={(node.children ?? []).map((child) => (
+          <RuntimeNode key={child.id} node={child} runtime={runtime} emit={emit} setProps={setProps} canvases={canvases} />
+        ))}
+      />
+    );
+  }
+
+  if (BATCH2_TYPES.has(node.type)) {
+    return (
+      <Batch2RuntimeNode
+        node={node}
+        props={props}
+        styles={styles}
+        base={base}
+        runtime={runtime}
+        emit={emit}
+        setProps={setProps}
+        childNodes={[]}
+      />
+    );
   }
 
   const icon = () => {
@@ -330,22 +368,92 @@ export function RuntimeNode({ node, runtime, emit, setProps, canvases }: Runtime
         </div>
       );
     }
-    case "canvas":
+    case "canvas": {
+      const canvasHeight = typeof styles.height === "number" ? styles.height : 220;
+      const pointFromEvent = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        return {
+          x: Math.round(((event.clientX - rect.left) / Math.max(1, rect.width)) * 390),
+          y: Math.round(((event.clientY - rect.top) / Math.max(1, rect.height)) * canvasHeight),
+        };
+      };
+      const clearCanvas = () => {
+        const canvas = canvasRef.current;
+        const ctx = canvas?.getContext("2d");
+        if (!ctx || !canvas) return;
+        ctx.fillStyle = typeof props.background === "string" ? props.background : "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      };
       return (
-        <canvas
-          ref={canvasRef}
-          width={390}
-          height={typeof styles.height === "number" ? styles.height : 220}
-          style={{ ...base, width: "100%", touchAction: "none", display: "block" }}
-          onPointerDown={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect();
-            const x = Math.round(((event.clientX - rect.left) / rect.width) * 390);
-            const y = Math.round(((event.clientY - rect.top) / rect.height) * (typeof styles.height === "number" ? styles.height : 220));
-            setProps(node.id, { lastX: x, lastY: y });
-            emit(node.id, "touch");
-          }}
-        />
+        <div style={{ ...base, display: "flex", flexDirection: "column", gap: 4, width: "100%" }}>
+          <canvas
+            ref={canvasRef}
+            width={390}
+            height={canvasHeight}
+            aria-label="Drawing canvas"
+            style={{ ...base, width: "100%", touchAction: "none", display: "block", boxSizing: "border-box", borderRadius: base.borderRadius }}
+            onPointerDown={(event) => {
+              const point = pointFromEvent(event);
+              const canvas = canvasRef.current;
+              const ctx = canvas?.getContext("2d");
+              if (canvas && ctx) {
+                drawingRef.current = true;
+                lastPointRef.current = point;
+                event.currentTarget.setPointerCapture?.(event.pointerId);
+                ctx.fillStyle = typeof props.strokeColor === "string" ? props.strokeColor : "#0b0e16";
+                ctx.beginPath();
+                ctx.arc(point.x, point.y, Math.max(0.5, (typeof props.strokeWidth === "number" ? props.strokeWidth : 2) / 2), 0, Math.PI * 2);
+                ctx.fill();
+              }
+              // Publish coordinates once per stroke start; end publishes the final point.
+              if (runtime) {
+                const live = runtime.getComponentProps(node.id);
+                if (live) { live.lastX = point.x; live.lastY = point.y; }
+              }
+              emit(node.id, "touch");
+            }}
+            onPointerMove={(event) => {
+              if (!drawingRef.current) return;
+              const point = pointFromEvent(event);
+              const last = lastPointRef.current;
+              const ctx = canvasRef.current?.getContext("2d");
+              if (ctx && last) {
+                ctx.strokeStyle = typeof props.strokeColor === "string" ? props.strokeColor : "#0b0e16";
+                ctx.lineWidth = typeof props.strokeWidth === "number" ? props.strokeWidth : 2;
+                ctx.lineCap = "round";
+                ctx.lineJoin = "round";
+                ctx.beginPath();
+                ctx.moveTo(last.x, last.y);
+                ctx.lineTo(point.x, point.y);
+                ctx.stroke();
+              }
+              lastPointRef.current = point;
+              if (runtime) {
+                const live = runtime.getComponentProps(node.id);
+                if (live) { live.lastX = point.x; live.lastY = point.y; }
+              }
+            }}
+            onPointerUp={(event) => {
+              const last = lastPointRef.current;
+              drawingRef.current = false;
+              lastPointRef.current = null;
+              event.currentTarget.releasePointerCapture?.(event.pointerId);
+              if (last) setProps(node.id, { lastX: last.x, lastY: last.y });
+            }}
+            onPointerCancel={(event) => {
+              const last = lastPointRef.current;
+              drawingRef.current = false;
+              lastPointRef.current = null;
+              event.currentTarget.releasePointerCapture?.(event.pointerId);
+              if (last) setProps(node.id, { lastX: last.x, lastY: last.y });
+            }}
+          />
+          <button type="button" onClick={clearCanvas} style={{ alignSelf: "flex-start", border: "1px solid #c9cede", background: "#f6f7fa", color: "#0b0e16", borderRadius: 6, padding: "2px 8px", fontSize: 11, cursor: "pointer" }}>
+            Clear canvas
+          </button>
+        </div>
       );
+    }
     case "mediaplayer": {
       // Real media element: the runtime binds it via registerMedia so Player
       // blocks (play/pause/stop/seek/volume/mute) drive actual playback.

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/mail"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -22,10 +23,84 @@ const (
 	avatarMaxLen   = 500
 )
 
-// NormalizeEmail trims surrounding whitespace. Case is preserved for display;
-// uniqueness and lookups compare lower(email) in PostgreSQL.
+// NormalizeEmail trims surrounding whitespace and lowercases the address. The
+// database indexes lower(email), so lookups stay compatible with old rows that
+// were stored with mixed case.
 func NormalizeEmail(raw string) string {
-	return strings.TrimSpace(raw)
+	return strings.ToLower(strings.TrimSpace(raw))
+}
+
+// phoneE164 matches an international E.164 number: +, a non-zero leading digit,
+// and 7-15 total digits.
+var phoneE164 = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
+
+// NormalizePhone converts user input into E.164 (for example +6281234567890).
+// Spaces, hyphens, dots, parentheses, and a leading 00 are accepted; local
+// numbers without a country code are rejected because the country is unknown.
+func NormalizePhone(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", fmt.Errorf("Enter a phone number in international format, e.g. +6281234567890.")
+	}
+	var b strings.Builder
+	for _, r := range trimmed {
+		switch {
+		case r == ' ' || r == '-' || r == '(' || r == ')' || r == '.' || r == '\u00a0':
+			continue
+		case r >= '0' && r <= '9', r == '+':
+			b.WriteRune(r)
+		default:
+			return "", fmt.Errorf("Enter a phone number in international format, e.g. +6281234567890.")
+		}
+	}
+	cleaned := b.String()
+	if strings.HasPrefix(cleaned, "00") {
+		cleaned = "+" + cleaned[2:]
+	}
+	if !strings.HasPrefix(cleaned, "+") || strings.Count(cleaned, "+") != 1 {
+		return "", fmt.Errorf("Enter a phone number in international format, e.g. +6281234567890.")
+	}
+	if !phoneE164.MatchString(cleaned) {
+		return "", fmt.Errorf("Enter a phone number in international format, e.g. +6281234567890.")
+	}
+	return cleaned, nil
+}
+
+// ValidatePhone checks that a stored phone number is already E.164.
+func ValidatePhone(phone string) error {
+	if !phoneE164.MatchString(phone) {
+		return fmt.Errorf("Enter a phone number in international format, e.g. +6281234567890.")
+	}
+	return nil
+}
+
+// IdentifierKind names what a login identifier looks like.
+type IdentifierKind string
+
+// Login identifier kinds.
+const (
+	IdentifierUsername IdentifierKind = "username"
+	IdentifierEmail    IdentifierKind = "email"
+	IdentifierPhone    IdentifierKind = "phone"
+)
+
+// DetectIdentifier classifies one login field automatically: an address with
+// "@" is an email, a value starting with "+" or "00" is a phone number, and
+// everything else is a username. Email is normalized; phone is normalized when
+// valid and returned trimmed otherwise so the caller fails as invalid
+// credentials without leaking why.
+func DetectIdentifier(raw string) (IdentifierKind, string) {
+	trimmed := strings.TrimSpace(raw)
+	if strings.Contains(trimmed, "@") {
+		return IdentifierEmail, NormalizeEmail(trimmed)
+	}
+	if strings.HasPrefix(trimmed, "+") || strings.HasPrefix(trimmed, "00") {
+		if normalized, err := NormalizePhone(trimmed); err == nil {
+			return IdentifierPhone, normalized
+		}
+		return IdentifierPhone, trimmed
+	}
+	return IdentifierUsername, trimmed
 }
 
 // ValidateEmail validates a normalized email address.

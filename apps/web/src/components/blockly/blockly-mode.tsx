@@ -150,6 +150,7 @@ export function BlocklyMode({
   bridgeRef.current = bridge;
   const keyHandlersRef = useRef(new Map<string, string>());
   const clickHandlersRef = useRef(new Map<string, string>());
+  const eventHandlersRef = useRef(new Map<string, string>());
   const sessionRef = useRef(session);
   sessionRef.current = session;
 
@@ -183,6 +184,13 @@ export function BlocklyMode({
           clickHandlersRef.current.set(result.cmd.args.id as string, result.cmd.args.handlerId as string);
           return;
         }
+        if (op === "onEvent") {
+          eventHandlersRef.current.set(
+            `${String(result.cmd.args.id ?? "")}:${String(result.cmd.args.event)}`,
+            result.cmd.args.handlerId as string,
+          );
+          return;
+        }
         bridgeRef.current?.onCommand(result.cmd);
       }
     };
@@ -213,6 +221,21 @@ export function BlocklyMode({
     return () => window.removeEventListener("ideaven:runtime-click", onClick);
   }, [invoke]);
 
+  // Drive generic handlers (change, itemClick, tabChange, pageChange, toggle,
+  // close, refresh, load, done, enter, timer, location, shake, touch): the
+  // builder runtime dispatches this event for every component emit.
+  useEffect(() => {
+    const onRuntimeEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ componentId?: string | null; event?: string }>).detail;
+      if (!detail?.event) return;
+      const key = `${detail.componentId ?? ""}:${detail.event}`;
+      const handlerId = eventHandlersRef.current.get(key);
+      if (handlerId) invoke(handlerId);
+    };
+    window.addEventListener("ideaven:runtime-event", onRuntimeEvent);
+    return () => window.removeEventListener("ideaven:runtime-event", onRuntimeEvent);
+  }, [invoke]);
+
   const srcDoc = useMemo(
     () => buildPreviewDoc({ code: previewCode || "// Add blocks in the Visual tab to generate code.", session }),
     [previewCode, session],
@@ -221,6 +244,9 @@ export function BlocklyMode({
   const runPreview = useCallback(() => {
     setPreviewError(null);
     setScore(null);
+    keyHandlersRef.current.clear();
+    clickHandlersRef.current.clear();
+    eventHandlersRef.current.clear();
     setPreviewCode(manualCode ?? code);
     setView("preview");
   }, [manualCode, code]);

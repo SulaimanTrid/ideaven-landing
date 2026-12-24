@@ -1,0 +1,25 @@
+# Ideaven API — Vercel Container Runtime.
+# This Dockerfile is used ONLY for Vercel deployments.
+# Local development and other platforms use the main Dockerfile.
+FROM golang:1.26-alpine
+
+WORKDIR /app
+
+# Module cache layer first so source edits don't re-download dependencies.
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+# Build the API binary.
+RUN CGO_ENABLED=0 go build -o /app/api ./cmd/api
+
+# Runtime extension builds need a writable cache outside image layers.
+ENV GOCACHE=/tmp/gocache
+ENV CGO_ENABLED=0
+
+# Do NOT hardcode API_ADDR here — Vercel Container Runtime provides PORT.
+# The Go config normalizes PORT (e.g., "8080") to listen address (":8080").
+EXPOSE 8080
+
+CMD ["/app/api"]

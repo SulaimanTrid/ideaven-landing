@@ -14,7 +14,7 @@ export default function ResetPasswordPage() {
     <LocalizedAuthShell
       kickerKey="auth.resetTitle"
       titleKey="auth.resetTitle"
-      descriptionKey="auth.newPassword"
+      descriptionKey="auth.resetSub"
     >
       {/* useSearchParams requires a Suspense boundary during prerender. */}
       <Suspense fallback={<p className="text-center text-sm text-fog">Loading…</p>}>

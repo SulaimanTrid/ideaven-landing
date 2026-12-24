@@ -9,6 +9,7 @@ import { usePathname } from "next/navigation";
 import { Logo } from "@ideaven/ui";
 import { useAuth } from "@/auth/auth-provider";
 import { Avatar } from "@/components/profile/avatar";
+import { MotionListItem } from "@/components/ui/motion-primitives";
 import {
   IconBlocks,
   IconClose,
@@ -18,7 +19,7 @@ import {
   IconSignOut,
   IconTemplates,
   IconUsers,
-} from "@/components/visuals/icons";
+} from "@/icons/icon-registry";
 
 /**
  * Workspace chrome for authenticated areas: a fixed sidebar on desktop and a
@@ -64,7 +65,7 @@ function NavList({
         const active = isActive(pathname, item.href);
         const Icon = item.icon;
         return (
-          <li key={item.href}>
+          <MotionListItem key={item.href} isActive={active}>
             <Link
               ref={index === 0 ? firstLinkRef : undefined}
               href={item.href}
@@ -88,7 +89,7 @@ function NavList({
               />
               {t(item.labelKey as Parameters<typeof t>[0])}
             </Link>
-          </li>
+          </MotionListItem>
         );
       })}
     </ul>
@@ -177,7 +178,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh">
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-line bg-panel lg:flex">
-        <div className="flex h-16 shrink-0 items-center border-b border-line px-5">
+        <div className="flex h-[76px] shrink-0 items-center border-b border-line px-5">
           <BrandLink />
         </div>
         <nav aria-label="Workspace" className="flex-1 overflow-y-auto px-3 py-4">
@@ -200,7 +201,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Mobile top bar */}
-      <div className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-line bg-canvas/85 px-4 backdrop-blur-md lg:hidden">
+      <div className="sticky top-0 z-40 flex h-[76px] items-center justify-between border-b border-line bg-canvas/85 px-4 backdrop-blur-md lg:hidden">
         <BrandLink />
         <div className="flex items-center gap-2">
           <ThemeToggle compact />
@@ -229,7 +230,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             id="workspace-drawer"
             className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-line bg-panel"
           >
-            <div className="flex h-16 shrink-0 items-center justify-between border-b border-line px-4">
+            <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-line px-4">
               <BrandLink />
               <button
                 type="button"

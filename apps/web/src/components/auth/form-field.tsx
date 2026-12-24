@@ -2,7 +2,7 @@
 
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { cn } from "@ideaven/ui";
-import { IconEye } from "@/components/visuals/icons";
+import { IconEye } from "@/icons/icon-registry";
 
 const inputBase =
   "h-11 w-full rounded-lg border bg-panel px-3.5 text-[15px] text-ink transition-colors placeholder:text-mist focus-ring-violet";

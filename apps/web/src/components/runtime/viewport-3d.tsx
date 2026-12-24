@@ -65,6 +65,7 @@ import {
 } from "@/lib/project-model/animation3d";
 import { loadGLTFModel, buildSkinnedMesh, type GLTFModel, type SkinnedMesh3D } from "@/lib/animation3d-runtime";
 import type { PhysicsCommand } from "@/lib/project-model/runtime";
+import { IconGrid, IconMagnet, IconMaximize, IconMaximize2, IconMousePointer, IconMove3d, IconRotateCcw, IconShield, IconTarget } from "@/icons/icon-registry";
 /**
  * TASK 51: the 3D viewport — ONE renderer for the editor (orbit camera,
  * grid, click-select) and the runtime (the model's active camera3d, no
@@ -1205,11 +1206,11 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
           className="absolute left-1/2 top-2 flex max-w-[calc(100%-12px)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-lg border border-line bg-panel/95 p-1 shadow-sm backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {([
-            ["select", "Select", "Q"],
-            ["move", "Move", "W"],
-            ["rotate", "Rotate", "E"],
-            ["scale", "Scale", "R"],
-          ] as const).map(([kind, label, shortcut]) => (
+            ["select", "Select", "Q", IconMousePointer],
+            ["move", "Move", "W", IconMove3d],
+            ["rotate", "Rotate", "E", IconRotateCcw],
+            ["scale", "Scale", "R", IconMaximize2],
+          ] as const).map(([kind, label, shortcut, Icon]) => (
             <button
               key={kind}
               type="button"
@@ -1223,12 +1224,13 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
                   setGizmoMode(kind);
                 }
               }}
-              className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
+              className={`flex items-center gap-1 h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
                 (kind === "select" ? selectMode : !selectMode && gizmoMode === kind)
                   ? "bg-violet/25 text-ink"
                   : "text-mist hover:text-fog"
               }`}
             >
+              <Icon size={10} />
               {label}
             </button>
           ))}
@@ -1255,10 +1257,11 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             aria-pressed={snapEnabled}
             title="Snap: move 0.5, rotate 15°, scale 0.1"
             onClick={() => setSnapEnabled((v) => !v)}
-            className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
+            className={`flex items-center gap-1 h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
               snapEnabled ? "bg-violet/25 text-ink" : "text-mist hover:text-fog"
             }`}
           >
+            <IconMagnet size={10} />
             Snap
           </button>
           <button
@@ -1267,10 +1270,11 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             aria-pressed={gridVisible}
             title="Show grid"
             onClick={() => setGridVisible((v) => !v)}
-            className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
+            className={`flex items-center gap-1 h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
               gridVisible ? "bg-violet/25 text-ink" : "text-mist hover:text-fog"
             }`}
           >
+            <IconGrid size={10} />
             Grid
           </button>
           <button
@@ -1279,10 +1283,11 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             aria-pressed={collidersVisible}
             title="Collider overlays"
             onClick={() => setCollidersVisible((v) => !v)}
-            className={`h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
+            className={`flex items-center gap-1 h-6 rounded-md px-2 text-[11px] font-medium transition-colors focus-ring-violet ${
               collidersVisible ? "bg-violet/25 text-ink" : "text-mist hover:text-fog"
             }`}
           >
+            <IconShield size={10} />
             Colliders
           </button>
           <span className="mx-0.5 h-4 w-px bg-line" />
@@ -1291,8 +1296,9 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             data-action="frame-selected"
             title="Frame selected (F)"
             onClick={frameSelected}
-            className="h-6 rounded-md px-2 text-[11px] font-medium text-mist transition-colors hover:text-fog focus-ring-violet"
+            className={`flex items-center gap-1 h-6 rounded-md px-2 text-[11px] font-medium text-mist transition-colors hover:text-fog focus-ring-violet`}
           >
+            <IconTarget size={10} />
             Frame Sel
           </button>
           <button
@@ -1300,8 +1306,9 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             data-action="frame-all"
             title="Frame all (Home)"
             onClick={frameAll}
-            className="h-6 rounded-md px-2 text-[11px] font-medium text-mist transition-colors hover:text-fog focus-ring-violet"
+            className={`flex items-center gap-1 h-6 rounded-md px-2 text-[11px] font-medium text-mist transition-colors hover:text-fog focus-ring-violet`}
           >
+            <IconMaximize size={10} />
             Frame All
           </button>
           <button
@@ -1309,8 +1316,9 @@ export function Viewport3D({ model, screen, mode, selectedId, onSelect, onDelete
             data-action="reset-view"
             title="Reset view"
             onClick={resetView}
-            className="h-6 rounded-md px-2 text-[11px] font-medium text-mist transition-colors hover:text-fog focus-ring-violet"
+            className={`flex items-center gap-1 h-6 rounded-md px-2 text-[11px] font-medium text-mist transition-colors hover:text-fog focus-ring-violet`}
           >
+            <IconRotateCcw size={10} />
             Reset
           </button>
         </div>

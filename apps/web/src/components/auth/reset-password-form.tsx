@@ -124,7 +124,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       {formError ? <FormAlert tone="error">{formError}</FormAlert> : null}
 
-      <FormField label={t("auth.newPassword")} error={fieldErrors.password} hint="At least 8 characters.">
+      <FormField label={t("auth.newPassword")} error={fieldErrors.password} hint={t("auth.passwordHint")}>
         {({ id, describedBy, invalid }) => (
           <PasswordInput
             id={id}
@@ -141,7 +141,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
         )}
       </FormField>
 
-      <FormField label={t("auth.newPassword")} error={fieldErrors.confirmPassword}>
+      <FormField label={t("auth.confirmNewPassword")} error={fieldErrors.confirmPassword}>
         {({ id, describedBy, invalid }) => (
           <PasswordInput
             id={id}

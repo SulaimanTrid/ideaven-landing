@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 490" role="img" aria-label="Ilustrasi blok visual">
+  <defs>
+    <pattern id="fb-dots" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#1F47C6" opacity=".16"/></pattern>
+    <clipPath id="fb-clip"><rect x="4" y="4" width="792" height="482" rx="26"/></clipPath>
+  </defs>
+  <rect x="2" y="2" width="796" height="486" rx="28" fill="#FAF7F2" stroke="#DCE6FF" stroke-width="4"/>
+  <g clip-path="url(#fb-clip)">
+    <rect x="4" y="4" width="792" height="482" fill="url(#fb-dots)"/>
+    <circle cx="690" cy="90" r="105" fill="#CBDDFC" opacity=".7"/>
+    <circle cx="110" cy="420" r="80" fill="#EFF3FF" opacity=".7"/>
+    <!-- connecting spine -->
+    <path d="M250 150 V 330" stroke="#BCCFFA" stroke-width="5" stroke-linecap="round" stroke-dasharray="2 14"/>
+    <!-- block 1 -->
+    <g>
+      <rect x="120" y="96" width="280" height="66" rx="16" fill="#1F47C6"/>
+      <circle cx="150" cy="129" r="11" fill="#FFFFFF" opacity=".92"/>
+      <path d="M180 129h150" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" opacity=".85"/>
+      <path d="M380 118c16 0 16 22 0 22" fill="#1F47C6"/>
+    </g>
+    <!-- block 2 (indented) -->
+    <g>
+      <rect x="160" y="196" width="300" height="66" rx="16" fill="#93B2F5"/>
+      <circle cx="190" cy="229" r="11" fill="#FFFFFF" opacity=".92"/>
+      <path d="M220 229h120" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" opacity=".85"/>
+      <path d="M360 216v26" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" opacity=".7"/>
+      <path d="M440 218c16 0 16 22 0 22" fill="#93B2F5"/>
+    </g>
+    <!-- block 3 -->
+    <g>
+      <rect x="160" y="296" width="250" height="66" rx="16" fill="#4E74DE"/>
+      <circle cx="190" cy="329" r="11" fill="#FFFFFF" opacity=".92"/>
+      <path d="M220 329h110" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" opacity=".85"/>
+      <path d="M400 318c16 0 16 22 0 22" fill="#4E74DE"/>
+    </g>
+    <!-- floating output block -->
+    <g>
+      <rect x="520" y="180" width="170" height="108" rx="20" fill="#FFFFFF" stroke="#1F47C6" stroke-width="4"/>
+      <rect x="544" y="204" width="50" height="16" rx="8" fill="#1F47C6"/>
+      <rect x="544" y="230" width="92" height="12" rx="6" fill="#CBDDFC"/>
+      <rect x="544" y="250" width="64" height="12" rx="6" fill="#CBDDFC"/>
+      <circle cx="656" cy="212" r="9" fill="#93B2F5"/>
+    </g>
+    <path d="M458 229 C 486 229, 496 234, 516 234" stroke="#BCCFFA" stroke-width="5" stroke-linecap="round" fill="none" stroke-dasharray="2 12"/>
+    <path d="M432 329 C 480 329, 490 280, 560 292" stroke="#BCCFFA" stroke-width="5" stroke-linecap="round" fill="none" stroke-dasharray="2 12"/>
+    <!-- small plus marks -->
+    <path d="M520 96h24M532 84v24" stroke="#1F47C6" stroke-width="5" stroke-linecap="round" opacity=".45"/>
+    <path d="M90 236h20M100 226v20" stroke="#93B2F5" stroke-width="5" stroke-linecap="round" opacity=".8"/>
+  </g>
+</svg>

@@ -1,0 +1,227 @@
+name: CI
+
+on:
+  push:
+    branches: [wip/ideaven-checkpoint, main]
+  pull_request:
+    branches: [wip/ideaven-checkpoint, main]
+
+env:
+  GO_VERSION: "1.26.0"
+  NODE_VERSION: "20"
+  PNPM_VERSION: "11"
+  API_PORT: 8090
+  WEB_PORT: 3000
+
+jobs:
+  # ------------------------------------------------------------------
+  # Frontend (Next.js + Vitest)
+  # ------------------------------------------------------------------
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript type check
+        run: pnpm run check
+
+      - name: Vitest unit tests
+        run: pnpm run test
+
+      - name: Next.js production build
+        run: pnpm run build
+
+  # ------------------------------------------------------------------
+  # Backend (Go)
+  # ------------------------------------------------------------------
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Go build
+        run: go build ./...
+
+      - name: Go unit tests (mock-based, no database)
+        run: go test -count=1 ./...
+
+  # ------------------------------------------------------------------
+  # Integration (OAuth database tests + E2E browser tests)
+  # ------------------------------------------------------------------
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ideaven_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ideaven_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Run OAuth database integration tests
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/ideaven_test?sslmode=disable
+        run: go test -count=1 -run TestOAuth ./internal/auth/
+
+      - name: Run full auth test suite (with database)
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/ideaven_test?sslmode=disable
+        run: go test -count=1 ./internal/auth/
+
+  # ------------------------------------------------------------------
+  # E2E browser tests (Playwright)
+  # ------------------------------------------------------------------
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [frontend, backend]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Install frontend dependencies
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Go dependencies
+        working-directory: apps/api
+        run: go mod download
+
+      - name: Install Playwright Chromium
+        working-directory: apps/web
+        run: npx playwright install chromium
+
+      - name: Start Go API server
+        working-directory: apps/api
+        env:
+          API_ENV: development
+          API_DEV_ADMIN: "true"
+          PORT: ${{ env.API_PORT }}
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/ideaven?sslmode=disable
+          API_ALLOWED_ORIGINS: http://localhost:3000
+          APP_URL: http://localhost:3000
+        run: |
+          # Create ideaven database if missing
+          go run cmd/verify-db/main.go || true
+          go run . &
+          API_PID=$!
+          echo "API_PID=$API_PID" >> $GITHUB_ENV
+          # Wait for API to be ready
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:${{ env.API_PORT }}/api/auth/me > /dev/null 2>&1; then
+              echo "API is ready"
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Start Next.js dev server
+        working-directory: apps/web
+        env:
+          NODE_ENV: development
+          PORT: ${{ env.WEB_PORT }}
+        run: |
+          pnpm run dev &
+          WEB_PID=$!
+          echo "WEB_PID=$WEB_PID" >> $GITHUB_ENV
+          # Wait for Next.js to be ready
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:${{ env.WEB_PORT }}/ > /dev/null 2>&1; then
+              echo "Next.js is ready"
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Run E2E editor tests
+        env:
+          WEB_URL: http://localhost:${{ env.WEB_PORT }}
+          API_URL: http://localhost:${{ env.API_PORT }}
+        run: |
+          node scripts/e2e-editors.mjs
+          node scripts/e2e-editors-extended.mjs
+
+      - name: Run E2E motion tests
+        env:
+          WEB_URL: http://localhost:${{ env.WEB_PORT }}
+        run: |
+          node scripts/e2e-motion.mjs
+          node scripts/e2e-motion-a11y.mjs
+
+      - name: Run E2E visual QA
+        env:
+          WEB_URL: http://localhost:${{ env.WEB_PORT }}
+        run: |
+          node scripts/e2e-visual-qa.mjs
+
+      - name: Stop servers
+        if: always()
+        run: |
+          kill ${{ env.API_PID }} 2>/dev/null || true
+          kill ${{ env.WEB_PID }} 2>/dev/null || true

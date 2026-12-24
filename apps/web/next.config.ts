@@ -19,7 +19,11 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // Batch 2.1: camera and microphone components run on the app's own origin
+  // (builder preview, published apps). Allow self only; every other origin,
+  // including embedded frames, stays blocked. The user still grants each
+  // device through the browser's permission prompt.
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=()" },
   {
     key: "Content-Security-Policy",
     value: [
@@ -30,7 +34,8 @@ const securityHeaders = [
       "font-src 'self' data:",
       "connect-src 'self' https: http://localhost:8090 http://127.0.0.1:8090 ws: wss:",
       "worker-src 'self' blob:",
-      "media-src 'self' blob: https:",
+      // data: lets recorded clips/photos and picked media preview in the app.
+      "media-src 'self' blob: data: https:",
       "frame-ancestors 'none'",
       "object-src 'none'",
       "base-uri 'self'",

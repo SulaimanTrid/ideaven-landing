@@ -35,6 +35,7 @@ const BLOCKLY_TO_CANONICAL: Record<string, { canonicalType: string; kind: "state
   "ideaven_on_start": { canonicalType: "on-start", kind: "statement" },
   "ideaven_on_click": { canonicalType: "on-click", kind: "statement" },
   "ideaven_on_key": { canonicalType: "on-key", kind: "statement" },
+  "ideaven_on_event": { canonicalType: "on-event", kind: "statement" },
   "ideaven_set_text": { canonicalType: "set-property", kind: "statement" },
   "ideaven_navigate": { canonicalType: "navigate", kind: "statement" },
   "ideaven_change_score": { canonicalType: "change-variable", kind: "statement" },
@@ -319,6 +320,17 @@ export interface BlocklyVariable {
   id: string;
 }
 
+const BLOCKLY_EVENT_BLOCK_TYPES: ReadonlySet<string> = new Set([
+  "ideaven_on_start",
+  "ideaven_on_click",
+  "ideaven_on_key",
+  "ideaven_on_event",
+]);
+
+function isEventBlockType(type: string): boolean {
+  return BLOCKLY_EVENT_BLOCK_TYPES.has(type);
+}
+
 function isStatementBlock(type: string): boolean {
   const def = getBlockDef(type);
   return def?.kind === "statement";
@@ -353,6 +365,31 @@ function convertBlocklyBlockToIR(blocklyBlock: BlocklyBlockData): ProjectModelBl
 
   const inputs: Record<string, string | number | boolean> = {};
   const slots: Record<string, ProjectModelBlock> = {};
+
+  // Legacy shape of ideaven_set_text: { COMPONENT, TEXT } without PROPERTY/VALUE.
+  // Keep old saved workspaces loadable as set-property text.
+  if (
+    blocklyBlock.type === "ideaven_set_text" &&
+    blocklyBlock.fields?.TEXT !== undefined &&
+    blocklyBlock.fields?.PROPERTY === undefined &&
+    !blocklyBlock.inputs?.VALUE
+  ) {
+    const comp = String(blocklyBlock.fields.COMPONENT ?? "");
+    return {
+      id: canonicalId,
+      kind: canonicalKind,
+      type: canonicalType,
+      inputs: { componentId: comp, property: "text" },
+      slots: {
+        value: {
+          id: `${canonicalId}-text`,
+          kind: "expression",
+          type: "text",
+          inputs: { value: String(blocklyBlock.fields.TEXT) },
+        },
+      },
+    };
+  }
 
   const def = getBlockDef(canonicalType);
   const fieldMap = BLOCKLY_FIELD_MAP[blocklyBlock.type] ?? {};
@@ -476,7 +513,7 @@ export function convertBlocklyWorkspaceToIR(
 
   for (const [id, block] of Object.entries(blocklyBlocks)) {
     if (!block) continue;
-    if (block.type === "ideaven_on_start" || block.type === "ideaven_on_click" || block.type === "ideaven_on_key") {
+    if (isEventBlockType(block.type)) {
       topLevelBlocks.push(block);
     }
   }
@@ -493,7 +530,7 @@ export function convertBlocklyWorkspaceToIR(
 
   for (const [id, block] of Object.entries(blocklyBlocks)) {
     if (!block) continue;
-    const isEventHandler = block.type === "ideaven_on_start" || block.type === "ideaven_on_click" || block.type === "ideaven_on_key";
+    const isEventHandler = isEventBlockType(block.type);
     const hasParent = Object.values(blocklyBlocks).some((b) => b.next?.block?.id === id);
     if (!isEventHandler && !hasParent) {
       const run = convertStatementChainToIR(block, blocklyBlocks, diagnostics, unsupportedBlocks);
@@ -545,6 +582,17 @@ function convertEventBlockToHandler(
     case "ideaven_on_key":
       event = "key-" + (extractFieldValue(eventBlock.fields, "KEY") as string || "");
       break;
+    case "ideaven_on_event": {
+      const comp = String(extractFieldValue(eventBlock.fields, "COMPONENT") ?? "").trim();
+      componentId = comp || null;
+      event = String(extractFieldValue(eventBlock.fields, "EVENT") ?? "").trim();
+      if (!event) return null;
+      if (event === "initialize" || event === "key-enter") {
+        // Screen-level start event carries no component reference.
+        if (event === "initialize") componentId = null;
+      }
+      break;
+    }
     default:
       return null;
   }
@@ -615,15 +663,20 @@ function convertIRBlockToBlockly(block: ProjectModelBlock, screenComponents: Pro
   const def = getBlockDef(block.type);
   const fields: Record<string, string | number | boolean> = {};
   const inputs: Record<string, BlocklyInputData> = {};
+  // Use the Blockly field/input names the reverse converter (and real Blockly
+  // serialization) expects, e.g. COMPONENT/PROPERTY/VALUE rather than the
+  // canonical IR keys componentId/property/value.
+  const blocklyFieldMap = BLOCKLY_FIELD_MAP[blocklyType] ?? {};
 
   if (def?.inputs) {
     for (const inputSpec of def.inputs) {
       const value = block.inputs?.[inputSpec.key];
       if (value !== undefined) {
+        const fieldKey = blocklyFieldMap[inputSpec.key]?.field ?? inputSpec.key;
         if (inputSpec.kind === "component" || inputSpec.kind === "property" || inputSpec.kind === "screen" || inputSpec.kind === "variable") {
-          fields[inputSpec.key] = String(value);
+          fields[fieldKey] = String(value);
         } else {
-          fields[inputSpec.key] = value;
+          fields[fieldKey] = value;
         }
       }
     }
@@ -635,7 +688,8 @@ function convertIRBlockToBlockly(block: ProjectModelBlock, screenComponents: Pro
       if (slotBlock) {
         const slotIR = convertIRBlockToBlockly(slotBlock, screenComponents, screenVariables);
         if (slotIR) {
-          inputs[slotSpec.key] = { block: slotIR };
+          const inputKey = blocklyFieldMap[slotSpec.key]?.input ?? slotSpec.key;
+          inputs[inputKey] = { block: slotIR };
         }
       }
     }
@@ -721,16 +775,14 @@ export function convertIRToBlocklyWorkspace(
         eventBlockType = "ideaven_on_click";
         break;
       default:
+        // key-* keeps its dedicated block; every other runtime event (change,
+        // itemClick, tabChange, pageChange, toggle, close, refresh, load,
+        // done, enter, timer, location, shake, touch, and scene events) uses
+        // the generic event block so it never falls back to on_start.
         if (handler.event.startsWith("key-")) {
           eventBlockType = "ideaven_on_key";
         } else {
-          diagnostics.push({
-            severity: "warning",
-            code: "UNKNOWN_EVENT_TYPE",
-            message: `Unknown event type ${handler.event}, defaulting to on_start`,
-            context: { handlerId: handler.id },
-          });
-          eventBlockType = "ideaven_on_start";
+          eventBlockType = "ideaven_on_event";
         }
     }
 
@@ -741,8 +793,11 @@ export function convertIRToBlocklyWorkspace(
       next: null,
     };
 
-    if (handler.componentId && eventBlockType === "ideaven_on_click") {
-      eventBlock.fields = { COMPONENT: handler.componentId };
+    if (handler.componentId && (eventBlockType === "ideaven_on_click" || eventBlockType === "ideaven_on_event")) {
+      eventBlock.fields = { ...(eventBlockType === "ideaven_on_event" ? { EVENT: handler.event } : {}), COMPONENT: handler.componentId };
+    }
+    if (eventBlockType === "ideaven_on_event" && !handler.componentId) {
+      eventBlock.fields = { EVENT: handler.event, COMPONENT: "" };
     }
     if (eventBlockType === "ideaven_on_key" && handler.event.startsWith("key-")) {
       eventBlock.fields = { KEY: handler.event.slice(4) };

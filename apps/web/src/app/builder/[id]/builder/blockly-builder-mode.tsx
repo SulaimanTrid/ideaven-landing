@@ -16,6 +16,7 @@ import { useBuilder } from "./builder-context";
 import { adapterRegistry } from "@/lib/project-model/adapters/contracts";
 import type { AdapterContext } from "@/lib/project-model/adapters/contracts";
 import type { BlocklyWorkspaceSerialization } from "@/lib/project-model/adapters/blockly-adapter";
+import { toAdapterBlocklyWorkspace, toModernBlocklyWorkspace } from "@/lib/project-model/adapters/blockly-workspace-format";
 import { projectApi as projectApiClient } from "@/lib/api";
 
 /**
@@ -50,7 +51,7 @@ export function BlocklyBuilderMode() {
     };
     const result = await blocklyAdapter.fromCanonical(model, context);
     if (result.data) {
-      workspaceHandleRef.current.load(result.data as unknown as Record<string, unknown>);
+      workspaceHandleRef.current.load(toModernBlocklyWorkspace(result.data));
       lastLoadedScreenRef.current = targetScreenId;
     }
   }, [model, project.id]);
@@ -82,8 +83,10 @@ export function BlocklyBuilderMode() {
 
       // Call migration endpoint and await result
       projectApiClient.migrateWorkspace?.(project.id)
-        .then(() => {
-          // Migration succeeded - reload the workspace from updated canonical IR
+        .then((res) => {
+          // Migration succeeded - adopt the server revision, then reload the
+          // workspace from canonical IR.
+          if (res && typeof res.revision === "number") actions.setServerRevision(res.revision);
           setMigrationStatus(prev => ({ ...prev, [activeScreenId]: "done" }));
           loadWorkspaceForScreen(activeScreenId);
         })
@@ -93,7 +96,7 @@ export function BlocklyBuilderMode() {
           setMigrationStatus(prev => ({ ...prev, [activeScreenId]: "failed" }));
         });
     }
-  }, [activeScreenId, model, project.id, migrationStatus, loadWorkspaceForScreen]);
+  }, [activeScreenId, model, project.id, migrationStatus, loadWorkspaceForScreen, actions]);
 
   const persistence = useMemo<BlocklyPersistence>(
     () => ({
@@ -109,13 +112,14 @@ export function BlocklyBuilderMode() {
         const result = await blocklyAdapter.fromCanonical(model, context);
         if (result.data) {
           lastLoadedScreenRef.current = activeScreenId;
-          return result.data as unknown as Record<string, unknown>;
+          return toModernBlocklyWorkspace(result.data);
         }
         return null;
       },
       save: async (workspace) => {
-        // Sync Blockly workspace to canonical IR
-        await actions.syncBlocklyToCanonical(activeScreenId, workspace);
+        // Sync Blockly workspace to canonical IR. Blockly serialize() emits the
+        // native nested format; convert it to the canonical flat adapter map.
+        await actions.syncBlocklyToCanonical(activeScreenId, toAdapterBlocklyWorkspace(workspace) as unknown as Record<string, unknown>);
       },
     }),
     [actions, activeScreenId, model, project.id],
@@ -161,6 +165,9 @@ export function BlocklyBuilderMode() {
       runtime.emit(componentId, event);
       if (event === "click" && componentId)
         window.dispatchEvent(new CustomEvent("ideaven:runtime-click", { detail: { id: componentId } }));
+      window.dispatchEvent(
+        new CustomEvent("ideaven:runtime-event", { detail: { componentId, event } }),
+      );
       setTick((t) => t + 1);
     },
     [runtime],

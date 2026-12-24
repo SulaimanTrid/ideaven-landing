@@ -19,6 +19,7 @@ import (
 // Environment names for Env.
 const (
 	EnvDevelopment = "development"
+	EnvStaging     = "staging"
 	EnvProduction  = "production"
 )
 
@@ -70,20 +71,70 @@ type Config struct {
 	VerifyTokenTTL time.Duration
 	// Cookie configures the session cookie.
 	Cookie CookieConfig
+	// YandexTranslateAPIKey and YandexTranslateFolderID are the server-side
+	// credentials for the Yandex Cloud Translate v2 API. They never leave the
+	// server: the frontend calls the /api/translate proxy instead.
+	YandexTranslateAPIKey   string
+	YandexTranslateFolderID string
+	// OAuthProvider holds client credentials and redirect settings for each
+	// supported third-party identity provider. Empty fields mean the provider
+	// is not configured and its sign-in button is hidden.
+	OAuth OAuthConfig
+	// PhoneVerificationEnabled controls whether users can register a phone
+	// number and verify it by SMS. SMS verification is deferred for launch;
+	// keep the OTP/SMS foundation intact and re-enable via this flag.
+	PhoneVerificationEnabled bool
+}
+
+// OAuthConfig holds per-provider OAuth2 client credentials. The redirect base
+// is the API's public origin; the callback path is appended per provider.
+type OAuthConfig struct {
+	RedirectBase string // e.g. https://api.ideaven.example (no trailing slash)
+
+	GoogleClientID       string
+	GoogleClientSecret   string
+	FacebookClientID     string
+	FacebookClientSecret string
+	DiscordClientID      string
+	DiscordClientSecret  string
+	GitHubClientID       string
+	GitHubClientSecret   string
+	GitLabClientID       string
+	GitLabClientSecret   string
 }
 
 // IsProduction reports whether the service runs with production strictness.
 func (c Config) IsProduction() bool { return c.Env == EnvProduction }
 
+// IsStaging reports whether the service runs in staging.
+func (c Config) IsStaging() bool { return c.Env == EnvStaging }
+
+// IsStrict reports whether the environment must behave like a deployed
+// environment (staging or production): real email provider, explicit HTTPS
+// origins, explicit session secret, and Secure cookies.
+func (c Config) IsStrict() bool { return c.IsProduction() || c.IsStaging() }
+
 // Load reads configuration from the environment and .env files:
 //
-//	API_ENV               development | production   (default development)
+//	API_ENV               development | staging | production (default development;
+//	                      APP_ENV is used when API_ENV is unset)
 //	API_ADDR              listen address             (default PORT, then ":8080")
 //	API_ALLOWED_ORIGINS   comma-separated CORS origins (dev default localhost:3000)
 //	DATABASE_URL          PostgreSQL DSN             (dev default local podman DB)
 //	SESSION_SECRET        hex-encoded HMAC key       (dev: auto-generated)
 //	API_DEV_ADMIN         true enables the development-only admin/admin account
 //	APP_URL               frontend origin for links (default http://localhost:3000)
+//	GOOGLE_CLIENT_ID      Google OAuth client id
+//	GOOGLE_CLIENT_SECRET  Google OAuth client secret
+//	FACEBOOK_CLIENT_ID    Facebook OAuth client id
+//	FACEBOOK_CLIENT_SECRET Facebook OAuth client secret
+//	DISCORD_CLIENT_ID     Discord OAuth client id
+//	DISCORD_CLIENT_SECRET Discord OAuth client secret
+//	GITHUB_CLIENT_ID      GitHub OAuth client id
+//	GITHUB_CLIENT_SECRET  GitHub OAuth client secret
+//	GITLAB_CLIENT_ID      GitLab OAuth client id
+//	GITLAB_CLIENT_SECRET  GitLab OAuth client secret
+//	API_OAUTH_REDIRECT_BASE public origin for OAuth callbacks
 func Load() (Config, error) {
 	// apps/api/.env and apps/api/.env.local keep local secrets out of source;
 	// real environment variables always win over file values.
@@ -93,17 +144,23 @@ func Load() (Config, error) {
 		}
 	}
 
-	env := envOr("API_ENV", EnvDevelopment)
-	if env != EnvDevelopment && env != EnvProduction {
-		return Config{}, fmt.Errorf("config: API_ENV must be %q or %q, got %q", EnvDevelopment, EnvProduction, env)
+	env := strings.ToLower(envOr("API_ENV", envOr("APP_ENV", EnvDevelopment)))
+	if env != EnvDevelopment && env != EnvStaging && env != EnvProduction {
+		return Config{}, fmt.Errorf("config: API_ENV/APP_ENV must be %q, %q, or %q, got %q", EnvDevelopment, EnvStaging, EnvProduction, env)
 	}
+	strict := env != EnvDevelopment
 
 	devAdminEnabled, err := strconv.ParseBool(envOr("API_DEV_ADMIN", "false"))
 	if err != nil {
 		return Config{}, fmt.Errorf("config: API_DEV_ADMIN must be true or false: %w", err)
 	}
-	if devAdminEnabled && env == EnvProduction {
-		return Config{}, errors.New("config: API_DEV_ADMIN cannot be enabled in production")
+
+	phoneVerificationEnabled, err := strconv.ParseBool(envOr("PHONE_VERIFICATION_ENABLED", "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("config: PHONE_VERIFICATION_ENABLED must be true or false: %w", err)
+	}
+	if devAdminEnabled && strict {
+		return Config{}, errors.New("config: API_DEV_ADMIN cannot be enabled in staging or production")
 	}
 
 	trustedProxies, err := parseTrustedProxies(envOr("API_TRUSTED_PROXIES", ""))
@@ -111,13 +168,24 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
-	allowed := splitOrigins(envOr("API_ALLOWED_ORIGINS", "http://localhost:3000"))
-	if env == EnvProduction && len(allowed) == 0 {
-		return Config{}, errors.New("config: API_ALLOWED_ORIGINS is required in production")
+	originDefault := "http://localhost:3000"
+	if strict {
+		// Staging and production must set an explicit allow-list; a localhost
+		// fallback must never satisfy the requirement.
+		originDefault = ""
+	}
+	allowed := splitOrigins(envOr("API_ALLOWED_ORIGINS", originDefault))
+	if strict && len(allowed) == 0 {
+		return Config{}, fmt.Errorf("config: API_ALLOWED_ORIGINS is required in %s", env)
 	}
 	for _, origin := range allowed {
 		if err := validateOrigin(origin); err != nil {
 			return Config{}, fmt.Errorf("config: API_ALLOWED_ORIGINS: %w", err)
+		}
+		if strict {
+			if err := validatePublicHTTPSOrigin(origin); err != nil {
+				return Config{}, fmt.Errorf("config: API_ALLOWED_ORIGINS: %w", err)
+			}
 		}
 	}
 
@@ -126,9 +194,21 @@ func Load() (Config, error) {
 		return Config{}, errors.New("config: DATABASE_URL is required")
 	}
 
-	appURL := strings.TrimRight(envOr("APP_URL", "http://localhost:3000"), "/")
+	appDefault := "http://localhost:3000"
+	if strict {
+		appDefault = ""
+	}
+	appURL := strings.TrimRight(envOr("APP_URL", appDefault), "/")
+	if appURL == "" {
+		return Config{}, fmt.Errorf("config: APP_URL is required in %s", env)
+	}
 	if err := validateOrigin(appURL); err != nil {
 		return Config{}, fmt.Errorf("config: APP_URL: %w", err)
+	}
+	if strict {
+		if err := validatePublicHTTPSOrigin(appURL); err != nil {
+			return Config{}, fmt.Errorf("config: APP_URL: %w", err)
+		}
 	}
 
 	secret, generated, err := loadSessionSecret(env)
@@ -142,9 +222,15 @@ func Load() (Config, error) {
 	return Config{
 		Env: env,
 		// Managed platforms (Vercel, Render) dictate the port via PORT.
-		Addr:            envOr("API_ADDR", envOr("PORT", ":8080")),
-		ReadTimeout:     10 * time.Second,
-		WriteTimeout:    10 * time.Second,
+		// PORT is the primary source; API_ADDR is only a local-dev fallback.
+		// Vercel provides PORT as a number (e.g., "8080"); normalize to ":8080".
+		Addr:        normalizeAddr(envOr("PORT", envOr("API_ADDR", ":8080"))),
+		ReadTimeout: 10 * time.Second,
+		// WriteTimeout is 0 (disabled) at the server level. SSE handlers manage
+		// their own per-request write deadline via ResponseController.SetWriteDeadline.
+		// This prevents SSE connections from being killed by an absolute server
+		// WriteTimeout while still protecting non-streaming requests.
+		WriteTimeout:    0,
 		AllowedOrigins:  allowed,
 		DatabaseURL:     databaseURL,
 		DevAdminEnabled: devAdminEnabled,
@@ -154,14 +240,30 @@ func Load() (Config, error) {
 		SessionTTL:      7 * 24 * time.Hour,
 		ResetTokenTTL:   time.Hour,
 		VerifyTokenTTL:  24 * time.Hour,
+		OAuth: OAuthConfig{
+			RedirectBase:         strings.TrimRight(envOr("API_OAUTH_REDIRECT_BASE", ""), "/"),
+			GoogleClientID:       envOr("GOOGLE_CLIENT_ID", ""),
+			GoogleClientSecret:   envOr("GOOGLE_CLIENT_SECRET", ""),
+			FacebookClientID:     envOr("FACEBOOK_CLIENT_ID", ""),
+			FacebookClientSecret: envOr("FACEBOOK_CLIENT_SECRET", ""),
+			DiscordClientID:      envOr("DISCORD_CLIENT_ID", ""),
+			DiscordClientSecret:  envOr("DISCORD_CLIENT_SECRET", ""),
+			GitHubClientID:       envOr("GITHUB_CLIENT_ID", ""),
+			GitHubClientSecret:   envOr("GITHUB_CLIENT_SECRET", ""),
+			GitLabClientID:       envOr("GITLAB_CLIENT_ID", ""),
+			GitLabClientSecret:   envOr("GITLAB_CLIENT_SECRET", ""),
+		},
 		Cookie: CookieConfig{
 			Name:     "ideaven_session",
-			Secure:   env == EnvProduction,
+			Secure:   strict,
 			HTTPOnly: true,
 			SameSite: "Lax",
 			Path:     "/",
 			MaxAge:   7 * 24 * time.Hour,
 		},
+		YandexTranslateAPIKey:    strings.TrimSpace(os.Getenv("YANDEX_TRANSLATE_API_KEY")),
+		YandexTranslateFolderID:  strings.TrimSpace(os.Getenv("YANDEX_TRANSLATE_FOLDER_ID")),
+		PhoneVerificationEnabled: phoneVerificationEnabled,
 	}, nil
 }
 
@@ -176,8 +278,8 @@ func loadSessionSecret(env string) (secret []byte, generated bool, err error) {
 		}
 		return decoded, false, nil
 	}
-	if env == EnvProduction {
-		return nil, false, errors.New("config: SESSION_SECRET is required in production (generate: openssl rand -hex 32)")
+	if env != EnvDevelopment {
+		return nil, false, fmt.Errorf("config: SESSION_SECRET is required in %s (generate: openssl rand -hex 32)", env)
 	}
 
 	path := filepath.Join(".data", "session_secret")
@@ -204,6 +306,36 @@ func envOr(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+// normalizeAddr ensures the listen address has a leading colon.
+// Vercel Container Runtime provides PORT as a bare number (e.g., "8080").
+// Go's ListenAndServe requires the address form (e.g., ":8080").
+// If the value already contains a colon or starts with a colon, return as-is.
+func normalizeAddr(addr string) string {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return ":8080"
+	}
+	if strings.Contains(addr, ":") {
+		return addr
+	}
+	return ":" + addr
+}
+
+// writeTimeoutFromEnv reads API_WRITE_TIMEOUT (seconds).
+// Default 300s (5 min) to support SSE/BuildStream/Android builds.
+// Vercel Container Runtime max: 800s (Pro) / 60s (Hobby).
+func writeTimeoutFromEnv() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("API_WRITE_TIMEOUT"))
+	if raw == "" {
+		return 300 * time.Second
+	}
+	sec, err := strconv.Atoi(raw)
+	if err != nil || sec <= 0 {
+		return 300 * time.Second
+	}
+	return time.Duration(sec) * time.Second
 }
 
 func splitOrigins(raw string) []string {
@@ -253,6 +385,24 @@ func validateOrigin(origin string) error {
 	parsed, err := url.Parse(origin)
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" || parsed.Path != "" {
 		return fmt.Errorf("origin %q must be scheme://host without a path", origin)
+	}
+	return nil
+}
+
+// validatePublicHTTPSOrigin rejects localhost and http:// origins in staging
+// and production. Browsers only send Secure cookies over HTTPS, so a plain
+// HTTP or localhost value is always a configuration mistake there.
+func validatePublicHTTPSOrigin(origin string) error {
+	parsed, err := url.Parse(origin)
+	if err != nil {
+		return fmt.Errorf("origin %q is not a valid URL", origin)
+	}
+	if !strings.EqualFold(parsed.Scheme, "https") {
+		return fmt.Errorf("origin %q must use https in staging/production", origin)
+	}
+	host := strings.ToLower(parsed.Hostname())
+	if host == "localhost" || host == "127.0.0.1" || host == "::1" || strings.HasSuffix(host, ".localhost") {
+		return fmt.Errorf("origin %q must not use localhost in staging/production", origin)
 	}
 	return nil
 }

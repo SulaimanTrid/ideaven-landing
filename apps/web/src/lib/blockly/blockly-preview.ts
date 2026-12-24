@@ -111,6 +111,16 @@ export function buildPreviewDoc({ code, title = "IDEAVEN Preview", session }: Pr
         onStart: function (fn) { try { fn(); } catch (e) { reportError(String(e)); } },
         onClick: function (id, fn) { var n = el(id); if (n) n.addEventListener('click', function (ev) { try { fn(ev); } catch (e) { reportError(String(e)); } }); var hid = 'h' + (++handlerSeq); handlers[hid] = fn; send('onClick', { id: id, handlerId: hid }); },
         setText: function (id, t) { var n = el(id); if (n) n.textContent = String(t); send('setText', { id: id, text: String(t) }); },
+        setProperty: function (id, prop, value) {
+          var n = el(id);
+          if (n) {
+            if (prop === 'text' || prop === 'label') n.textContent = String(value);
+            else if (prop === 'visible') n.style.display = value ? '' : 'none';
+            else if (prop === 'color') n.style.color = String(value);
+            else if (prop === 'background') n.style.background = String(value);
+          }
+          send('setProperty', { id: String(id), property: String(prop), value: value });
+        },
         navigate: function (id) { var screens = document.querySelectorAll('[data-screen]'); for (var i = 0; i < screens.length; i++) { screens[i].classList.toggle('active', screens[i].getAttribute('data-screen') === id); } send('navigate', { screen: id }); },
         move: function (id, x, y) { var n = el(id); if (n) n.style.transform = 'translate(' + (Number(x) || 0) + 'px, ' + (Number(y) || 0) + 'px)'; send('move', { id: id, x: Number(x) || 0, y: Number(y) || 0 }); },
         setPosition: function (id, x, y) { var n = el(id); if (n) { n.style.left = (Number(x) || 0) + 'px'; n.style.top = (Number(y) || 0) + 'px'; n.style.transform = 'none'; } send('setPosition', { id: id, x: Number(x) || 0, y: Number(y) || 0 }); },
@@ -121,6 +131,15 @@ export function buildPreviewDoc({ code, title = "IDEAVEN Preview", session }: Pr
         setVar: function (name, value) { vars[String(name)] = value; send('setVar', { name: String(name), value: Number(value) || 0 }); },
         getVar: function (name) { return vars[String(name)]; },
         onKey: function (key, fn) { var hid = 'h' + (++handlerSeq); handlers[hid] = fn; document.addEventListener('keydown', function (ev) { if (ev.key === key) { try { fn(ev); } catch (e) { reportError(String(e)); } } }); send('onKey', { key: key, handlerId: hid }); },
+        onEvent: function (id, event, fn) {
+          var hid = 'h' + (++handlerSeq); handlers[hid] = fn;
+          var n = id ? el(id) : null;
+          if (n && (event === 'click' || event === 'change' || event === 'touch')) {
+            var domEvent = event === 'click' ? 'click' : event === 'change' ? 'change' : 'pointerdown';
+            n.addEventListener(domEvent, function (ev) { try { fn(ev); } catch (e) { reportError(String(e)); } });
+          }
+          send('onEvent', { id: id ? String(id) : '', event: String(event), handlerId: hid });
+        },
         setPosition3: function (id, x, y, z) { send('setPosition3', { id: id, x: Number(x) || 0, y: Number(y) || 0, z: Number(z) || 0 }); },
         setRotation3: function (id, rx, ry, rz) { send('setRotation3', { id: id, rx: Number(rx) || 0, ry: Number(ry) || 0, rz: Number(rz) || 0 }); },
         setScale3: function (id, sx, sy, sz) { send('setScale3', { id: id, sx: Number(sx) || 1, sy: Number(sy) || 1, sz: Number(sz) || 1 }); },

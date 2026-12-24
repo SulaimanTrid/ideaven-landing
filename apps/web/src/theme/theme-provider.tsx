@@ -24,12 +24,13 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function systemTheme(): ResolvedTheme {
-  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [preference, setPreference] = useState<ThemePreference>("system");
-  const [resolved, setResolved] = useState<ResolvedTheme>("dark");
+  // Default is the landing's warm-white theme; dark is an explicit choice.
+  const [preference, setPreference] = useState<ThemePreference>("light");
+  const [resolved, setResolved] = useState<ResolvedTheme>("light");
 
   useEffect(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY);
@@ -69,4 +70,4 @@ export function useTheme(): ThemeContextValue {
 }
 
 /** Runs before hydration so the first paint already has the right theme. */
-export const THEME_BOOTSTRAP_SCRIPT = `try{(function(){var t=localStorage.getItem("ideaven-theme");if(t!=="light"&&t!=="dark")t="system";var r=t==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t;document.documentElement.dataset.theme=r;})()}catch(e){document.documentElement.dataset.theme="dark"}`;
+export const THEME_BOOTSTRAP_SCRIPT = `try{(function(){var t=localStorage.getItem("ideaven-theme");if(t!=="light"&&t!=="dark")t="light";document.documentElement.dataset.theme=t;})()}catch(e){document.documentElement.dataset.theme="light"}`;

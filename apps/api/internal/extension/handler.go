@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"ideaven/apps/api/internal/config"
 	"ideaven/apps/api/internal/httpx"
@@ -381,6 +382,7 @@ func (h *Handler) BuildStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
+	w.Header().Set("Connection", "keep-alive")
 	// ResponseController resolves Flusher through middleware wrappers
 	// (logging/recovery), which a bare type assertion cannot.
 	controller := http.NewResponseController(w)
@@ -390,6 +392,15 @@ func (h *Handler) BuildStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// writeDeadline extends the per-response write deadline on every flush so
+	// an actively streaming SSE connection is not killed by an absolute
+	// server WriteTimeout.
+	writeTimeout := 300 * time.Second
+	extendDeadline := func() {
+		controller.SetWriteDeadline(time.Now().Add(writeTimeout))
+	}
+	extendDeadline()
+
 	emit := func(ev BuildEvent) error {
 		data, err := json.Marshal(ev)
 		if err != nil {
@@ -398,11 +409,17 @@ func (h *Handler) BuildStream(w http.ResponseWriter, r *http.Request) {
 		if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {
 			return err
 		}
+		extendDeadline()
 		return controller.Flush()
 	}
+
 	// Transport errors (client disconnect) end the stream; the service records
 	// the run's real outcome. Operational setup errors still need a terminal
 	// SSE result because headers have already been sent at this point.
+	// The terminal event is flushed before this returns; the handler must end
+	// the response here so clients that read until EOF (and proxy chains) are
+	// not kept waiting forever. Keeping the connection open after the terminal
+	// result previously deadlocked both tests and EOF-reading clients.
 	if err := h.service.StreamBuild(r.Context(), current.ID, r.PathValue("id"), body.Version, body.Changelog, emit); err != nil {
 		_ = emit(BuildEvent{Type: "result", OK: false, Error: "The build could not be started. Try again shortly.", FailedStep: "spawn"})
 	}

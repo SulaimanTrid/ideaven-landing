@@ -59,7 +59,7 @@ func wire(p *Project, withModel bool) ProjectWire {
 		CreatedAt:    p.CreatedAt, UpdatedAt: p.UpdatedAt, LastOpenedAt: p.LastOpenedAt,
 	}
 	if withModel && len(p.Model) > 0 {
-		w.Model = json.RawMessage(p.Model)
+		w.Model = json.RawMessage(SanitizeModelSecretsJSON(p.Model))
 	}
 	return w
 }
@@ -226,7 +226,16 @@ func (h *Handler) UpdateModel(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]ProjectWire{"project": wire(updated, false)})
+	// Include the new revision so editors can update optimistic concurrency
+	// state without an extra round trip.
+	savedRevision := 0
+	var saved struct {
+		Revision int `json:"revision"`
+	}
+	if len(updated.Model) > 0 && json.Unmarshal(updated.Model, &saved) == nil {
+		savedRevision = saved.Revision
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"project": wire(updated, false), "revision": savedRevision})
 }
 
 // MigrateWorkspace handles POST /api/projects/{id}/migrate-workspace —
@@ -237,11 +246,12 @@ func (h *Handler) MigrateWorkspace(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	if err := h.service.MigrateWorkspace(r.Context(), current.ID, r.PathValue("id")); err != nil {
+	revision, err := h.service.MigrateWorkspace(r.Context(), current.ID, r.PathValue("id"))
+	if err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ok": true, "revision": revision})
 }
 
 // Delete handles DELETE /api/projects/{id}.

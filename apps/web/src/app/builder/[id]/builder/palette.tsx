@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CATEGORY_ORDER, COMPONENT_DEFS, getDef } from "@/lib/project-model/registry";
+import { CATEGORY_ORDER, COMPONENT_DEFS } from "@/lib/project-model/registry";
 import { translatedComponentLabel, translatedComponentDescription } from "@/lib/project-model/registry";
 import { useI18n } from "@/lib/i18n/i18n";
-import { locateComponent } from "@/lib/project-model/ops";
-import { useBuilder, type DragPayload } from "./builder-context";
+import { useBuilder } from "./builder-context";
 import { ImportExtensionDialog } from "./import-extension";
+import { KodularPalette } from "./kodular-palette";
+import { usePaletteInsert } from "./palette-shared";
 
 /**
  * The component palette. Items are real registry entries — dragging one onto
@@ -55,7 +56,14 @@ function paletteMatches(defLabel: string, defType: string, categoryLabel: string
 }
 
 export function Palette() {
-  const { model, activeScreenId, selectedId, actions, draggingRef } = useBuilder();
+  const { model } = useBuilder();
+  if (model.type === "game" || model.type === "3d") return <ClassicPalette />;
+  return <KodularPalette />;
+}
+
+function ClassicPalette() {
+  const { model } = useBuilder();
+  const { startDrag, endDrag, addTo } = usePaletteInsert();
   const { t } = useI18n();
   const [importOpen, setImportOpen] = useState(false);
   const [importedName, setImportedName] = useState<string | null>(null);
@@ -144,35 +152,7 @@ export function Palette() {
     });
   };
 
-  const startDrag = (event: React.DragEvent, componentType: string) => {
-    const payload: DragPayload = { kind: "new", componentType };
-    draggingRef.current = payload;
-    event.dataTransfer.effectAllowed = "copy";
-    event.dataTransfer.setData("text/plain", componentType);
-  };
-
-  const endDrag = () => {
-    draggingRef.current = null;
-  };
-
-  const addTo = (componentType: string) => {
-    const selected = selectedId ? locateComponent(model, selectedId) : undefined;
-    const selectedIsContainer = selected ? getDef(selected.node.type)?.container === true : false;
-
-    if (selected && selectedIsContainer) {
-      const count = selected.node.children?.length ?? 0;
-      actions.insertNew(componentType, { screenId: activeScreenId, parentId: selected.node.id, index: count });
-      return;
-    }
-    const screen = model.screens.find((s) => s.id === activeScreenId);
-    actions.insertNew(componentType, {
-      screenId: activeScreenId,
-      parentId: null,
-      index: screen?.components.length ?? 0,
-    });
-  };
-
-const searching = search.trim() !== "";
+  const searching = search.trim() !== "";
 
   const filteredDefs = useMemo(
     () =>
@@ -186,7 +166,7 @@ const searching = search.trim() !== "";
   return (
     <div
       ref={containerRef}
-      className="flex flex-col gap-4 p-3"
+      className="ik-palette flex flex-col gap-4 p-3"
       onKeyDown={(event) => {
         if (event.key === "/" && event.target === searchRef.current) return;
         const tag = (event.target as HTMLElement).tagName;

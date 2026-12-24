@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
+import { ConnectedAccounts } from "@/components/settings/connected-accounts";
 import { SecurityIdentity } from "@/components/settings/security-identity";
 
 export const metadata: Metadata = {
@@ -13,10 +14,19 @@ export default function SettingsSecurityPage() {
       <section className="rounded-2xl border border-line bg-card p-6">
         <h2 className="text-lg font-semibold">Email & sign-in identity</h2>
         <p className="mt-1 mb-6 text-sm text-fog">
-          Your email is how you sign in and recover the account — it can only
-          change through a future email-change flow.
+          Verify your email, change it through a confirmation link, or add an
+          optional phone number for SMS verification and phone login.
         </p>
         <SecurityIdentity />
+      </section>
+
+      <section className="rounded-2xl border border-line bg-card p-6">
+        <h2 className="text-lg font-semibold">Connected accounts</h2>
+        <p className="mt-1 mb-6 text-sm text-fog">
+          Link Google, GitHub, or GitLab to sign in faster. Linking always
+          proves ownership of this account first.
+        </p>
+        <ConnectedAccounts />
       </section>
 
       <section className="rounded-2xl border border-line bg-card p-6">

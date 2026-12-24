@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -20,8 +21,8 @@ import (
 	"ideaven/apps/api/internal/auth"
 	"ideaven/apps/api/internal/build"
 	"ideaven/apps/api/internal/clouddb"
-	"ideaven/apps/api/internal/config"
 	"ideaven/apps/api/internal/community"
+	"ideaven/apps/api/internal/config"
 	"ideaven/apps/api/internal/credits"
 	"ideaven/apps/api/internal/email"
 	"ideaven/apps/api/internal/extension"
@@ -31,6 +32,7 @@ import (
 	"ideaven/apps/api/internal/middleware"
 	"ideaven/apps/api/internal/project"
 	"ideaven/apps/api/internal/storage"
+	"ideaven/apps/api/internal/translate"
 	"ideaven/apps/api/internal/waitlist"
 )
 
@@ -38,41 +40,95 @@ import (
 func New(cfg config.Config, db *sql.DB) http.Handler {
 	mux := http.NewServeMux()
 
-	// newLimiter builds a per-IP rate limiter that honors X-Forwarded-For only
-	// from configured trusted proxies (API_TRUSTED_PROXIES). With none set the
-	// socket peer is always used, so forwarded headers cannot be spoofed.
-	newLimiter := func(max int, window time.Duration) *middleware.RateLimiter {
-		return middleware.NewRateLimiterWithTrustedProxies(max, window, cfg.TrustedProxies)
+	// Rate limiting is backed by PostgreSQL so every API instance shares the
+	// same budget. Each limiter gets a stable namespace; IP limiters key by the
+	// client IP (honoring X-Forwarded-For only from API_TRUSTED_PROXIES) and
+	// identifier limiters key by a SHA-256 of a normalized JSON field. A nil DB
+	// (tests that only build the graph) falls back to the in-memory store.
+	var limitStore middleware.Store
+	if db != nil {
+		limitStore = middleware.NewPostgresStore(db)
+	}
+	newLimiter := func(name string, max int, window time.Duration) *middleware.RateLimiter {
+		if limitStore == nil {
+			return middleware.NewRateLimiterWithTrustedProxies(max, window, cfg.TrustedProxies)
+		}
+		return middleware.NewRateLimiterWithStore(limitStore, "rl:"+name, max, window, cfg.TrustedProxies)
+	}
+	newIdentifierLimiter := func(name, field string, max int, window time.Duration) *middleware.RateLimiter {
+		return newLimiter(name, max, window).WithKeyFunc(middleware.JSONField(field))
 	}
 
 	// Phase 1: liveness probe.
 	route(mux, http.MethodGet, "/api/health", http.HandlerFunc(handler.Health))
 
-	// Phase 2: authentication.
-	authService := auth.NewService(db, cfg, authMailer(), slog.Default())
-	authHandler := auth.NewHandler(authService, cfg.Cookie)
+	// Phase 2: authentication. If a deployed environment lacks a real email
+	// provider, wire the fail-closed mailer: email-dependent endpoints answer
+	// 503 instead of pretending to send.
+	mailer, mailerErr := resolveAuthMailer(cfg)
+	if mailerErr != nil {
+		slog.Error("auth email: no real provider configured; email-dependent auth endpoints will return 503", "env", cfg.Env, "error", mailerErr)
+		mailer = auth.UnavailableMailer{}
+	}
+	authService := auth.NewService(db, cfg, mailer, slog.Default())
+	authHandler := auth.NewHandler(authService, cfg.Cookie, cfg.AppURL)
 
 	// Sensitive endpoints get stricter per-IP limits than the general pool:
 	// credential stuffing and email-triggering routes burn budget fastest.
-	loginLimiter := newLimiter(10, time.Minute)
-	emailLimiter := newLimiter(5, time.Minute)
+	// Identifier/account limits add a second key beyond the IP so distributed
+	// attempts against one account are bounded across IPs and instances.
+	loginLimiter := newLimiter("auth.login.ip", 10, time.Minute)
+	loginIdentifierLimiter := newIdentifierLimiter("auth.login.identifier", "identifier", 10, 5*time.Minute)
+	emailLimiter := newLimiter("auth.email.ip", 5, time.Minute)
 	// Registration creates accounts: cap it per IP to stop automated sign-ups.
-	registerLimiter := newLimiter(5, time.Minute)
+	registerLimiter := newLimiter("auth.register.ip", 5, time.Minute)
+	registerEmailLimiter := newIdentifierLimiter("auth.register.email", "email", 3, 10*time.Minute)
+	registerUsernameLimiter := newIdentifierLimiter("auth.register.username", "username", 3, 10*time.Minute)
+	forgotIdentifierLimiter := newIdentifierLimiter("auth.forgot.email", "email", 5, 10*time.Minute)
+	resendIdentifierLimiter := newIdentifierLimiter("auth.resend.email", "email", 5, 10*time.Minute)
+	changeEmailIdentifierLimiter := newIdentifierLimiter("auth.changeemail.email", "email", 5, 10*time.Minute)
+	validateResetTokenLimiter := newIdentifierLimiter("auth.valreset.token", "token", 10, 10*time.Minute)
+	resetTokenLimiter := newIdentifierLimiter("auth.reset.token", "token", 5, 10*time.Minute)
+	phoneSendLimiter := newLimiter("auth.phone.send.ip", 5, time.Minute)
+	phoneSendIdentifierLimiter := newIdentifierLimiter("auth.phone.send.phone", "phone", 5, 10*time.Minute)
+	phoneVerifyLimiter := newLimiter("auth.phone.verify.ip", 10, time.Minute)
+	phoneVerifyIdentifierLimiter := newIdentifierLimiter("auth.phone.verify.phone", "phone", 10, 5*time.Minute)
 
-	route(mux, http.MethodPost, "/api/auth/register", middleware.Chain(http.HandlerFunc(authHandler.Register), registerLimiter.Middleware))
-	route(mux, http.MethodPost, "/api/auth/login", middleware.Chain(http.HandlerFunc(authHandler.Login), loginLimiter.Middleware))
+	route(mux, http.MethodPost, "/api/auth/register", middleware.Chain(http.HandlerFunc(authHandler.Register), registerLimiter.Middleware, registerEmailLimiter.Middleware, registerUsernameLimiter.Middleware))
+	route(mux, http.MethodPost, "/api/auth/login", middleware.Chain(http.HandlerFunc(authHandler.Login), loginLimiter.Middleware, loginIdentifierLimiter.Middleware))
 	route(mux, http.MethodPost, "/api/auth/logout", http.HandlerFunc(authHandler.Logout))
 	route(mux, http.MethodGet, "/api/auth/me", http.HandlerFunc(authHandler.Me))
-	route(mux, http.MethodPost, "/api/auth/forgot-password", middleware.Chain(http.HandlerFunc(authHandler.ForgotPassword), emailLimiter.Middleware))
-	route(mux, http.MethodPost, "/api/auth/validate-reset-token", middleware.Chain(http.HandlerFunc(authHandler.ValidateResetToken), emailLimiter.Middleware))
-	route(mux, http.MethodPost, "/api/auth/reset-password", middleware.Chain(http.HandlerFunc(authHandler.ResetPassword), emailLimiter.Middleware))
+	route(mux, http.MethodPost, "/api/auth/forgot-password", middleware.Chain(http.HandlerFunc(authHandler.ForgotPassword), emailLimiter.Middleware, forgotIdentifierLimiter.Middleware))
+	route(mux, http.MethodPost, "/api/auth/validate-reset-token", middleware.Chain(http.HandlerFunc(authHandler.ValidateResetToken), emailLimiter.Middleware, validateResetTokenLimiter.Middleware))
+	route(mux, http.MethodPost, "/api/auth/reset-password", middleware.Chain(http.HandlerFunc(authHandler.ResetPassword), emailLimiter.Middleware, resetTokenLimiter.Middleware))
 	route(mux, http.MethodPost, "/api/auth/verify-email", http.HandlerFunc(authHandler.VerifyEmail))
-	route(mux, http.MethodPost, "/api/auth/resend-verification", middleware.Chain(http.HandlerFunc(authHandler.ResendVerification), emailLimiter.Middleware))
+	route(mux, http.MethodPost, "/api/auth/resend-verification", middleware.Chain(http.HandlerFunc(authHandler.ResendVerification), emailLimiter.Middleware, resendIdentifierLimiter.Middleware))
+	// Auth hardening: email change requires verification on the new address;
+	// phone OTP send/verify use the same strict per-IP limits as email routes.
+	route(mux, http.MethodPost, "/api/auth/change-email", middleware.Chain(http.HandlerFunc(authHandler.ChangeEmail), emailLimiter.Middleware, changeEmailIdentifierLimiter.Middleware))
+	route(mux, http.MethodPost, "/api/auth/phone/send", middleware.Chain(http.HandlerFunc(authHandler.SendPhoneOTP), phoneSendLimiter.Middleware, phoneSendIdentifierLimiter.Middleware))
+	route(mux, http.MethodPost, "/api/auth/phone/verify", middleware.Chain(http.HandlerFunc(authHandler.VerifyPhoneOTP), phoneVerifyLimiter.Middleware, phoneVerifyIdentifierLimiter.Middleware))
+
+	// Phase 2b: third-party (OAuth) sign-in. Authorize redirects to the
+	// provider; callback returns here, creates/links the account, sets the
+	// session cookie, and redirects back to the frontend.
+	oauthLimiter := newLimiter("auth.oauth.authorize.ip", 20, time.Minute)
+	oauthCallbackLimiter := newLimiter("auth.oauth.callback.ip", 30, time.Minute)
+	oauthLinkLimiter := newLimiter("auth.oauth.link.ip", 10, time.Minute)
+	oauthLinkTokenLimiter := newIdentifierLimiter("auth.oauth.link.token", "token", 10, 5*time.Minute)
+	route(mux, http.MethodGet, "/api/auth/oauth/providers", http.HandlerFunc(authHandler.OAuthProviders))
+	route(mux, http.MethodGet, "/api/auth/oauth/{provider}/authorize", middleware.Chain(http.HandlerFunc(authHandler.OAuthAuthorize), oauthLimiter.Middleware))
+	route(mux, http.MethodGet, "/api/auth/oauth/{provider}/callback", middleware.Chain(http.HandlerFunc(authHandler.OAuthCallback), oauthCallbackLimiter.Middleware))
+	route(mux, http.MethodPost, "/api/auth/oauth/link/complete", middleware.Chain(http.HandlerFunc(authHandler.OAuthLinkComplete), oauthLinkLimiter.Middleware, oauthLinkTokenLimiter.Middleware))
+	// Signed-in account management: linked providers list/unlink.
+	route(mux, http.MethodGet, "/api/auth/account/providers", http.HandlerFunc(authHandler.LinkedProviders))
+	route(mux, http.MethodDelete, "/api/auth/account/providers/{provider}", http.HandlerFunc(authHandler.UnlinkProvider))
 
 	// Phase 3: profile & account. Identity is derived from the session cookie;
 	// these routes accept no user ID from the client.
 	route(mux, http.MethodPatch, "/api/profile", http.HandlerFunc(authHandler.UpdateProfile))
-	route(mux, http.MethodPost, "/api/auth/change-password", middleware.Chain(http.HandlerFunc(authHandler.ChangePassword), loginLimiter.Middleware))
+	changePasswordLimiter := newLimiter("auth.changepassword.ip", 10, time.Minute)
+	route(mux, http.MethodPost, "/api/auth/change-password", middleware.Chain(http.HandlerFunc(authHandler.ChangePassword), changePasswordLimiter.Middleware))
 
 	// Phase 4: projects. Every route is scoped to the session's user; project
 	// IDs never travel as a trust signal.
@@ -87,7 +143,7 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 
 	// Project creation writes a row plus a model document; cap it per IP so
 	// automated accounts cannot flood the library.
-	createLimiter := newLimiter(20, time.Minute)
+	createLimiter := newLimiter("projects.create.ip", 20, time.Minute)
 
 	routeMethods(mux, "/api/projects", map[string]http.Handler{
 		http.MethodPost: middleware.Chain(http.HandlerFunc(projectHandler.Create), createLimiter.Middleware),
@@ -125,7 +181,7 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	// feed. Ownership is re-verified through the project service on every op.
 	clouddbService := clouddb.NewService(db, clouddbAuthorizer{projectService})
 	clouddbHandler := clouddb.NewHandler(clouddbService, authService, cfg.Cookie)
-	clouddbLimiter := newLimiter(120, time.Minute)
+	clouddbLimiter := newLimiter("clouddb.ip", 120, time.Minute)
 	routeMethods(mux, "/api/projects/{id}/clouddb", map[string]http.Handler{
 		http.MethodGet:  middleware.Chain(http.HandlerFunc(clouddbHandler.List), clouddbLimiter.Middleware),
 		http.MethodPost: middleware.Chain(http.HandlerFunc(clouddbHandler.Store), clouddbLimiter.Middleware),
@@ -164,14 +220,26 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	route(mux, http.MethodPost, "/api/public/projects/{slug}/remix", http.HandlerFunc(projectHandler.Remix))
 	route(mux, http.MethodGet, "/api/public/stats", http.HandlerFunc(projectHandler.PublicStats))
 	route(mux, http.MethodGet, "/api/templates", http.HandlerFunc(projectHandler.ListTemplates))
+
+	// Batch 2.1: server-side Yandex Cloud Translate v2 proxy. The API key stays
+	// in the server environment; published apps and exports call this route
+	// without ever seeing a credential.
+	translateClient := translate.NewClient(translate.Config{
+		APIKey:   cfg.YandexTranslateAPIKey,
+		FolderID: cfg.YandexTranslateFolderID,
+		Endpoint: os.Getenv("YANDEX_TRANSLATE_ENDPOINT"),
+	})
+	translateHandler := translate.NewHandler(translateClient)
+	translateLimiter := newLimiter("translate.ip", 30, time.Minute)
+	route(mux, http.MethodPost, "/api/translate", middleware.Chain(http.HandlerFunc(translateHandler.Translate), translateLimiter.Middleware))
 	// TASK 07: creator community — questions/discussions in channels with
 	// upvoted, acceptable answers. Reads are public; writes need a session.
 	communityService := community.NewService(db, slog.Default())
 	communityHandler := community.NewHandler(communityService, authService, cfg.Cookie)
-	communityLimiter := newLimiter(30, time.Minute)
+	communityLimiter := newLimiter("community.ip", 30, time.Minute)
 	// TASK 67 §25: vote/report endpoints are cheap but abusable — capped so
 	// one IP cannot flood voting or reports.
-	voteLimiter := newLimiter(30, time.Minute)
+	voteLimiter := newLimiter("community.vote.ip", 30, time.Minute)
 	route(mux, http.MethodGet, "/api/community/feed", http.HandlerFunc(communityHandler.Feed))
 	route(mux, http.MethodGet, "/api/community/summary", http.HandlerFunc(communityHandler.Summary))
 	route(mux, http.MethodPost, "/api/community/posts", middleware.Chain(http.HandlerFunc(communityHandler.CreatePost), communityLimiter.Middleware))
@@ -210,7 +278,7 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	)
 	// TASK 67 §19: builds spawn the isolated worker process (expensive) and
 	// installs mutate the registry — both are capped per IP.
-	buildLimiter := newLimiter(10, time.Minute)
+	buildLimiter := newLimiter("extensions.build.ip", 10, time.Minute)
 	// Launch feedback: everyone can browse published extensions.
 	route(mux, http.MethodGet, "/api/public/extensions", http.HandlerFunc(extensionHandler.PublicList))
 	routeMethods(mux, "/api/extensions", map[string]http.Handler{
@@ -248,13 +316,13 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	// Phase 26/30–31: exports — standalone HTML and an Android WebView
 	// project archive, both owner-only downloads. Rendering an artifact is
 	// CPU-bound, so it is capped per IP (TASK 67 §19).
-	exportLimiter := newLimiter(10, time.Minute)
+	exportLimiter := newLimiter("projects.export.ip", 10, time.Minute)
 	route(mux, http.MethodGet, "/api/projects/{id}/export/html", middleware.Chain(http.HandlerFunc(projectHandler.ExportHTML), exportLimiter.Middleware))
 	route(mux, http.MethodGet, "/api/projects/{id}/export/android", middleware.Chain(http.HandlerFunc(projectHandler.ExportAndroid), exportLimiter.Middleware))
 	route(mux, http.MethodGet, "/api/projects/{id}/export/windows", middleware.Chain(http.HandlerFunc(projectHandler.ExportWindows), exportLimiter.Middleware))
 
 	// Android build routes (BATCH 7.8.3)
-	androidBuildLimiter := newLimiter(5, time.Minute)
+	androidBuildLimiter := newLimiter("projects.androidbuild.ip", 5, time.Minute)
 	route(mux, http.MethodPost, "/api/projects/{id}/build/android", middleware.Chain(http.HandlerFunc(androidBuildHandler.BuildAndroid), androidBuildLimiter.Middleware))
 	route(mux, http.MethodGet, "/api/projects/{id}/builds/android/{buildId}", http.HandlerFunc(androidBuildHandler.GetAndroidBuildStatus))
 	route(mux, http.MethodGet, "/api/projects/{id}/builds/{buildId}/artifact/{artifactId}", http.HandlerFunc(androidBuildHandler.DownloadAndroidArtifact))
@@ -267,7 +335,7 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	aiHandler := ai.NewHandler(aiProvider, authService.Authenticate, db, ai.CookieConfig{Name: cfg.Cookie.Name},
 		ai.WithPurchaseAvailability(purchaseService.PurchaseAvailable),
 		ai.WithRouter(routerCfg))
-	aiLimiter := newLimiter(10, time.Minute)
+	aiLimiter := newLimiter("ai.command.ip", 10, time.Minute)
 	route(mux, http.MethodPost, "/api/ai/command", middleware.Chain(http.HandlerFunc(aiHandler.Command), aiLimiter.Middleware))
 	route(mux, http.MethodGet, "/api/ai/credits", http.HandlerFunc(aiHandler.Credits))
 	route(mux, http.MethodGet, "/api/ai/credits/activity", http.HandlerFunc(aiHandler.CreditActivity))
@@ -302,7 +370,7 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 		}
 		return inserted.ID, nil // bare id — the importer remaps asset:<old> → asset:<new>
 	}
-	uploadLimiter := newLimiter(30, time.Minute)
+	uploadLimiter := newLimiter("assets.upload.ip", 30, time.Minute)
 
 	routeMethods(mux, "/api/projects/{id}/assets", map[string]http.Handler{
 		http.MethodPost: middleware.Chain(http.HandlerFunc(assetHandler.Upload), uploadLimiter.Middleware),
@@ -316,7 +384,7 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	// inbox cannot be flooded.
 	feedbackStore := feedback.NewStore(db)
 	feedbackHandler := feedback.NewHandler(feedbackStore, authService, config.CookieConfig{Name: cfg.Cookie.Name})
-	feedbackLimiter := newLimiter(5, time.Minute)
+	feedbackLimiter := newLimiter("feedback.ip", 5, time.Minute)
 	route(mux, http.MethodPost, "/api/feedback", middleware.Chain(http.HandlerFunc(feedbackHandler.Create), feedbackLimiter.Middleware))
 
 	// BATCH 3: the Early Access waitlist — ONE canonical public signup route
@@ -324,7 +392,7 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	// so the list cannot be flooded.
 	waitlistStore := waitlist.NewStore(db)
 	waitlistHandler := waitlist.NewHandler(waitlistStore)
-	waitlistLimiter := newLimiter(5, time.Minute)
+	waitlistLimiter := newLimiter("waitlist.ip", 5, time.Minute)
 	route(mux, http.MethodPost, "/api/waitlist", middleware.Chain(http.HandlerFunc(waitlistHandler.Create), waitlistLimiter.Middleware))
 
 	// Every other path is a JSON 404 — future features get real routes,
@@ -378,6 +446,13 @@ func routeMethods(mux *http.ServeMux, path string, handlers map[string]http.Hand
 // Run starts the API, applies migrations, and shuts down gracefully on
 // SIGINT/SIGTERM.
 func Run(cfg config.Config, db *sql.DB) error {
+	// Staging and production must have a usable real email provider. Fail the
+	// startup instead of running with LogMailer or an unavailable transport.
+	mailer, err := resolveAuthMailer(cfg)
+	if err != nil {
+		return fmt.Errorf("startup: %w", err)
+	}
+
 	srv := &http.Server{
 		Addr:         cfg.Addr,
 		Handler:      New(cfg, db),
@@ -389,7 +464,7 @@ func Run(cfg config.Config, db *sql.DB) error {
 	defer stop()
 
 	// Background hygiene: purge expired sessions and tokens hourly.
-	authService := auth.NewService(db, cfg, authMailer(), slog.Default())
+	authService := auth.NewService(db, cfg, mailer, slog.Default())
 	authService.StartCleanup(ctx)
 
 	serverError := make(chan error, 1)
@@ -411,16 +486,54 @@ func Run(cfg config.Config, db *sql.DB) error {
 	}
 }
 
-// authMailer resolves the email transport: Resend when RESEND_ENABLED=true and
-// a valid API key is present, otherwise the dev-only LogMailer. Never sends
-// real email in local development unless explicitly opted in.
-func authMailer() auth.Mailer {
+// resolveAuthMailer resolves the email transport by environment.
+//
+//   - development: Resend when it is enabled and valid; otherwise the explicit
+//     development-only LogMailer (it logs that nothing was delivered and never
+//     logs a link or token). An explicitly enabled but invalid Resend config
+//     is an error.
+//   - staging / production: a real Resend provider is mandatory. Missing,
+//     disabled, or invalid configuration is an error, and the caller fails
+//     startup (or fails closed with HTTP 503 when building the handler graph
+//     without Run). LogMailer is never used there.
+func resolveAuthMailer(cfg config.Config) (auth.Mailer, error) {
+	logger := slog.Default()
 	emailCfg := email.FromEnv()
-	var mailer auth.Mailer = auth.NewLogMailer(slog.Default())
-	if provider, err := email.NewProvider(emailCfg); err == nil && provider != nil {
-		mailer = provider
-	} else if err != nil {
-		slog.Warn("email: provider misconfigured, falling back to log mailer", "error", err)
+	if cfg.Env != "" {
+		emailCfg.Environment = cfg.Env
 	}
-	return mailer
+
+	if !cfg.IsStrict() {
+		if !emailCfg.Enabled {
+			slog.Warn("auth email: development log mailer active; no email is delivered (set RESEND_API_KEY to use Resend)")
+			return auth.NewLogMailer(logger), nil
+		}
+		provider, err := email.NewProvider(emailCfg)
+		if err != nil {
+			return nil, fmt.Errorf("email: development Resend configuration is invalid: %w", err)
+		}
+		if provider == nil {
+			return nil, errors.New("email: development Resend provider is unavailable")
+		}
+		return provider, nil
+	}
+
+	// Staging and production: no silent LogMailer fallback.
+	if !emailCfg.Enabled {
+		return nil, fmt.Errorf("email: Resend is required in %s; set RESEND_ENABLED=true, RESEND_API_KEY, and RESEND_FROM_EMAIL", cfg.Env)
+	}
+	if emailCfg.APIKey == "" {
+		return nil, fmt.Errorf("email: RESEND_API_KEY is required in %s", cfg.Env)
+	}
+	if emailCfg.FromEmail == "" {
+		return nil, fmt.Errorf("email: RESEND_FROM_EMAIL is required in %s", cfg.Env)
+	}
+	provider, err := email.NewProvider(emailCfg)
+	if err != nil {
+		return nil, fmt.Errorf("email: invalid Resend configuration in %s: %w", cfg.Env, err)
+	}
+	if provider == nil {
+		return nil, fmt.Errorf("email: Resend provider unavailable in %s", cfg.Env)
+	}
+	return provider, nil
 }

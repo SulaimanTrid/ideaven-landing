@@ -7,6 +7,7 @@ import { SceneStage } from "@/components/runtime/scene-stage";
 import { Viewport3D } from "@/components/runtime/viewport-3d";
 import { RuntimeBoundary } from "@/components/runtime/runtime-error-boundary";
 import { ViewportFrame } from "@/components/builder/viewport";
+import { IconPlay } from "@/icons/icon-registry";
 import { isSceneScreen } from "@/lib/project-model/scene";
 import { useI18n } from "@/lib/i18n/i18n";
 import type { ProjectModel, PropsMap } from "@/types/project";
@@ -88,16 +89,18 @@ export function LiveApp({ model, projectId }: { model: ProjectModel; projectId?:
   return (
     <div className="flex flex-col items-center gap-4">
       <div className="flex w-[390px] max-w-full items-center justify-between">
-        <span className="rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] text-mist">
+        <span className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-0.5 text-[11px] text-mist">
+          <IconPlay size={10} />
           {screen?.name ?? "—"}
         </span>
         <button
           type="button"
           onClick={start}
           title="Restart the run with fresh state"
-          className="h-7 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
+          className="flex h-7 items-center gap-1.5 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
         >
-          âŸ³ Restart
+          <IconPlay size={12} />
+          Restart
         </button>
       </div>
 

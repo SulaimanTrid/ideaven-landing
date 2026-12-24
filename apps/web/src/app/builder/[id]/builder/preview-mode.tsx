@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { imageUrl } from "@/lib/api";
 import { createRuntime, screenOf, type ScreenRuntime } from "@/lib/project-model/runtime";
 import { RuntimeNode } from "@/components/runtime/runtime-node";
@@ -9,6 +9,7 @@ import { Viewport3D } from "@/components/runtime/viewport-3d";
 import { RuntimeBoundary } from "@/components/runtime/runtime-error-boundary";
 import { viewportSize, ViewportFrame, type ViewportDevice, type ViewportOrientation } from "@/components/builder/viewport";
 import { isSceneScreen } from "@/lib/project-model/scene";
+import { IconAppWindow, IconMore, IconPhone, IconSettings, IconTablet } from "@/icons/icon-registry";
 import { useI18n } from "@/lib/i18n/i18n";
 import { useBuilder } from "./builder-context";
 import type { PropsMap } from "@/types/project";
@@ -27,6 +28,13 @@ const DEVICES: { id: ViewportDevice; labelKey: string }[] = [
   { id: "desktop", labelKey: "viewport.desktop" },
   { id: "custom", labelKey: "viewport.custom" },
 ];
+
+const DEVICE_ICONS: Record<string, ComponentType<{ size?: number }>> = {
+  phone: IconPhone,
+  tablet: IconTablet,
+  desktop: IconAppWindow,
+  custom: IconSettings,
+};
 const ZOOMS = ["fit", 0.25, 0.5, 0.75, 1] as const;
 
 export function PreviewMode() {
@@ -165,22 +173,28 @@ export function PreviewMode() {
       {/* Toolbar */}
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-line px-4">
         <div className="flex items-center gap-1" role="group" aria-label="Device preset">
-          {DEVICES.map((d) => (
-            <button
-              key={d.id}
-              type="button"
-              onClick={() => {
-                setDevice(d.id);
-                persistViewport({ device: d.id });
-              }}
-              aria-pressed={device === d.id}
-              className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors focus-ring-violet ${
-                device === d.id ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
-              }`}
-            >
-              {t(d.labelKey as never)}
-            </button>
-          ))}
+          {DEVICES.map((d) => {
+            const Icon = DEVICE_ICONS[d.id] ?? IconMore;
+            return (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => {
+                  setDevice(d.id);
+                  persistViewport({ device: d.id });
+                }}
+                aria-pressed={device === d.id}
+                aria-label={t(d.labelKey as never)}
+                title={t(d.labelKey as never)}
+                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors focus-ring-violet ${
+                  device === d.id ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
+                }`}
+              >
+                <Icon size={12} />
+                <span className="hidden sm:inline">{t(d.labelKey as never)}</span>
+              </button>
+            );
+          })}
           {device !== "desktop" ? (
             <button
               type="button"
@@ -193,7 +207,7 @@ export function PreviewMode() {
               title={t("viewport.orientation")}
               className="rounded-md border border-line px-2 py-1 text-[12px] font-medium text-fog transition-colors hover:text-ink focus-ring-violet"
             >
-              {orientation === "portrait" ? `â–¯ ${t("viewport.portrait")}` : `â–­ ${t("viewport.landscape")}`}
+              {orientation === "portrait" ? `▯ ${t("viewport.portrait")}` : `▭ ${t("viewport.landscape")}`}
             </button>
           ) : null}
           {!isScene ? (
@@ -257,7 +271,7 @@ export function PreviewMode() {
                 }}
                 className="h-7 w-16 rounded-md border border-line bg-panel px-1 text-center text-ink"
               />
-              Ã—
+              ×
               <input
                 type="number"
                 min={200}

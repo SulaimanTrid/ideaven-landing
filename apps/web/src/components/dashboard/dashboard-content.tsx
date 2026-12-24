@@ -9,7 +9,7 @@ import { useProjects } from "@/lib/use-projects";
 import { useI18n } from "@/lib/i18n/i18n";
 import { ProjectCard } from "@/components/dashboard/project-card";
 import { Block, BlockInput } from "@/components/visuals/block";
-import { IconPlus, IconRun } from "@/components/visuals/icons";
+import { IconPlus, IconRun } from "@/icons/icon-registry";
 import { useExtensionsSummary } from "@/lib/use-extensions-summary";
 
 /**

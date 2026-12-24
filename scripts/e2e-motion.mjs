@@ -74,16 +74,19 @@ const browser = await chromium.launch();
     pressed.includes("0.97"), pressed);
   check("release restores the resting transform", released === "none" || released.includes("matrix(1"), released);
 
-  // Entrance reveals carry the emphasis token on the landing page.
+  // Entrance reveals carry the deliberate token (420ms + spatial easing) on the landing page.
   await page.goto(`${WEB}/`, { waitUntil: "networkidle" });
   await page.waitForTimeout(800);
+  // Scroll the first reveal into view so the IntersectionObserver triggers.
+  await page.locator("[data-reveal]").first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1000);
   const reveal = await page.locator("[data-reveal]").first().evaluate((el) => {
     const s = getComputedStyle(el);
     return { duration: s.transitionDuration, easing: s.transitionTimingFunction, opacity: s.opacity };
   });
-  check("entrance reveals use the emphasis token (700ms enter curve)",
-    reveal.duration.split(",").every((d) => d.trim() === "0.7s") &&
-    reveal.easing.includes("cubic-bezier(0.22, 1, 0.36, 1)"),
+  check("entrance reveals use the deliberate token (420ms spatial curve)",
+    reveal.duration.split(",").every((d) => d.trim() === "0.42s") &&
+    reveal.easing.includes("cubic-bezier(0.32, 0.72, 0, 1)"),
     `duration=${reveal.duration} easing=${reveal.easing}`);
   check("revealed content is actually visible", reveal.opacity === "1", `opacity=${reveal.opacity}`);
   await context.close();

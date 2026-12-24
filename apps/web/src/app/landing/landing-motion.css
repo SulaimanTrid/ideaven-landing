@@ -1,0 +1,235 @@
+/*
+ * IDEAVEN landing motion layer (scoped to .ideaven-landing).
+ * Kodular-style scroll reveals, hover lifts and pointer tilt on top of the
+ * existing keyframes from landing.css. Every rule that moves runs only when
+ * the visitor accepts motion; reduced-motion users keep a static page.
+ */
+
+.ideaven-landing {
+  --landing-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Keyboard focus stays clearly visible on every landing control. */
+.ideaven-landing a:focus-visible,
+.ideaven-landing button:focus-visible {
+  outline: 3px solid #1f47c6;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+/* ---- 3D game stage card (Game 2D & 3D) ---------------------------------- */
+.ideaven-landing .landing-stage {
+  position: relative;
+  margin-top: 1rem;
+  height: clamp(220px, 34vw, 300px);
+  overflow: hidden;
+  border: 1px solid #e3eaf8;
+  border-radius: 1.5rem;
+  background:
+    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.95) 0%, rgba(232, 238, 255, 0.55) 48%, rgba(244, 247, 255, 0.9) 100%),
+    linear-gradient(135deg, #f3f7ff 0%, #e6eeff 55%, #f8faff 100%);
+  box-shadow: 0 30px 60px -48px rgba(31, 71, 198, 0.55);
+}
+.ideaven-landing .landing-stage-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.ideaven-landing .landing-stage.is-ready .landing-stage-canvas {
+  opacity: 1;
+}
+.ideaven-landing .landing-stage.is-dragging .landing-stage-canvas {
+  cursor: grabbing;
+}
+.ideaven-landing .landing-stage-failed {
+  display: none;
+}
+.ideaven-landing .landing-stage-hint {
+  position: absolute;
+  left: 0.9rem;
+  bottom: 0.85rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.8);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: #4b5b7c;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+/* ---- Ecosystem chart card ---------------------------------------------- */
+.ideaven-landing .landing-chart-card {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+  align-items: center;
+  margin-top: 3.5rem;
+  padding: 1.5rem;
+  border: 1px solid #e3eaf8;
+  border-radius: 1.75rem;
+  background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
+  box-shadow: 0 36px 70px -58px rgba(31, 71, 198, 0.5);
+}
+@media (min-width: 768px) {
+  .ideaven-landing .landing-chart-card {
+    grid-template-columns: 0.9fr 1.1fr;
+    gap: 2rem;
+    padding: 2rem 2.5rem;
+  }
+}
+.ideaven-landing .landing-chart-copy {
+  text-align: center;
+}
+@media (min-width: 768px) {
+  .ideaven-landing .landing-chart-copy {
+    text-align: left;
+  }
+}
+.ideaven-landing .landing-chart-kicker {
+  display: inline-block;
+  margin-bottom: 0.6rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  background: #eef3ff;
+  color: #1f47c6;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.ideaven-landing .landing-chart-title {
+  margin-bottom: 0.5rem;
+  color: #111827;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.ideaven-landing .landing-chart-text {
+  color: #4b5563;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+.ideaven-landing .landing-chart-wrap {
+  position: relative;
+  height: clamp(230px, 32vw, 320px);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.ideaven-landing .landing-chart-card.is-chart-ready .landing-chart-wrap {
+  opacity: 1;
+}
+.ideaven-landing .landing-chart-canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* ---- Motion (only when the visitor accepts it) -------------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  .ideaven-landing .landing-reveal {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0);
+    transition:
+      opacity 0.7s var(--landing-ease) var(--landing-delay, 0ms),
+      transform 0.7s var(--landing-ease) var(--landing-delay, 0ms);
+    will-change: opacity, transform;
+  }
+  .ideaven-landing .landing-reveal.is-in {
+    opacity: 1;
+    transform: none;
+    will-change: auto;
+  }
+
+  /* Gentle pointer tilt on capability illustrations. */
+  .ideaven-landing [data-landing-tilt] {
+    transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    transition: transform 0.55s var(--landing-ease);
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+  .ideaven-landing [data-landing-tilt].is-tilting {
+    transition-duration: 0.12s;
+  }
+
+  /* Slow drift on the decorative hero circles. */
+  .ideaven-landing .landing-blob {
+    animation: landing-blob-drift 16s ease-in-out infinite alternate;
+    animation-delay: var(--blob-delay, 0s);
+  }
+  @keyframes landing-blob-drift {
+    0% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    100% {
+      transform: translate3d(14px, -20px, 0) scale(1.06);
+    }
+  }
+
+  /* Audience cells lift slightly on hover. */
+  .ideaven-landing #audience .grid > div {
+    position: relative;
+    transition:
+      background-color 0.25s ease,
+      transform 0.35s var(--landing-ease),
+      box-shadow 0.35s ease;
+  }
+  .ideaven-landing #audience .grid > div:hover {
+    z-index: 1;
+    transform: translateY(-3px);
+    box-shadow: 0 16px 30px -22px rgba(31, 71, 198, 0.55);
+  }
+
+  /* Ecosystem icons wiggle up on hover. */
+  .ideaven-landing #ecosystem .grid > div .fa {
+    transition: transform 0.4s var(--landing-ease);
+  }
+  .ideaven-landing #ecosystem .grid > div:hover .fa {
+    transform: translateY(-3px) rotate(-6deg) scale(1.08);
+  }
+
+  /* Soft shine/lift on the primary call-to-action buttons. */
+  .ideaven-landing a.bg-primary-500,
+  .ideaven-landing a.bg-primary-600 {
+    transition:
+      transform 0.3s var(--landing-ease),
+      box-shadow 0.3s ease,
+      background-color 0.25s ease;
+  }
+  .ideaven-landing a.bg-primary-500:hover,
+  .ideaven-landing a.bg-primary-600:hover {
+    transform: translateY(-2px);
+  }
+  .ideaven-landing a.bg-primary-500:active,
+  .ideaven-landing a.bg-primary-600:active {
+    transform: translateY(0) scale(0.98);
+  }
+
+  /* Hero wordmark gets a soft glow when pointed at. */
+  .ideaven-landing #hero-title {
+    transition: filter 0.5s ease;
+  }
+  .ideaven-landing #hero-title:hover {
+    filter: drop-shadow(0 12px 28px rgba(31, 71, 198, 0.16));
+  }
+}
+
+/* Reduced motion: reveals are fully visible, no transforms, no drift. */
+@media (prefers-reduced-motion: reduce) {
+  .ideaven-landing .landing-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .ideaven-landing .landing-blob {
+    animation: none !important;
+  }
+}

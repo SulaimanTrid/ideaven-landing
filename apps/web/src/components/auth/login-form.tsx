@@ -1,13 +1,18 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/auth/auth-provider";
+import { authApi } from "@/lib/api";
 import { FormAlert, SubmitButton } from "@/components/auth/form-alert";
 import { FormField, PasswordInput, TextInput } from "@/components/auth/form-field";
+import { Button, ButtonLink } from "@ideaven/ui";
+import { MotionButton } from "@/components/ui/motion-primitives";
+import { IconGoogle, IconFacebook, IconDiscord, IconGithub, IconGitlab } from "@/icons/icon-registry";
 import { ApiError } from "@/types/auth";
 import { useI18n, type TranslationKey } from "@/lib/i18n/i18n";
+import type { OAuthProvider, OAuthProvidersConfig } from "@/types/auth";
 
 /** Returns a path that is safe to redirect to (same-site, no protocol tricks). */
 export function safeNextPath(raw: string | null): string {
@@ -19,7 +24,7 @@ const IS_DEV = process.env.NODE_ENV === "development";
 
 export function LoginForm() {
   const { t } = useI18n();
-  const { login, loginAsDeveloper } = useAuth();
+  const { login, loginAsDeveloper, oauthLogin } = useAuth();
   const router = useRouter();
 
   const [identifier, setIdentifier] = useState("");
@@ -28,6 +33,25 @@ export function LoginForm() {
   const [devPending, setDevPending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // null = unknown (keep buttons enabled); false = provider has no server credentials yet.
+  const [providers, setProviders] = useState<OAuthProvidersConfig | null>(null);
+  const socialProviders: OAuthProvider[] = ["google", "github", "gitlab", "facebook", "discord"];
+
+  useEffect(() => {
+    let cancelled = false;
+    authApi
+      .oauthProviders()
+      .then(({ providers: flags }) => {
+        if (!cancelled) setProviders(flags);
+      })
+      .catch(() => {
+        // Keep buttons enabled when the flags cannot be loaded; the backend
+        // still rejects unconfigured providers safely.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function onDevLogin() {
     setDevPending(true);
@@ -110,6 +134,39 @@ export function LoginForm() {
       <SubmitButton pending={pending} pendingLabel={t("common.saving")}>
         {t("auth.signIn")}
       </SubmitButton>
+
+      {/* Social sign-in — each button navigates to the provider's OAuth page. */}
+      <div className="mt-6 relative">
+        <div className="absolute inset-0 flex items-center pointer-events-none">
+          <span className="w-full border-t border-line"></span>
+        </div>
+        <div className="relative flex justify-center text-[12px] text-mist uppercase tracking-wider px-2">
+          {t("auth.orContinueWith")}
+        </div>
+        <div className="mt-4 flex items-center justify-center gap-3">
+          {socialProviders.map((provider) => {
+            const configured = providers ? providers[provider] !== false : true;
+            const label = `Sign in with ${provider.charAt(0).toUpperCase() + provider.slice(1)}`;
+            return (
+              <MotionButton
+                key={provider}
+                type="button"
+                disabled={!configured}
+                title={configured ? label : t("auth.providerNotConfigured")}
+                onClick={() => oauthLogin(provider, safeNextPath(new URLSearchParams(window.location.search).get("next")))}
+                className="h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-card text-mist hover:bg-surface hover:text-ink focus-ring-violet disabled:cursor-not-allowed disabled:opacity-40"
+                aria-label={label}
+              >
+                {provider === "google" && <IconGoogle size={18} />}
+                {provider === "facebook" && <IconFacebook size={18} />}
+                {provider === "discord" && <IconDiscord size={18} />}
+                {provider === "github" && <IconGithub size={18} />}
+                {provider === "gitlab" && <IconGitlab size={18} />}
+              </MotionButton>
+            );
+          })}
+        </div>
+      </div>
 
       {IS_DEV ? (
         <div className="mt-1 rounded-xl border border-dashed border-amber/50 bg-amber/10 p-3">

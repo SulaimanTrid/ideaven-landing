@@ -1,11 +1,14 @@
 ﻿"use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { cn } from "@ideaven/ui";
 import { assetApi } from "@/lib/api";
 import { genId } from "@/lib/project-model/ops";
+import {
+  IconAlertCircle, IconCopy, IconEye, IconGrid, IconPause, IconPen, IconPlay, IconRotateCcw, IconSquare, IconTrash, IconMore,
+} from "@/icons/icon-registry";
 import {
   type SpriteDoc,
   type SpriteFrame,
@@ -39,16 +42,16 @@ type Tool =
   | "select" | "pencil" | "eraser" | "line" | "rect" | "circle"
   | "fill" | "picker" | "text";
 
-const TOOLS: { id: Tool; label: string; glyph: string; key?: string }[] = [
-  { id: "select", label: "Select", glyph: "â¬š", key: "s" },
-  { id: "pencil", label: "Pencil", glyph: "âœŽ", key: "b" },
-  { id: "eraser", label: "Eraser", glyph: "â—»", key: "e" },
-  { id: "line", label: "Line", glyph: "â•±", key: "l" },
-  { id: "rect", label: "Rectangle", glyph: "â–­", key: "r" },
-  { id: "circle", label: "Circle", glyph: "â—¯", key: "c" },
-  { id: "fill", label: "Fill", glyph: "â–©", key: "f" },
-  { id: "picker", label: "Color picker", glyph: "âŠ•", key: "i" },
-  { id: "text", label: "Text", glyph: "T", key: "t" },
+const TOOLS: { id: Tool; label: string; icon: ReactNode; key?: string }[] = [
+  { id: "select", label: "Select", icon: <IconMore size={12} />, key: "s" },
+  { id: "pencil", label: "Pencil", icon: <IconPen size={12} />, key: "b" },
+  { id: "eraser", label: "Eraser", icon: <IconTrash size={12} />, key: "e" },
+  { id: "line", label: "Line", icon: <IconPen size={12} />, key: "l" },
+  { id: "rect", label: "Rectangle", icon: <IconSquare size={12} />, key: "r" },
+  { id: "circle", label: "Circle", icon: <IconAlertCircle size={12} />, key: "c" },
+  { id: "fill", label: "Fill", icon: <IconGrid size={12} />, key: "f" },
+  { id: "picker", label: "Color picker", icon: <IconEye size={12} />, key: "i" },
+  { id: "text", label: "Text", icon: <span className="text-[10px] font-mono">T</span>, key: "t" },
 ];
 
 const ZOOMS = [0.25, 0.5, 1, 2, 4, 8];
@@ -678,7 +681,7 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
                   newSize === size ? "border-violet/60 bg-violet/10 text-violet" : "border-line bg-panel text-fog hover:text-ink"
                 }`}
               >
-                {size}Ã—{size}
+                {size}×{size}
               </button>
             ))}
           </div>
@@ -702,7 +705,7 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
                     className="flex items-center justify-between rounded-lg border border-line bg-card px-4 py-3 text-[13px] text-ink transition-colors hover:border-violet/50"
                   >
                     <span>{entry.name}</span>
-                    <span className="text-[11px] text-mist">{entry.width}Ã—{entry.height}</span>
+                    <span className="text-[11px] text-mist">{entry.width}×{entry.height}</span>
                   </Link>
                 </li>
               ))}
@@ -724,12 +727,12 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
           ← Builder
         </Link>
         <span className="min-w-0 truncate text-[13px] font-semibold">{doc.name}</span>
-        <span className="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] text-mist">{doc.width}Ã—{doc.height}</span>
+        <span className="rounded border border-line px-1.5 py-0.5 font-mono text-[10px] text-mist">{doc.width}×{doc.height}</span>
 
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <HeaderButton label="Undo (Ctrl+Z)" onClick={() => undo()} disabled={undoRef.current.length === 0}>↶</HeaderButton>
           <HeaderButton label="Redo (Ctrl+Y)" onClick={() => redo()} disabled={redoRef.current.length === 0}>↷</HeaderButton>
-          <HeaderButton label="Zoom out" onClick={() => setZoom((z) => ZOOMS[Math.max(0, ZOOMS.indexOf(z) - 1)] ?? z)}>âˆ’</HeaderButton>
+          <HeaderButton label="Zoom out" onClick={() => setZoom((z) => ZOOMS[Math.max(0, ZOOMS.indexOf(z) - 1)] ?? z)}>−</HeaderButton>
           <span className="w-10 text-center font-mono text-[11px] text-mist">{Math.round(zoom * 100)}%</span>
           <HeaderButton label="Zoom in" onClick={() => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS.indexOf(z) + 1)] ?? z)}>+</HeaderButton>
           <HeaderButton label="Fit" onClick={() => setZoom(1)}>Fit</HeaderButton>
@@ -761,18 +764,34 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
         <aside className="hidden w-12 shrink-0 flex-col items-center gap-1 border-r border-line bg-panel py-2 sm:flex" aria-label="Tools">
           {TOOLS.map((t) => (
             <ToolButton key={t.id} active={tool === t.id} label={`${t.label}${t.key ? ` (${t.key.toUpperCase()})` : ""}`} onClick={() => setTool(t.id)}>
-              {t.glyph}
+              {t.icon}
             </ToolButton>
           ))}
           <div className="my-1 h-px w-8 bg-line" aria-hidden />
-          <ToolButton label="Flip horizontal" onClick={() => void selectionOp("flipH")}>⇋</ToolButton>
-          <ToolButton label="Flip vertical" onClick={() => void selectionOp("flipV")}>⇅</ToolButton>
-          <ToolButton label="Rotate 90°" onClick={() => void selectionOp("rotate")}>⟳</ToolButton>
-          <ToolButton label="Scale layer Ã—2" onClick={() => void selectionOp("scaleUp")}>â¤¢</ToolButton>
-          <ToolButton label="Scale layer ÷2" onClick={() => void selectionOp("scaleDown")}>⤡</ToolButton>
-          <ToolButton label="Duplicate selection" onClick={() => void selectionOp("duplicate")}>â§‰</ToolButton>
-          <ToolButton label="Delete selection" onClick={() => void selectionOp("delete")}>âœ•</ToolButton>
-          <ToolButton label="Crop to selection" onClick={() => void selectionOp("crop")}>FSIZE</ToolButton>
+          <ToolButton label="Flip horizontal" onClick={() => void selectionOp("flipH")}>
+            <IconRotateCcw size={12} />
+          </ToolButton>
+          <ToolButton label="Flip vertical" onClick={() => void selectionOp("flipV")}>
+            <IconRotateCcw size={12} />
+          </ToolButton>
+          <ToolButton label="Rotate 90°" onClick={() => void selectionOp("rotate")}>
+            <IconRotateCcw size={12} />
+          </ToolButton>
+          <ToolButton label="Scale layer ×2" onClick={() => void selectionOp("scaleUp")}>
+            <IconSquare size={12} />
+          </ToolButton>
+          <ToolButton label="Scale layer ÷2" onClick={() => void selectionOp("scaleDown")}>
+            <IconSquare size={12} />
+          </ToolButton>
+          <ToolButton label="Duplicate selection" onClick={() => void selectionOp("duplicate")}>
+            <IconCopy size={12} />
+          </ToolButton>
+          <ToolButton label="Delete selection" onClick={() => void selectionOp("delete")}>
+            <IconTrash size={12} />
+          </ToolButton>
+          <ToolButton label="Crop to selection" onClick={() => void selectionOp("crop")}>
+            <IconSquare size={12} />
+          </ToolButton>
           <div className="my-1 h-px w-8 bg-line" aria-hidden />
           {[1, 2, 3, 4].map((size) => (
             <ToolButton key={size} active={brush === size} label={`Brush ${size}px`} onClick={() => setBrush(size)}>
@@ -822,7 +841,7 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
               ))}
               {marquee ? (
                 <span className="ml-2 font-mono text-[11px] text-violet">
-                  selection {marquee.w}Ã—{marquee.h}
+                  selection {marquee.w}×{marquee.h}
                 </span>
               ) : (
                 <span className="ml-2 text-[11px] text-mist">Select tool + drag to mark pixels</span>
@@ -884,7 +903,7 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
                     onClick={() => updateLayer(layer.id, { visible: !layer.visible })}
                     className="w-5 text-center text-mist hover:text-ink"
                   >
-                    {layer.visible ? "â—‰" : "â—‹"}
+                    {layer.visible ? "●‰" : "●‹"}
                   </button>
                   <button
                     type="button"
@@ -902,7 +921,7 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
                   />
                   <button type="button" aria-label={`Move ${layer.name} up`} onClick={() => reorderLayer(layer.id, 1)} className="text-mist hover:text-ink">↑</button>
                   <button type="button" aria-label={`Move ${layer.name} down`} onClick={() => reorderLayer(layer.id, -1)} className="text-mist hover:text-ink">↓</button>
-                  <button type="button" aria-label={`Delete ${layer.name}`} onClick={() => removeLayer(layer.id)} className="text-mist hover:text-rose">âœ•</button>
+                  <button type="button" aria-label={`Delete ${layer.name}`} onClick={() => removeLayer(layer.id)} className="text-mist hover:text-rose">✕</button>
                 </li>
               ))}
             </ul>
@@ -916,15 +935,18 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
               <div className="flex gap-1">
                 <button type="button" onClick={() => addFrame(false)} aria-label="Add empty frame" className="rounded px-1.5 text-[12px] text-violet hover:bg-surface">+ empty</button>
                 <button type="button" onClick={() => addFrame(true)} aria-label="Duplicate frame" className="rounded px-1.5 text-[12px] text-violet hover:bg-surface">+ copy</button>
-                <button type="button" onClick={removeFrame} aria-label="Delete frame" className="rounded px-1.5 text-[12px] text-mist hover:text-rose">âœ•</button>
+                <button type="button" onClick={removeFrame} aria-label="Delete frame" className="rounded px-1.5 text-[12px] text-mist hover:text-rose">
+                  <IconTrash size={12} />
+                </button>
               </div>
             </div>
             <div className="mt-2 flex items-center gap-1.5">
               <button type="button" onClick={() => setPlaying((p) => !p)} aria-label={playing ? "Pause" : "Play"} className="h-7 w-8 rounded-md border border-line bg-card text-[12px] hover:text-ink">
-                {playing ? "âšâš" : "â–¶"}
+                {playing ? <IconPause size={12} /> : <IconPlay size={12} />}
               </button>
-              <button type="button" onClick={() => setLoop((l) => !l)} aria-pressed={loop} className={`h-7 rounded-md border px-2 text-[12px] ${loop ? "border-violet/60 text-violet" : "border-line text-mist"}`}>
-                ↻ Loop
+              <button type="button" onClick={() => setLoop((l) => !l)} aria-pressed={loop} className={`flex items-center gap-1 h-7 rounded-md border px-2 text-[12px] ${loop ? "border-violet/60 text-violet" : "border-line text-mist"}`}>
+                <IconRotateCcw size={12} />
+                Loop
               </button>
               <label className="ml-auto flex items-center gap-1 text-[11px] text-mist">
                 FPS
@@ -1084,10 +1106,10 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
               tool === t.id ? "border-violet/60 bg-violet/15 text-violet" : "border-line bg-card text-fog",
             )}
           >
-            {t.glyph}
+            {t.icon}
           </button>
         ))}
-        {([["⇋", "flipH"], ["⇅", "flipV"], ["⟳", "rotate"], ["⧉", "duplicate"], ["✕", "delete"]] as const).map(([glyph, op]) => (
+        {([["flipH", IconRotateCcw], ["flipV", IconRotateCcw], ["rotate", IconRotateCcw], ["duplicate", IconCopy], ["delete", IconTrash]] as const).map(([op, Icon]) => (
           <button
             key={op}
             type="button"
@@ -1095,7 +1117,7 @@ export function SpriteEditor({ projectId }: { projectId: string }) {
             onClick={() => void selectionOp(op)}
             className="h-9 w-9 shrink-0 rounded-lg border border-line bg-card text-[14px] text-fog"
           >
-            {glyph}
+            <Icon size={14} />
           </button>
         ))}
       </div>

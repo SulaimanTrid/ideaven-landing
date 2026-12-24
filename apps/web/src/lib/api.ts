@@ -2,8 +2,11 @@ import {
   ApiError,
   type AuthResponse,
   type ChangePasswordRequest,
-  type LoginRequest,
-  type MessageResponse,
+  	type LinkedProvider,
+	type LoginRequest,
+	type MessageResponse,
+	type OAuthProvider,
+	type OAuthProvidersConfig,
   type RegisterRequest,
   type UpdateProfileRequest,
   type User,
@@ -161,6 +164,60 @@ export const authApi = {
       body: input,
     });
   },
+
+  /** Initiates an OAuth sign-in flow by navigating to the provider's authorization URL. */
+  oauthAuthorize(provider: OAuthProvider, next?: string): void {
+    const params = new URLSearchParams();
+    if (next) params.set("next", next);
+    const url = `${API_BASE_URL}/api/auth/oauth/${encodeURIComponent(provider)}/authorize${params.toString() ? `?${params.toString()}` : ""}`;
+    window.location.href = url;
+  },
+
+  /** Which providers have server credentials configured (public flags). */
+  oauthProviders(): Promise<{ providers: OAuthProvidersConfig }> {
+    return request<{ providers: OAuthProvidersConfig }>("/api/auth/oauth/providers");
+  },
+
+  /** Starts a provider link flow for the signed-in account (from settings). */
+  oauthLinkAuthorize(provider: OAuthProvider): void {
+    const url = `${API_BASE_URL}/api/auth/oauth/${encodeURIComponent(provider)}/authorize?intent=link`;
+    window.location.href = url;
+  },
+
+  /** Completes a pending OAuth account link with the existing account password. */
+  oauthLinkComplete(token: string, password: string): Promise<AuthResponse & { provider: string }> {
+    return request<AuthResponse & { provider: string }>("/api/auth/oauth/link/complete", {
+      method: "POST",
+      body: { token, password },
+    });
+  },
+
+  /** Providers linked to the signed-in account. */
+  linkedProviders(): Promise<{ providers: LinkedProvider[] }> {
+    return request<{ providers: LinkedProvider[] }>("/api/auth/account/providers");
+  },
+
+  /** Disconnects one provider from the signed-in account. */
+  unlinkProvider(provider: string): Promise<{ ok: true }> {
+    return request<{ ok: true }>(`/api/auth/account/providers/${encodeURIComponent(provider)}`, {
+      method: "DELETE",
+    });
+  },
+
+  /** Sends a six-digit OTP to an E.164 phone number for the signed-in user. */
+  sendPhoneOtp(phone: string): Promise<MessageResponse> {
+    return request<MessageResponse>("/api/auth/phone/send", { method: "POST", body: { phone } });
+  },
+
+  /** Verifies the signed-in user's phone number with an OTP code. */
+  verifyPhone(phone: string, code: string): Promise<MessageResponse> {
+    return request<MessageResponse>("/api/auth/phone/verify", { method: "POST", body: { phone, code } });
+  },
+
+  /** Starts an email change: sends a verification link to the new address. */
+  changeEmail(email: string, password: string): Promise<MessageResponse> {
+    return request<MessageResponse>("/api/auth/change-email", { method: "POST", body: { email, password } });
+  },
 };
 
 /** Structured build log entry (matches the Go build.Entry wire shape). */
@@ -251,16 +308,16 @@ export const projectApi = {
    * "ai" origin labels the resulting server snapshot as an applied AI
    * changeset so History can point at the pre-AI state.
    */
-  updateModel(id: string, model: ProjectModel, origin?: "ai"): Promise<{ project: ProjectSummary }> {
-    return request<{ project: ProjectSummary }>(`/api/projects/${encodeURIComponent(id)}/model`, {
+  updateModel(id: string, model: ProjectModel, origin?: "ai"): Promise<{ project: ProjectSummary; revision?: number }> {
+    return request<{ project: ProjectSummary; revision?: number }>(`/api/projects/${encodeURIComponent(id)}/model`, {
       method: "PUT",
       body: origin ? { model, origin } : { model },
     });
   },
 
   /** One-time migration of legacy Blockly workspace to canonical IR logic. */
-  migrateWorkspace(id: string): Promise<{ ok: boolean }> {
-    return request<{ ok: boolean }>(`/api/projects/${encodeURIComponent(id)}/migrate-workspace`, {
+  migrateWorkspace(id: string): Promise<{ ok: boolean; revision?: number }> {
+    return request<{ ok: boolean; revision?: number }>(`/api/projects/${encodeURIComponent(id)}/migrate-workspace`, {
       method: "POST",
     });
   },

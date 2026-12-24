@@ -1,19 +1,19 @@
 module ideaven/apps/api
 
-go 1.25.0
+go 1.26.0
 
 require (
+	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.7.6
+	github.com/resend/resend-go/v4 v4.15.0
 	golang.org/x/crypto v0.50.0
+	golang.org/x/oauth2 v0.38.0
 )
 
 require (
-	github.com/google/uuid v1.6.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.2 // indirect
-	github.com/resend/resend-go/v4 v4.15.0 // indirect
-	github.com/stretchr/testify v1.8.2 // indirect
 	golang.org/x/sync v0.20.0 // indirect
 	golang.org/x/sys v0.43.0 // indirect
 	golang.org/x/text v0.36.0 // indirect

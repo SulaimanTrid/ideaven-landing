@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { useBuilder, type DropSpot } from "./builder-context";
 import { ComponentNode, DropLine } from "./renderer";
 import { DeviceFrame } from "@/components/builder/device-frame";
@@ -9,6 +9,7 @@ import { isSceneScreen, tileColorAt, tilemapPaletteValues } from "@/lib/project-
 import { SceneEditor, type SceneTool } from "./scene-canvas";
 import { Viewport3D } from "@/components/runtime/viewport-3d";
 import { viewportSize, VIEWPORT_SIZES, ViewportFrame, type ViewportDevice, type ViewportOrientation } from "@/components/builder/viewport";
+import { IconAppWindow, IconAlertCircle, IconGrid, IconLayers, IconMousePointer, IconMore, IconPen, IconPhone, IconShield, IconSquare, IconTablet, IconTrash } from "@/icons/icon-registry";
 import { useI18n } from "@/lib/i18n/i18n";
 
 /**
@@ -26,6 +27,12 @@ const DEVICES = (["phone", "tablet", "desktop"] as const).map((id) => ({
   width: VIEWPORT_SIZES[id].width,
   height: VIEWPORT_SIZES[id].height,
 }));
+
+const DEVICE_ICONS: Record<string, ComponentType<{ size?: number }>> = {
+  phone: IconPhone,
+  tablet: IconTablet,
+  desktop: IconAppWindow,
+};
 
 type DeviceId = (typeof DEVICES)[number]["id"];
 
@@ -57,7 +64,7 @@ export function BuilderCanvas() {
   const surfaceRef = useRef<HTMLDivElement>(null);
   // TASK 58: ONE scale owner. The rendered device unit (frame + bezel +
   // shell chrome) is MEASURED at native size; the layout spacer reserves
-  // exactly measuredSize Ã— scale, and the unit itself carries the single
+  // exactly measuredSize × scale, and the unit itself carries the single
   // transform. No double scaling, no bezel overflow, no negative margins.
   const unitRef = useRef<HTMLDivElement>(null);
   const [unitSize, setUnitSize] = useState<{ w: number; h: number } | null>(null);
@@ -260,28 +267,35 @@ export function BuilderCanvas() {
   }
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col bg-canvas">
+    <div className="ik-viewer flex min-w-0 flex-1 flex-col bg-canvas">
       {/* Canvas toolbar — device presets are APP-only chrome (TASK 58 §2):
           game projects use the dark scene stage, 3D projects the 3D shell. */}
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {!isGame && (
-        <div className="flex shrink-0 items-center gap-1" role="group" aria-label="Device preset">
-          {DEVICES.map((d) => (
-            <button
-              key={d.id}
-              type="button"
-              onClick={() => {
-                setDevice(d.id);
-                actions.updatePreviewSettings({ device: d.id as ViewportDevice });
-              }}
-              aria-pressed={device === d.id}
-              className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors focus-ring-violet ${
-                device === d.id ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
-              }`}
-            >
-              {d.label}
-            </button>
-          ))}
+      <div className="ik-viewer-bar flex h-11 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <span className="ik-viewer-title">{isGame ? "Scene" : "Viewer"}</span>
+          {!isGame && (
+        <div className="ik-device-switch flex shrink-0 items-center gap-1" role="group" aria-label="Device preset">
+          {DEVICES.map((d) => {
+            const Icon = DEVICE_ICONS[d.id] ?? IconMore;
+            return (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => {
+                  setDevice(d.id);
+                  actions.updatePreviewSettings({ device: d.id as ViewportDevice });
+                }}
+                aria-pressed={device === d.id}
+                aria-label={d.label}
+                title={d.label}
+                className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors focus-ring-violet ${
+                  device === d.id ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
+                }`}
+              >
+                <Icon size={12} />
+                <span className="hidden sm:inline">{d.label}</span>
+              </button>
+            );
+          })}
         </div>
         )}
         <div className="flex items-center gap-1" role="group" aria-label="Zoom">
@@ -292,11 +306,12 @@ export function BuilderCanvas() {
                 onClick={() => setSnap((value) => !value)}
                 aria-pressed={snap}
                 title="Snap entity positions to a 10px grid"
-                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
+                className={`flex items-center gap-1.5 mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                   snap ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                 }`}
               >
-                âŒ— {snap ? t("builder.snapOn") : t("builder.snapOff")}
+                <IconGrid size={12} />
+                {snap ? t("builder.snapOn") : t("builder.snapOff")}
               </button>
               {/* TASK 62 §24: authoring grid visibility — editor preference. */}
               <button
@@ -305,22 +320,24 @@ export function BuilderCanvas() {
                 onClick={() => setGridVisible((value) => !value)}
                 aria-pressed={gridVisible}
                 title="Show the authoring grid"
-                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
+                className={`flex items-center gap-1.5 mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                   gridVisible ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                 }`}
               >
-                â–¦ Grid
+                <IconGrid size={12} />
+                Grid
               </button>
               <button
                 type="button"
                 onClick={() => setShowSorting((value) => !value)}
                 aria-pressed={showSorting}
                 title="Show each entity's rendering layer and order (back-to-front)"
-                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
+                className={`flex items-center gap-1.5 mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                   showSorting ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                 }`}
               >
-                ⇅ {t("builder.sortingOrder")}
+                <IconLayers size={12} />
+                {t("builder.sortingOrder")}
               </button>
               {/* TASK 62 §29: debug visualization — editor preferences, OFF by
                   default; they read the same canonical props the runtime uses. */}
@@ -330,11 +347,12 @@ export function BuilderCanvas() {
                 onClick={() => setShowCollisions((value) => !value)}
                 aria-pressed={showCollisions}
                 title="Show collision boxes (debug)"
-                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
+                className={`flex items-center gap-1.5 mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                   showCollisions ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                 }`}
               >
-                âŠž Colliders
+                <IconShield size={12} />
+                Colliders
               </button>
               <button
                 type="button"
@@ -342,11 +360,12 @@ export function BuilderCanvas() {
                 onClick={() => setShowTriggers((value) => !value)}
                 aria-pressed={showTriggers}
                 title="Show trigger areas (debug)"
-                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
+                className={`flex items-center gap-1.5 mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                   showTriggers ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                 }`}
               >
-                â¬š Triggers
+                <IconAlertCircle size={12} />
+                Triggers
               </button>
               <button
                 type="button"
@@ -354,11 +373,12 @@ export function BuilderCanvas() {
                 onClick={() => setShowTileCollision((value) => !value)}
                 aria-pressed={showTileCollision}
                 title="Show solid tile cells (debug)"
-                className={`mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
+                className={`flex items-center gap-1.5 mr-2 h-7 rounded-md px-2.5 text-[12px] font-medium transition-colors focus-ring-violet ${
                   showTileCollision ? "bg-surface-strong text-ink" : "text-mist hover:text-fog"
                 }`}
               >
-                â–© Tile solids
+                <IconSquare size={12} />
+                Tile solids
               </button>
               {tilemapSelected ? (
                 <div
@@ -368,11 +388,11 @@ export function BuilderCanvas() {
                 >
                   {(
                     [
-                      { id: "select", label: "Select", glyph: "â¬‰" },
-                      { id: "paint", label: "Paint", glyph: "â–¦" },
-                      { id: "erase", label: "Erase", glyph: "âŒ«" },
-                      { id: "fill", label: "Fill", glyph: "â–¨" },
-                      { id: "erasefill", label: "Erase fill", glyph: "â–¢" },
+                      { id: "select", label: "Select", icon: <IconMousePointer size={10} /> },
+                      { id: "paint", label: "Paint", icon: <IconPen size={10} /> },
+                      { id: "erase", label: "Erase", icon: <IconTrash size={10} /> },
+                      { id: "fill", label: "Fill", icon: <IconSquare size={10} /> },
+                      { id: "erasefill", label: "Erase fill", icon: <IconTrash size={10} /> },
                     ] as const
                   ).map((item) => (
                     <button
@@ -387,7 +407,7 @@ export function BuilderCanvas() {
                             ? "Erase fill — clear a contiguous painted region"
                             : `${item.label} tiles — click or drag across the tilemap`
                       }
-                      className={`h-6 rounded px-2 text-[11.5px] font-medium transition-colors focus-ring-violet ${
+                      className={`flex items-center gap-1 h-6 rounded px-2 text-[11.5px] font-medium transition-colors focus-ring-violet ${
                         sceneTool === item.id
                           ? item.id === "erase" || item.id === "erasefill"
                             ? "bg-rose/20 text-rose"
@@ -395,7 +415,8 @@ export function BuilderCanvas() {
                           : "text-mist hover:text-fog"
                       }`}
                     >
-                      {item.glyph} {item.label}
+                      {item.icon}
+                      {item.label}
                     </button>
                   ))}
                 </div>
@@ -438,7 +459,7 @@ export function BuilderCanvas() {
               title={t("viewport.orientation")}
               className="mr-2 h-7 rounded-md border border-line px-2 text-[12px] font-medium text-fog transition-colors hover:text-ink focus-ring-violet"
             >
-              {orientation === "portrait" ? `â–¯ ${t("viewport.portrait")}` : `â–­ ${t("viewport.landscape")}`}
+              {orientation === "portrait" ? `▯ ${t("viewport.portrait")}` : `▭ ${t("viewport.landscape")}`}
             </button>
           ) : null}
           {/* TASK 62 §30/§40: Play enters the real preview run (transient
@@ -452,7 +473,7 @@ export function BuilderCanvas() {
               title="Play — run this scene in the live preview"
               className="mr-2 h-7 rounded-md bg-violet-deep px-3 text-[12px] font-medium text-white transition-colors hover:bg-violet focus-ring-violet"
             >
-              â–¶ Play
+              ▶ Play
             </button>
           ) : null}
           <button
@@ -462,7 +483,7 @@ export function BuilderCanvas() {
             onClick={() => setZoom((z) => clampScale((z === "fit" ? fitScale : z) - 0.1))}
             className="flex h-7 w-7 items-center justify-center rounded-md text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet disabled:opacity-40"
           >
-            âˆ’
+            −
           </button>
           <span className="w-12 text-center font-mono text-[11px] text-mist">
             {Math.round(scale * 100)}%
@@ -492,7 +513,7 @@ export function BuilderCanvas() {
       {/* Surface */}
       <div
         ref={surfaceRef}
-        className="relative flex-1 overflow-auto p-8"
+        className="ik-viewer-surface relative flex-1 overflow-auto p-8"
         onClick={onRootClick}
         onDragOver={(event) => {
           // Allow drops that land on empty surface space outside the frame.

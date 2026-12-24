@@ -53,7 +53,7 @@ func (s *Store) PublishProject(ctx context.Context, ownerID, projectID string) (
 		VALUES ($1, $2, now())
 		ON CONFLICT (project_id) DO UPDATE
 		SET model = EXCLUDED.model, published_at = now()`,
-		found.ID, found.Model); err != nil {
+		found.ID, SanitizeModelSecretsJSON(found.Model)); err != nil {
 		return nil, fmt.Errorf("project: publish: snapshot: %w", err)
 	}
 
@@ -420,7 +420,7 @@ func (h *Handler) PublicProject(w http.ResponseWriter, r *http.Request) {
 			"type":        pub.Type,
 			"author":      pub.Author,
 			"authorName":  pub.AuthorName,
-			"model":       jsonRaw(pub.Model),
+			"model":       jsonRaw(SanitizeModelSecretsJSON(pub.Model)),
 			"publishedAt": pub.PublishedAt,
 		},
 	})

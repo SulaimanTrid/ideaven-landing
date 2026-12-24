@@ -14,7 +14,7 @@ export default function VerifyEmailPage() {
     <LocalizedAuthShell
       kickerKey="auth.verifyTitle"
       titleKey="auth.verifyTitle"
-      descriptionKey="auth.verifyTitle"
+      descriptionKey="auth.verifyEmailSub"
     >
       {/* useSearchParams requires a Suspense boundary during prerender. */}
       <Suspense fallback={<p className="text-center text-sm text-fog">Verifying…</p>}>

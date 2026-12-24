@@ -1,40 +1,44 @@
 @import "tailwindcss";
+@import "./engine.css";
 @source "../../../packages/ui/src";
 
 /*
- * Ideaven design tokens.
- * Dark navy canvas, warm-white ink, electric violet primary accent.
- * Accents are used sparingly on purpose — only at decision points.
+ * IDEAVEN design tokens — unified with the landing page.
+ * 70% warm white + empty space, 20% charcoal and neutrals,
+ * 10% cobalt blue for identity: logo, CTA, buttons, links, interactive
+ * elements and a few illustration details. Never make the page all blue.
+ * Soft blue supports cobalt in tints and highlights.
  * Mint = success, Amber = warning, Rose = destructive (semantic only).
  */
-:root {
-  --app-canvas: #0a0c12;
-  --app-panel: #0e1119;
-  --app-card: #12151f;
-  --app-line: rgb(231 234 246 / 0.08);
-  --app-ink: #f2f1ea;
-  --app-fog: #a9b0c2;
-  --app-mist: #8b93a6;           /* Adjusted: 4.6:1 on dark canvas */
-  --app-surface: rgb(231 234 246 / 0.05);
-  --app-surface-strong: rgb(231 234 246 / 0.09);
-  --app-code: #0d101a;
+:root,
+[data-theme="light"] {
+  --app-canvas: #faf7f2;          /* warm white */
+  --app-panel: #fffdf9;
+  --app-card: #ffffff;
+  --app-line: rgb(28 31 38 / 0.1);
+  --app-ink: #1c1f26;             /* deep charcoal */
+  --app-fog: #454b58;
+  --app-mist: #636a78;            /* 5.2:1 on warm white */
+  --app-surface: rgb(28 31 38 / 0.045);
+  --app-surface-strong: rgb(28 31 38 / 0.09);
+  --app-code: #1c1f26;
 }
 
 /*
- * Light theme override. One place only — every page reads the same tokens
- * through Tailwind utilities, so no page carries theme logic of its own.
+ * Dark theme override — deep charcoal canvas with the same cobalt identity.
+ * One place only: every page reads the same tokens through Tailwind utilities.
  */
-[data-theme="light"] {
-  --app-canvas: #eef0f7;
-  --app-panel: #f7f8fc;
-  --app-card: #ffffff;
-  --app-line: rgb(11 14 22 / 0.1);
-  --app-ink: #171a26;
-  --app-fog: #4d5468;
-  --app-mist: #5a6173;           /* Adjusted: 4.6:1 on light canvas */
-  --app-surface: rgb(11 14 22 / 0.05);
-  --app-surface-strong: rgb(11 14 22 / 0.1);
-  --app-code: #0d101a;
+[data-theme="dark"] {
+  --app-canvas: #15171c;
+  --app-panel: #1b1e25;
+  --app-card: #22262f;
+  --app-line: rgb(245 240 232 / 0.1);
+  --app-ink: #f7f2ea;             /* warm white ink */
+  --app-fog: #c2c6d0;
+  --app-mist: #9ba2ae;
+  --app-surface: rgb(245 240 232 / 0.05);
+  --app-surface-strong: rgb(245 240 232 / 0.1);
+  --app-code: #101216;
 }
 
 @theme inline {
@@ -51,16 +55,23 @@
 }
 
 @theme {
-  --color-violet: #8f7bff;
-  --color-violet-deep: #6c58f5;
-  --color-violet-strong: #5743d9;
-  --color-mint: #2dd4a3;         /* Adjusted: 3.1:1 on dark canvas for focus rings */
-  --color-amber: #ffb454;
-  --color-rose: #ff7d9c;
-  --color-sky: #58c7f0;
+  --color-cobalt: #1f47c6;
+  --color-cobalt-deep: #1737a8;
+  --color-cobalt-strong: #102c88;
+  --color-soft-blue: #4e74de;
+  --color-soft-blue-tint: #eaf1ff;
+  /* violet-* aliases now resolve to IDEAVEN cobalt, so every legacy
+   * component adopts the landing identity without per-page edits. */
+  --color-violet: #2f5be0;
+  --color-violet-deep: #1f47c6;
+  --color-violet-strong: #1737a8;
+  --color-mint: #128362;         /* success — 4.6:1 on warm white */
+  --color-amber: #a15c07;
+  --color-rose: #c0314f;
+  --color-sky: #1c6f9c;
 
-  --font-sans: var(--font-sora), ui-sans-serif, system-ui, -apple-system,
-    "Segoe UI", sans-serif;
+  --font-sans: var(--font-jost), var(--font-sora), ui-sans-serif, system-ui,
+    -apple-system, "Segoe UI", sans-serif;
   --font-geist: var(--font-geist), ui-sans-serif, system-ui, -apple-system,
     "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "JetBrains Mono", "Cascadia Code", "SF Mono",
@@ -102,19 +113,19 @@
  * Dark: violet (#8f7bff) = 6.0:1 on canvas.
  * Light: violet-strong (#5743d9) = 5.75:1 on canvas. */
 :root {
-  --focus-ring-color: var(--color-violet);
+  --focus-ring-color: var(--color-violet-deep);
 }
-[data-theme="light"] {
-  --focus-ring-color: var(--color-violet-strong);
+[data-theme="dark"] {
+  --focus-ring-color: var(--color-soft-blue);
 }
 
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
   }
 
-  [data-theme="light"] {
-    color-scheme: light;
+  [data-theme="dark"] {
+    color-scheme: dark;
   }
 
   html {
@@ -128,8 +139,15 @@
   }
 
   ::selection {
-    background: rgb(108 88 245 / 0.45);
-    color: #fff;
+    background: rgb(31 71 198 / 0.18);
+    color: var(--color-ink);
+  }
+  h1, h2, h3, h4 {
+    font-family: var(--font-sans);
+    letter-spacing: -0.015em;
+  }
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]), a {
+    -webkit-tap-highlight-color: transparent;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -580,4 +598,10 @@ html.lenis body {
   --tw-ring-offset-shadow: var(--tw-ring-inset) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color);
   --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color);
   box-shadow: var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow, 0 0 #0000);
+}
+
+/* Landing route: the new IDEAVEN landing draws its own warm-white canvas. */
+body:has(.ideaven-landing) {
+  background-color: #faf7f2;
+  color: #1c1f26;
 }

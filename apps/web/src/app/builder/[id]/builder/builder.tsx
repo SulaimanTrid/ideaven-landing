@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { CommandPalette } from "@/components/command-palette/command-palette";
-import { ButtonLink } from "@ideaven/ui";
-import { BuilderTopBar } from "./top-bar";
+import { ButtonLink, Logo } from "@ideaven/ui";
+import { AskAIFab } from "./ask-ai-fab";
+import { ScratchStudio } from "./scratch-studio";
+import { setObservabilityEngine } from "@/lib/observability/sentry";
+import { KodularActions } from "./kodular-actions";
 import { BuilderCanvas } from "./canvas";
 import { Palette } from "./palette";
 import { ScreensPanel } from "./screens-panel";
@@ -87,7 +91,8 @@ import {
   setSlot,
 } from "@/lib/project-model/blocks";
 import type { StackTarget } from "@/lib/project-model/blocks";
-import { projectApi } from "@/lib/api";
+import { aiApi, projectApi, type AICredits } from "@/lib/api";
+import { CREDITS_UPDATED_EVENT } from "@/components/credits/credit-purchase-modal";
 import { ApiError } from "@/types/auth";
 import type { ProjectModel, ProjectModelBlock } from "@/types/project";
 import type { PropsPatch } from "@/lib/project-model/ops";
@@ -191,6 +196,10 @@ function BuilderSession({
   const [rightCollapsed, setRightCollapsed] = useState(false);
   const [paletteDrawer, setPaletteDrawer] = useState(false);
   const [inspectorDrawer, setInspectorDrawer] = useState(false);
+  // Kodular-style screen tabs live in the project bar; the caret opens the
+  // full screen manager (rename, duplicate, reorder, start, delete).
+  const [screensMenuOpen, setScreensMenuOpen] = useState(false);
+  const activeScreen = model.screens.find((s) => s.id === activeScreenId) ?? model.screens[0];
 
   // Alt+1..5 switches modes (Design/Blocks/Code/Preview/Insights). Guarded:
   // never fires while typing in a field, and plain W/A/S/D/E/R/Space stay
@@ -281,6 +290,53 @@ function BuilderSession({
   const [purchaseResumeId, setPurchaseResumeId] = useState<string | null>(null);
   const [assetsOpen, setAssetsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [credits, setCredits] = useState<AICredits | null>(null);
+
+  // Live AI token balance (5 free per day). Refreshed after a new command or
+  // a verified purchase so the Ask to AI button stays honest.
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      aiApi
+        .credits()
+        .then((res) => {
+          if (alive) setCredits(res.credits);
+        })
+        .catch(() => {});
+    };
+    load();
+    window.addEventListener(CREDITS_UPDATED_EVENT, load);
+    const timer = window.setInterval(load, 15000);
+    return () => {
+      alive = false;
+      window.removeEventListener(CREDITS_UPDATED_EVENT, load);
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  // Sentry engine tag: every error captured inside this workspace is labelled
+  // app | game | 3d so the dashboard shows which engine a user was using.
+  useEffect(() => {
+    setObservabilityEngine(model.type === "game" ? "game" : model.type === "3d" ? "3d" : "app");
+  }, [model.type]);
+
+  const openAskAI = useCallback(() => {
+    if (credits !== null && credits.remaining === 0) {
+      setPurchaseInfo(null);
+      setPurchaseResumeId(null);
+      setPurchaseOpen(true);
+      return;
+    }
+    setAiOpen((v) => !v);
+  }, [credits]);
+
+  // Refresh the token badge whenever the AI panel finishes a turn.
+  const refreshCredits = useCallback(() => {
+    aiApi
+      .credits()
+      .then((res) => setCredits(res.credits))
+      .catch(() => {});
+  }, []);
 
   // Hosted-checkout return: the provider sends the user back with the
   // purchase id; the modal polls the server-verified status from there. The
@@ -302,6 +358,10 @@ function BuilderSession({
 
   const draggingRef = useRef<DragPayload | null>(null);
   const lastSavedRef = useRef<ProjectModel>(initialModel);
+  // Server-side model revision for optimistic concurrency. The local history
+  // snapshots keep their original revision field; every save sends this ref
+  // (updated from each successful response) so consecutive saves never 409.
+  const revisionRef = useRef(initialModel.revision);
   // Labels the NEXT save's server snapshot as an applied AI changeset, so
   // History can point at the state right before an AI change. Set when an
   // AI changeset is applied, cleared once consumed by a save.
@@ -326,8 +386,10 @@ function BuilderSession({
     setSaveState("saving");
     const origin = pendingOriginRef.current;
     try {
-      const { project } = await projectApi.updateModel(projectId, modelRef.current, origin ?? undefined);
+      const payload = { ...modelRef.current, revision: revisionRef.current };
+      const { project, revision } = await projectApi.updateModel(projectId, payload, origin ?? undefined);
       pendingOriginRef.current = null;
+      revisionRef.current = typeof revision === "number" ? revision : revisionRef.current + 1;
       lastSavedRef.current = modelRef.current;
       setSaveState("saved");
       setLastSavedError(null);
@@ -650,6 +712,13 @@ function BuilderSession({
       get canRedo() {
         return history.canRedo;
       },
+      // Adopt a revision produced by a server-side migration so the next save
+      // does not conflict with the migrated document.
+      setServerRevision: (revision: number) => {
+        if (typeof revision === "number" && revision > revisionRef.current) {
+          revisionRef.current = revision;
+        }
+      },
       // Blockly ↔ Canonical IR sync
       syncBlocklyToCanonical: async (screenId: string, blocklyWorkspace: Record<string, unknown>) => {
         const blocklyAdapter = adapterRegistry.getBlocklyAdapter();
@@ -750,23 +819,206 @@ function BuilderSession({
     [projectId, meta, model, selectedId, activeScreenId, saveState, lastSavedError, mode, selectedHandlerId, codeDiagnostics, indicator, applyInsertNew, applyMoveTo, saveNow, actions],
   );
 
-  return (
-    <BuilderContext.Provider value={contextValue}>
-      <CommandPalette />
-      <div className="flex h-dvh flex-col bg-canvas">
-        <BuilderTopBar
-          aiOpen={aiOpen}
-          onToggleAI={() => setAiOpen((v) => !v)}
-          onOpenPurchase={() => {
-            setPurchaseInfo(null);
+  if (model.type === "game") {
+    // 2D Game Engine: Scratch-like shell (Code / Costumes / Sounds) that
+    // reuses the same canonical model, Blockly runtime, export pipeline and
+    // Ask to AI — no parallel engine.
+    return (
+      <BuilderContext.Provider value={contextValue}>
+        <CommandPalette />
+        <ScratchStudio
+          credits={credits}
+          onAskAI={openAskAI}
+          onCloseAI={() => setAiOpen(false)}
+          onInsufficientCredits={(info) => {
+            setPurchaseInfo(info);
             setPurchaseResumeId(null);
             setPurchaseOpen(true);
           }}
-          assetsOpen={assetsOpen}
-          onToggleAssets={() => setAssetsOpen((v) => !v)}
-          historyOpen={historyOpen}
-          onToggleHistory={() => setHistoryOpen((v) => !v)}
+          seedPrompt={aiSeed}
+          onSeedConsumed={() => setAiSeed(null)}
         />
+        {aiOpen ? (
+          <AskAIPanel
+            onClose={() => {
+              setAiOpen(false);
+              refreshCredits();
+            }}
+            seedPrompt={aiSeed}
+            onSeedConsumed={() => setAiSeed(null)}
+            onInsufficientCredits={(info) => {
+              setPurchaseInfo(info);
+              setPurchaseResumeId(null);
+              setPurchaseOpen(true);
+            }}
+          />
+        ) : null}
+        <CreditPurchaseModal
+          open={purchaseOpen}
+          onClose={() => setPurchaseOpen(false)}
+          info={purchaseInfo}
+          initialPurchaseId={purchaseResumeId}
+        />
+      </BuilderContext.Provider>
+    );
+  }
+
+  return (
+    <BuilderContext.Provider value={contextValue}>
+      <CommandPalette />
+      <div className="ideaven-builder flex h-dvh flex-col bg-canvas" data-engine={model.type}>
+        <div className="ik-menubar">
+          <span className="ik-brand">
+            <Logo size={32} />
+            <span>Creator</span>
+          </span>
+          <Link href="/dashboard/projects" className="ik-menu-item ik-menu-keep">
+            Project
+          </Link>
+          <button type="button" className="ik-menu-item" onClick={() => setMode("preview")}>
+            Test
+          </button>
+          <button
+            type="button"
+            className="ik-menu-item"
+            onClick={() => window.dispatchEvent(new Event("ideaven:open-export"))}
+          >
+            Export
+          </button>
+          <Link href="/docs" className="ik-menu-item">
+            Help
+          </Link>
+          <span className="ik-menu-spacer" />
+          <KodularActions
+            aiOpen={aiOpen}
+            onAskAI={openAskAI}
+            assetsOpen={assetsOpen}
+            onToggleAssets={() => setAssetsOpen((v) => !v)}
+            historyOpen={historyOpen}
+            onToggleHistory={() => setHistoryOpen((v) => !v)}
+            credits={credits}
+          />
+        </div>
+        <div className="ik-projectbar">
+          <span className="ik-project-name" title={meta.name}>
+            {meta.name}
+          </span>
+          <div className="ik-screen-tabs" role="tablist" aria-label="Screens">
+            {model.screens.map((screen) => {
+              const active = screen.id === activeScreenId;
+              const isStart = model.navigation.startScreenId === screen.id;
+              if (active) {
+                return (
+                  <div key={screen.id} className="ik-screen-tab-active">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected="true"
+                      className="ik-screen-tab"
+                      onClick={() => {
+                        actions.selectScreen(screen.id);
+                        setSelectedHandlerId(null);
+                      }}
+                    >
+                      <span aria-hidden="true" className="ik-screen-glyph">
+                        ▯
+                      </span>
+                      {screen.name}
+                    </button>
+                    <button
+                      type="button"
+                      className="ik-screen-caret"
+                      aria-label="Screen options"
+                      aria-expanded={screensMenuOpen}
+                      title="Screen options"
+                      onClick={() => setScreensMenuOpen((v) => !v)}
+                    >
+                      <span aria-hidden="true">⊙</span>
+                    </button>
+                    {screensMenuOpen ? (
+                      <div className="ik-screen-caret-panel" role="dialog" aria-label="Screen options">
+                        <ScreensPanel />
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              }
+              return (
+                <button
+                  key={screen.id}
+                  type="button"
+                  role="tab"
+                  aria-selected="false"
+                  className="ik-screen-tab"
+                  onClick={() => {
+                    actions.selectScreen(screen.id);
+                    setSelectedHandlerId(null);
+                  }}
+                >
+                  {screen.name}
+                  {isStart ? (
+                    <span aria-hidden="true" className="ik-screen-start">
+                      ★
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              className="ik-screen-action"
+              onClick={() => {
+                const names = new Set(model.screens.map((s) => s.name));
+                let n = model.screens.length + 1;
+                while (names.has(`Screen${n}`)) n += 1;
+                actions.addScreen(`Screen${n}`);
+              }}
+            >
+              Add Screen <span aria-hidden="true">⊕</span>
+            </button>
+            <button
+              type="button"
+              className="ik-screen-action"
+              disabled={!activeScreen}
+              onClick={() => activeScreen && actions.duplicateScreen(activeScreen.id)}
+            >
+              Copy Screen <span aria-hidden="true">⧉</span>
+            </button>
+            <button
+              type="button"
+              className="ik-screen-action"
+              disabled={!activeScreen || model.screens.length < 2}
+              onClick={() => activeScreen && actions.deleteScreen(activeScreen.id)}
+            >
+              Remove Screen <span aria-hidden="true">⊗</span>
+            </button>
+          </div>
+          <div className="ik-mode-switch" role="group" aria-label="Editor surface">
+            <button
+              type="button"
+              data-active={mode === "design"}
+              aria-pressed={mode === "design"}
+              onClick={() => setMode("design")}
+            >
+              Designer
+            </button>
+            <button
+              type="button"
+              data-active={mode === "blocks"}
+              aria-pressed={mode === "blocks"}
+              onClick={() => setMode("blocks")}
+            >
+              Blocks
+            </button>
+          </div>
+        </div>
+        {aiOpen ? null : (
+          <AskAIFab
+            remaining={credits ? credits.remaining : null}
+            empty={credits !== null && credits.remaining === 0}
+            onClick={openAskAI}
+          />
+        )}
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="flex min-h-0 flex-1">
           {/* Left rail: screens + mode-specific panel. TASK 63 §26: desktop
@@ -792,23 +1044,39 @@ function BuilderSession({
                 </span>
               </div>
             ) : (
-            <aside id="workspace-left-panel" className="relative hidden w-60 shrink-0 flex-col border-r border-line bg-panel md:flex">
-              <button
-                type="button"
-                data-toggle-left-panel="true"
-                aria-expanded={true}
-                aria-controls="workspace-left-panel"
-                aria-label="Collapse left panel"
-                title="Collapse left panel"
-                onClick={() => setLeftCollapsed(true)}
-                className="absolute right-1 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
-              >
-                «
-              </button>
-              <div className="max-h-[40%] overflow-y-auto">
-                <ScreensPanel />
+            <aside id="workspace-left-panel" className="ik-palette-panel relative hidden w-[20rem] shrink-0 flex-col border-r border-line bg-panel md:flex">
+              <div className="ik-panel-head">
+                <h3>Palette</h3>
+                <span className="inline-flex items-center">
+                  <button
+                    type="button"
+                    aria-label="Search palette"
+                    title="Search components"
+                    onClick={() =>
+                      document.querySelector<HTMLInputElement>("[data-palette-search]")?.focus()
+                    }
+                    className="ik-panel-head-icon"
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" aria-hidden="true">
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="m20 20-3.6-3.6" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    data-toggle-left-panel="true"
+                    aria-expanded={true}
+                    aria-controls="workspace-left-panel"
+                    aria-label="Collapse left panel"
+                    title="Collapse left panel"
+                    onClick={() => setLeftCollapsed(true)}
+                    className="ik-panel-head-icon"
+                  >
+                    «
+                  </button>
+                </span>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
+              <div className="flex min-h-0 flex-1 flex-col">
                 {mode === "design" ? (
                   isGameProject ? (
                     <>
@@ -861,37 +1129,46 @@ function BuilderSession({
                 </span>
               </div>
             ) : (
-            <aside id="workspace-right-panel" className="relative hidden w-72 shrink-0 flex-col border-l border-line bg-panel lg:flex">
-              <button
-                type="button"
-                data-toggle-right-panel="true"
-                aria-expanded={true}
-                aria-controls="workspace-right-panel"
-                aria-label="Collapse inspector panel"
-                title="Collapse inspector panel"
-                onClick={() => setRightCollapsed(true)}
-                className="absolute right-1 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
-              >
-                »
-              </button>
-              <div className="flex max-h-[45%] flex-col border-b border-line">
-                <div className="p-3 pb-1">
-                  <h3 className="px-1 font-mono text-[10px] tracking-[0.16em] text-mist uppercase">Layers</h3>
-                </div>
-                <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
-                  <ComponentTree />
-                </div>
+            <>
+            <aside id="workspace-components-panel" className="ik-components-panel relative hidden w-56 shrink-0 flex-col border-l border-line bg-panel xl:flex">
+              <div className="ik-panel-head">
+                <h3>All Components</h3>
+                <span className="ik-panel-head-tools" aria-hidden="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4.5 19.5l.9-3.6L16.4 4.9a2 2 0 0 1 2.8 2.8L8.1 18.6l-3.6.9Z" />
+                  </svg>
+                </span>
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
-                <div className="p-3 pb-1">
-                  <h3 className="px-1 font-mono text-[10px] tracking-[0.16em] text-mist uppercase">
-                    Inspector
-                  </h3>
-                </div>
+                <ComponentTree />
+              </div>
+            </aside>
+            <aside id="workspace-right-panel" className="ik-props-panel relative hidden w-72 shrink-0 flex-col border-l border-line bg-panel lg:flex">
+              <div className="ik-panel-head">
+                <h3 className="truncate">
+                  {selectedId
+                    ? "Component Properties"
+                    : `${activeScreen?.name ?? "Screen"} Properties`}
+                </h3>
+                <button
+                  type="button"
+                  data-toggle-right-panel="true"
+                  aria-expanded={true}
+                  aria-controls="workspace-right-panel"
+                  aria-label="Collapse inspector panel"
+                  title="Collapse inspector panel"
+                  onClick={() => setRightCollapsed(true)}
+                  className="ik-panel-head-icon"
+                >
+                  »
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
                 <Inspector />
                 <div className="h-6" />
               </div>
             </aside>
+            </>
             )
           ) : null}
           </div>
@@ -909,7 +1186,7 @@ function BuilderSession({
                 onClick={openPaletteDrawer}
                 className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-panel text-ink shadow-[0_10px_30px_-10px_rgb(0_0_0/0.8)] transition-colors hover:bg-surface focus-ring-violet"
               >
-                â–¦
+                ▦
               </button>
             </div>
           ) : null}
@@ -924,7 +1201,7 @@ function BuilderSession({
                 onClick={openInspectorDrawer}
                 className="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-panel text-ink shadow-[0_10px_30px_-10px_rgb(0_0_0/0.8)] transition-colors hover:bg-surface focus-ring-violet"
               >
-                âš™
+                ⚙
               </button>
             </div>
           ) : null}
@@ -954,7 +1231,7 @@ function BuilderSession({
                     onClick={() => setPaletteDrawer(false)}
                     className="flex h-7 w-7 items-center justify-center rounded text-mist hover:bg-surface hover:text-ink focus-ring-violet"
                   >
-                    âœ•
+                    ✕
                   </button>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
@@ -991,7 +1268,7 @@ function BuilderSession({
                     onClick={() => setInspectorDrawer(false)}
                     className="flex h-7 w-7 items-center justify-center rounded text-mist hover:bg-surface hover:text-ink focus-ring-violet"
                   >
-                    âœ•
+                    ✕
                   </button>
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]">
@@ -1013,7 +1290,10 @@ function BuilderSession({
         {/* Ask AI slide-over */}
         {aiOpen ? (
           <AskAIPanel
-            onClose={() => setAiOpen(false)}
+            onClose={() => {
+              setAiOpen(false);
+              refreshCredits();
+            }}
             seedPrompt={aiSeed}
             onSeedConsumed={() => setAiSeed(null)}
             onInsufficientCredits={(info) => {
@@ -1103,7 +1383,7 @@ function GameObjectsPanel() {
                   onClick={() => actions.duplicateComponent(entity.id)}
                   className="hidden h-6 w-6 shrink-0 items-center justify-center rounded text-mist hover:text-ink focus-ring-violet group-hover:flex"
                 >
-                  â§‰
+                  ⧉
                 </button>
                 <button
                   type="button"
@@ -1112,7 +1392,7 @@ function GameObjectsPanel() {
                   onClick={() => actions.removeComponent(entity.id)}
                   className="hidden h-6 w-6 shrink-0 items-center justify-center rounded text-mist hover:text-rose focus-ring-violet group-hover:flex"
                 >
-                  âœ•
+                  ✕
                 </button>
               </li>
             );

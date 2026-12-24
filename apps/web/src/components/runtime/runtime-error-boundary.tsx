@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { captureError } from "@/lib/observability/sentry";
 
 /**
  * TASK 66 §37: ONE runtime error boundary. A fault inside a project runtime
@@ -33,6 +34,11 @@ export class RuntimeBoundary extends Component<Props, State> {
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo) {
+    // Report every runtime fault to Sentry with the surface context so the
+    // dashboard shows which engine/preview a user hit the error in.
+    captureError(error, {
+      context: { surface: this.props.surface, componentStack: info.componentStack?.slice(0, 500) },
+    });
     this.props.onRuntimeError?.(error.message);
     if (typeof console !== "undefined") {
       console.error(`[${this.props.surface}] runtime fault:`, error.message, info.componentStack?.slice(0, 300));

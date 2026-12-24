@@ -1,6 +1,9 @@
 ﻿import type { ComponentType, SVGProps } from "react";
 import { CATEGORY_LABELS } from "./blocks";
 import type { PropsMap } from "@/types/project";
+import { kodularDesignedDefs } from "./kodular-catalog";
+import { BATCH1_COMPONENT_DEFS } from "./batch1-defs";
+import { BATCH2_COMPONENT_DEFS } from "./batch2-defs";
 
 /**
  * The Ideaven component registry. Every builder surface — palette, canvas
@@ -18,7 +21,18 @@ export type ComponentCategory =
   | "sensors"
   | "media"
   | "game"
-  | "3d";
+  | "3d"
+  // Kodular-compatible App palette categories (catalog-only entries until
+  // their runtime is wired; see kodular-catalog.tsx).
+  | "drawing"
+  | "maps"
+  | "social"
+  | "utilities"
+  | "dynamic"
+  | "google"
+  | "monetization"
+  | "lego"
+  | "extension";
 
 /** Field descriptor for one editable property or style key. */
 export interface FieldDef {
@@ -76,6 +90,54 @@ const EVENT_MAP: Record<string, string[]> = {
   "location-sensor": ["location"],
   "accelerometer-sensor": ["shake"],
   canvas: ["touch"],
+  // Batch 1 component events
+  "date-picker": ["change"],
+  "time-picker": ["change"],
+  "floating-action-button": ["click"],
+  "list-picker": ["change"],
+  spinner: ["change"],
+  "radio-button": ["change"],
+  "rating-bar": ["change"],
+  slider: ["change"],
+  snackbar: ["click"],
+  spotlight: ["close"],
+  "swipe-refresh-layout": ["refresh"],
+  "list-view-image-text": ["itemClick"],
+  "bottom-navigation": ["itemClick"],
+  "slide-menu-layout": ["itemClick"],
+  "tab-layout": ["tabChange"],
+  "view-pager": ["pageChange"],
+  "view-flipper": ["pageChange"],
+  "bottom-sheet": ["toggle"],
+  "chat-view": ["itemClick"],
+  "gallery-viewer": ["itemClick"],
+  "surface-view": ["touch"],
+  "web-viewer": ["load"],
+  "dynamic-button": ["click"],
+  "dynamic-text-box": ["change", "enter"],
+  "keyguard-manager": ["change"],
+  cryptography: ["done"],
+  "audio-utilities": ["click"],
+  "image-utilities": ["load"],
+  // Batch 2 component events (media, drawing, animation)
+  "audio-picker": ["change"],
+  "image-picker": ["change"],
+  "video-picker": ["change"],
+  "video-player": ["play", "pause", "ended", "change", "error"],
+  "device-camera": ["change"],
+  camcorder: ["change"],
+  "sound-recorder": ["change", "done"],
+  "speech-recognizer": ["change", "done"],
+  metadata: ["load", "done"],
+  ocr: ["done"],
+  "qr-code": ["done"],
+  "yandex-translate": ["done"],
+  ball: ["collide", "click", "change"],
+  "image-sprite": ["collide", "click", "change"],
+  "image-editor": ["change", "done"],
+  lottie: ["load", "done", "click"],
+  "animation-utilities": ["done"],
+  mediaplayer: ["play", "pause", "ended"],
 };
 
 /** Effective event list for a component type. */
@@ -94,6 +156,18 @@ export const EVENT_LABELS: Record<string, string> = {
   location: "Location changed",
   shake: "Shake",
   touch: "Touch",
+  refresh: "Refresh",
+  close: "Closed",
+  tabChange: "Tab changed",
+  pageChange: "Page changed",
+  toggle: "Toggled",
+  load: "Loaded",
+  done: "Done",
+  play: "Play",
+  pause: "Pause",
+  ended: "Ended",
+  error: "Error",
+  collide: "Collide",
 };
 
 // ---- field shorthands -------------------------------------------------------
@@ -181,6 +255,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   // Layout
   {
     type: "column", label: "Column", category: "layout", container: true,
+    description: "Vertical flex container that stacks children top-to-bottom.",
     glyph: glyph("M12 3v18M7.5 7h9M7.5 12h9M7.5 17h9"),
     defaultProps: {},
     defaultStyles: { background: "#ffffff", padding: 16, radius: 12, gap: 12 },
@@ -216,6 +291,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "spacer", label: "Spacer", category: "layout", container: false,
+    description: "Flexible empty space that pushes adjacent items apart.",
     glyph: glyph("M12 5v14M6.5 8.5h11M6.5 15.5h11"),
     defaultProps: {},
     defaultStyles: { height: 24 },
@@ -224,6 +300,7 @@ export const COMPONENT_DEFS: ComponentDef[] = [
   },
   {
     type: "divider", label: "Divider", category: "layout", container: false,
+    description: "Thin horizontal or vertical rule that separates content groups.",
     glyph: glyph("M4 12h16"),
     defaultProps: {},
     defaultStyles: { color: "#e3e6ee", thickness: 1, margin: 8 },
@@ -482,13 +559,13 @@ export const COMPONENT_DEFS: ComponentDef[] = [
     styleFields: [],
   },
   {
-    type: "canvas", label: "Canvas", category: "media", container: false,
-    description: "Free-form drawing surface for custom graphics.",
+    type: "canvas", label: "Canvas", category: "drawing", container: false,
+    description: "Drawing surface: draw freehand with the pointer and paint with Canvas blocks; fires touch.",
     glyph: glyph("M4.5 4.5h15v15h-15zM8 15.5l3-4 2.5 3 2-2.5 2.5 3.5"),
-    defaultProps: { background: "#ffffff", lastX: 0, lastY: 0 },
-    defaultStyles: { height: 220 },
-    propFields: [f.color("background", "Background", "#ffffff")],
-    styleFields: [f.number("height", "Height", 80, 600)],
+    defaultProps: { background: "#ffffff", strokeColor: "#0b0e16", strokeWidth: 2, lastX: 0, lastY: 0 },
+    defaultStyles: { height: 220, radius: 12, borderColor: "#e3e6ee" },
+    propFields: [f.color("background", "Background", "#ffffff"), f.color("strokeColor", "Pen color", "#0b0e16"), f.number("strokeWidth", "Pen width", 1, 48)],
+    styleFields: [f.number("height", "Height", 80, 600), f.number("radius", "Corner radius", 0, 32)],
   },
   {
     type: "sound", label: "Sound", category: "media", container: false,
@@ -512,17 +589,6 @@ export const COMPONENT_DEFS: ComponentDef[] = [
       f.boolean("loop", "Loop"),
     ],
     styleFields: [],
-  },
-  {
-    type: "image-sprite", label: "ImageSprite", category: "media", container: false,
-    description: "Positioned, collidable image entity for 2D scenes.",
-    glyph: glyph("M12 4.5c3 0 5.5 2.2 5.5 5 0 1.9-1.2 3.4-2.5 4.3V16h-6v-2.2C7.7 12.9 6.5 11.4 6.5 9.5c0-2.8 2.5-5 5.5-5ZM10 19.5h4"),
-    defaultProps: { picture: "", x: 10, y: 10 },
-    defaultStyles: {},
-    propFields: [],
-    styleFields: [],
-    designed:
-      "ImageSprite needs image-texture support on scene entities (color sprites ship today with the 2D scene runtime). When it ships it becomes a positioned, collidable picture entity.",
   },
 ];
 
@@ -801,6 +867,7 @@ COMPONENT_DEFS.push(
     // directional) and participates in the Task 53 hierarchy. Explicitly
     // non-physics: no collider, no body, never a physics participant.
     type: "light3d", label: "Light", category: "3d", container: false,
+    description: "3D light source (point or directional) with color, intensity, and radius.",
     glyph: glyph("M12 3v2m0 14v2M4.2 5.6l1.4 1.4m12.8-1.4-1.4 1.4M3 12h2m14 0h2M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm0 11v2"),
     defaultProps: {
       name: "Light", px: 2, py: 3, pz: 2, rx: -45, ry: 0, rz: 0,
@@ -825,6 +892,7 @@ COMPONENT_DEFS.push(
   },
   {
     type: "model3d", label: "Model", category: "3d", container: false,
+    description: "Loadable 3D model (.glb) with transform, material color, and animation support.",
     glyph: glyph("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 18a5 5 0 0 0-10 0M12 2a7 7 0 0 1 7 7c0 2.8-1.7 5.2-4 6-2.3-.8-4-3.2-4-6a7 7 0 0 1 7-7Z"),
     defaultProps: {
       name: "Model", px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1,
@@ -838,7 +906,33 @@ COMPONENT_DEFS.push(
     propFields: [...transform3dFields(), f.boolean("visible", "Visible"), f.text("src", "Model (asset:<id> or .glb URL)"), f.text("animations3d", "Animations (id~name~track~speed~loop;…)"), f.text("animation3d", "Active animation id"), f.text("animator3d", "State machine (D:default;S:id~name~clip~speed;P:name~type~initial;T:from~to~order~exitTime~conds;…)")],
     styleFields: [],
   },
+
+  // Batch 1 — UI, Layout, Dynamic Components, Utilities (batch1-defs.tsx).
+  ...BATCH1_COMPONENT_DEFS,
+  // Batch 2 — Media, Drawing and Animation (batch2-defs.tsx).
+  ...BATCH2_COMPONENT_DEFS,
 );
+
+/** Kodular-compatible App palette: catalog-only components. They exist in the
+ * ONE registry so palette, search and lookups agree, but they are all in the
+ * honest "designed" state (no runtime behaviour is claimed). */
+const existingCatalogTypes = new Set(COMPONENT_DEFS.map((def) => def.type));
+for (const designed of kodularDesignedDefs()) {
+  if (existingCatalogTypes.has(designed.type)) continue;
+  COMPONENT_DEFS.push({
+    type: designed.type,
+    label: designed.label,
+    category: designed.category as ComponentCategory,
+    description: designed.description,
+    container: false,
+    glyph: designed.glyph,
+    defaultProps: {},
+    defaultStyles: {},
+    propFields: [],
+    styleFields: [],
+    designed: designed.designed,
+  });
+}
 
 /** Component types that behave as scene entities (TASK 08). The camera is a
  * scene entity (it lives on the stage and is selectable) but never collides

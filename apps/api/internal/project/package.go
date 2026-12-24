@@ -186,8 +186,12 @@ func (s *Service) ImportPackage(ctx context.Context, ownerID string, r io.Reader
 	if err := json.Unmarshal(model, &typed); err != nil {
 		return nil, httpx.Errorf(http.StatusBadRequest, httpx.CodeInvalidBody, "model.json is not a valid project model.")
 	}
+	StripModelSecrets(&typed)
 	if err := ValidateModel(&typed); err != nil {
 		return nil, err
+	}
+	if sanitized, err := json.Marshal(&typed); err == nil {
+		model = sanitized
 	}
 
 	name := strings.TrimSpace(meta.Name) + " (imported)"

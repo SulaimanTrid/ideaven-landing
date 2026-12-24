@@ -6,6 +6,9 @@
 export interface User {
   id: string;
   email: string;
+  /** Optional phone in E.164 (empty when not set). */
+  phone: string;
+  phoneVerified: boolean;
   username: string;
   displayName: string;
   bio: string;
@@ -26,11 +29,38 @@ export interface RegisterRequest {
   username: string;
   password: string;
   displayName?: string;
+  /** Optional E.164 phone number, e.g. +6281234567890. */
+  phone?: string;
 }
 
 export interface LoginRequest {
   identifier: string;
   password: string;
+}
+
+/** Third-party identity providers supported for social sign-in. */
+export type OAuthProvider = "google" | "facebook" | "discord" | "github" | "gitlab";
+
+/** Request to initiate an OAuth sign-in flow. `next` is the post-login redirect path. */
+export interface OAuthAuthorizeRequest {
+  provider: OAuthProvider;
+  next?: string;
+}
+
+/** Configured OAuth providers — read from env, used to show/hide buttons. */
+export interface OAuthProvidersConfig {
+  google: boolean;
+  facebook: boolean;
+  discord: boolean;
+  github: boolean;
+  gitlab: boolean;
+}
+
+/** One provider linked to the signed-in account. */
+export interface LinkedProvider {
+  provider: string;
+  providerEmail: string;
+  linkedAt: string;
 }
 
 /** Editable profile fields — sent as a full replacement to PATCH /api/profile. */
@@ -69,6 +99,10 @@ export type ApiErrorCode =
   | "INVALID_CREDENTIALS"
   | "EMAIL_TAKEN"
   | "USERNAME_TAKEN"
+  | "PHONE_TAKEN"
+  | "SMS_NOT_CONFIGURED"
+  | "LINK_NEEDS_SIGN_IN"
+  | "OAUTH_LINK_REQUIRED"
   | "TOKEN_INVALID"
   | "TOKEN_EXPIRED"
   | "RATE_LIMITED"

@@ -16,7 +16,8 @@ import (
 // credit_grants row via internal/credits (TASK 12).
 const (
 	// DailyFreeCommands is the per-user free AI command allowance per day.
-	DailyFreeCommands = 20
+	// 5 tokens for free users; more comes from credit packs.
+	DailyFreeCommands = 5
 )
 
 // usedToday counts the user's successful AI commands since local midnight.

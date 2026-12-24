@@ -28,12 +28,66 @@ const AMBER = "#ffb454";
 const SKY = "#58c7f0";
 const ROSE = "#ff7d9c";
 
+/** Builds a 16x16 inline SVG data URI for a Blockly block/category icon. */
+function blockIcon(path: string, color: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+/** Inline SVG icons for Blockly block categories — matches each category's
+ * colour so blocks are visually grouped in the flyout and toolbox. */
+const ICON_EVENTS = blockIcon("M12 6v6m0 0l3-3m-3 3l3-3", VIOLET);      // play triangle
+const ICON_UI = blockIcon("M3 5h18v14H3z", MINT);                         // layout box
+const ICON_NAV = blockIcon("M5 12h14m0 0l-4-4m4 4l-4 4", SKY);           // arrows
+const ICON_DATA = blockIcon("M12 2l-9 5 9 5 9-5-9-5z", ROSE);            // diamond
+const ICON_GAME_LOGIC = blockIcon("M9 12l2 2 4-4", AMBER);               // arrow target
+const ICON_GAME_OBJECTS = blockIcon("M5 5h14v14H5z", MINT);              // sprite box
+const ICON_3D_OBJECTS = blockIcon("M4 8l8-4 8 4v8l-8 4-8-4V8Zm8 12V12", SKY);  // cube
+const ICON_CAMERA = blockIcon("M4 8h3.2l1.3-2h6.9l1.3 2H20", SKY);       // camera
+const ICON_LIGHTING = blockIcon("M12 3v2m0 14v2M3 12h2m14 0h2M12 8a4 4 0 1 1 0 8", SKY);  // sun
+const ICON_PHYSICS = blockIcon("M13 2L3 14l9 1-4 12 13-1-4-12z", AMBER); // bolt
+const ICON_STORAGE = blockIcon("M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2", MINT);  // disk
+const ICON_CONNECTIVITY = blockIcon("M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5", SKY);  // globe
+const ICON_MEDIA = blockIcon("M9 18V5l12-2v13", AMBER);                  // play
+const ICON_LOGIC = blockIcon("M9 12l2 2 4-4m-6 0l2-2-4-4", "#f2c94c");   // logic diamond
+const ICON_LOOPS = blockIcon("M12 4v16m0-16L6 8m6 0l6 6", "#46e3b4");    // loop arrow
+const ICON_MATH = blockIcon("M12 6V4m0 2v12m-6 4h12m-6 4l6-6", "#58c7f0"); // sigma
+const ICON_TEXT = blockIcon("M10 20H4m0 0h10m-10 0V4m0 0l6 6m0 0L4 10", "#a3e635"); // text A
+const ICON_LISTS = blockIcon("M3 12h18M3 6h18M3 18h18", "#60a5fa");      // list lines
+const ICON_VARIABLES = blockIcon("M19 12H5m14 0-2 2m2-2 2 2M5 12l2 2m-2 2l2-2", "#ff7d9c"); // variable x
+const ICON_FUNCTIONS = blockIcon("M12 6V4m0 2v12m-6 4h12m-6 4l6-6", "#e879f9"); // function
+
 type Locale = "id" | "en";
 
 /** Localized string helper: Indonesian when the active locale is "id". */
 function t(locale: Locale | undefined, en: string, id: string): string {
   return locale === "id" ? id : en;
 }
+
+/** Event choices for the generic Blockly event block: [value, EN label, ID label]. */
+export const IDEAVEN_EVENT_OPTIONS: ReadonlyArray<readonly [string, string, string]> = [
+  ["initialize", "App starts", "Aplikasi mulai"],
+  ["click", "Clicked", "Diklik"],
+  ["change", "Changed", "Berubah"],
+  ["enter", "Enter pressed", "Enter ditekan"],
+  ["itemClick", "Item clicked", "Item diklik"],
+  ["timer", "Timer", "Timer"],
+  ["location", "Location changed", "Lokasi berubah"],
+  ["shake", "Shaken", "Digoyang"],
+  ["touch", "Touched", "Disentuh"],
+  ["refresh", "Refreshed", "Disegarkan"],
+  ["close", "Closed", "Ditutup"],
+  ["tabChange", "Tab changed", "Tab berubah"],
+  ["pageChange", "Page changed", "Halaman berubah"],
+  ["toggle", "Toggled", "Diubah"] ,
+  ["load", "Loaded", "Selesai dimuat"],
+  ["done", "Done", "Selesai"],
+  ["play", "Played", "Diputar"],
+  ["pause", "Paused", "Dijeda"],
+  ["ended", "Ended", "Berakhir"],
+  ["error", "Error", "Kesalahan"],
+  ["collide", "Collided", "Bertabrakan"],
+];
 
 /** Register every IDEAVEN custom block + generator. Idempotent. */
 export function defineIdeavenBlocks(Blockly: BlocklyModule, gen: Generator, locale?: string): void {
@@ -103,26 +157,55 @@ export function defineIdeavenBlocks(Blockly: BlocklyModule, gen: Generator, loca
     return `Ideaven.onKey(${key}, () => {\n${body}});\n`;
   };
 
+  // Generic component/screen event block: covers every event the app runtime
+  // emits (change, itemClick, tabChange, pageChange, toggle, close, refresh,
+  // load, done, enter, timer, location, shake, touch, plus initialize).
+  defs["ideaven_on_event"] = {
+    init() {
+      this.appendDummyInput()
+        .appendField(t(loc, "when", "saat"))
+        .appendField(new Blockly.FieldTextInput("goBtn"), "COMPONENT")
+        .appendField(
+          new Blockly.FieldDropdown(
+            IDEAVEN_EVENT_OPTIONS.map(([value, en, id]) => [t(loc, en, id), value])
+          ),
+          "EVENT",
+        );
+      this.appendStatementInput("DO").setCheck(null);
+      this.setColour(VIOLET);
+      this.setTooltip(t(loc, "Runs when a component event fires (leave the component empty for screen events).", "Berjalan saat event komponen terjadi (kosongkan komponen untuk event layar)."));
+      this.setPreviousStatement(false);
+      this.setNextStatement(false);
+    },
+  };
+  generators["ideaven_on_event"] = (b, g) => {
+    const id = g.quote_(b.getFieldValue("COMPONENT") || "");
+    const event = g.quote_(b.getFieldValue("EVENT") || "click");
+    const body = g.statementToCode(b, "DO");
+    return `Ideaven.onEvent(${id}, ${event}, () => {\n${body}});\n`;
+  };
+
   // ===================================================================
   // APP — UI / Navigation / Data (web "app" projects)
   // ===================================================================
   defs["ideaven_set_text"] = {
     init() {
       this.appendDummyInput()
-        .appendField(t(loc, "set text of", "atur teks"))
+        .appendField(t(loc, "set property", "atur properti"))
         .appendField(new Blockly.FieldTextInput("appTitle"), "COMPONENT")
-        .appendField(t(loc, "to", "ke"))
-        .appendField(new Blockly.FieldTextInput("Hello, IDEAVEN!"), "TEXT");
+        .appendField(new Blockly.FieldTextInput("text"), "PROPERTY");
+      this.appendValueInput("VALUE").appendField(t(loc, "to", "ke"));
       this.setPreviousStatement(true);
       this.setNextStatement(true);
       this.setColour(MINT);
-      this.setTooltip(t(loc, "Changes the text of a component.", "Mengubah teks sebuah komponen."));
+      this.setTooltip(t(loc, "Changes a property (text, label, value, visible…) of a component.", "Mengubah properti (text, label, value, visible…) sebuah komponen."));
     },
   };
   generators["ideaven_set_text"] = (b, g) => {
     const id = g.quote_(b.getFieldValue("COMPONENT"));
-    const text = g.quote_(b.getFieldValue("TEXT"));
-    return `Ideaven.setText(${id}, ${text});\n`;
+    const prop = g.quote_(b.getFieldValue("PROPERTY") || "text");
+    const value = g.valueToCode(b, "VALUE", 0) || "''";
+    return `Ideaven.setProperty(${id}, ${prop}, ${value});\n`;
   };
 
   defs["ideaven_navigate"] = {
@@ -993,6 +1076,95 @@ export function defineIdeavenBlocks(Blockly: BlocklyModule, gen: Generator, loca
   generators["ideaven_bt_unsubscribe"] = (b, g) =>
     `Ideaven.btUnsubscribe(${g.valueToCode(b, "SERVICE", 0) || `""`}, ${g.valueToCode(b, "CHAR", 0) || `""`});\n`;
 
+  // ===================================================================
+  // Block icons — every custom block gets a small category-themed icon
+  // prepended to its first input row. FieldImage is decorative only and does
+  // not participate in Blockly serialization, so workspace JSON is unchanged.
+  // ===================================================================
+  const BLOCK_CATEGORY_ICON: Record<string, string> = {
+    // Events
+    ideaven_on_start: ICON_EVENTS,
+    ideaven_on_click: ICON_EVENTS,
+    ideaven_on_key: ICON_EVENTS,
+    ideaven_on_event: ICON_EVENTS,
+    // UI / Navigation / Data
+    ideaven_set_text: ICON_UI,
+    ideaven_navigate: ICON_NAV,
+    ideaven_set_var: ICON_DATA,
+    ideaven_get_var: ICON_DATA,
+    // Game Logic
+    ideaven_change_score: ICON_GAME_LOGIC,
+    ideaven_set_score: ICON_GAME_LOGIC,
+    ideaven_get_score: ICON_GAME_LOGIC,
+    // Game Objects
+    ideaven_move: ICON_GAME_OBJECTS,
+    ideaven_set_position: ICON_GAME_OBJECTS,
+    ideaven_set_rotation: ICON_GAME_OBJECTS,
+    ideaven_set_size: ICON_GAME_OBJECTS,
+    ideaven_set_color: ICON_GAME_OBJECTS,
+    ideaven_set_visible: ICON_GAME_OBJECTS,
+    // 3D Objects
+    ideaven_set_position3: ICON_3D_OBJECTS,
+    ideaven_set_rotation3: ICON_3D_OBJECTS,
+    ideaven_set_scale3: ICON_3D_OBJECTS,
+    ideaven_move3: ICON_3D_OBJECTS,
+    ideaven_set_color3: ICON_3D_OBJECTS,
+    ideaven_set_visible3: ICON_3D_OBJECTS,
+    // Camera
+    ideaven_set_camera_position: ICON_CAMERA,
+    ideaven_set_camera_fov: ICON_CAMERA,
+    // Lighting
+    ideaven_set_light_intensity: ICON_LIGHTING,
+    ideaven_set_light_color: ICON_LIGHTING,
+    ideaven_set_light_enabled: ICON_LIGHTING,
+    // Physics
+    ideaven_set_gravity3: ICON_PHYSICS,
+    ideaven_apply_force3: ICON_PHYSICS,
+    ideaven_apply_impulse3: ICON_PHYSICS,
+    ideaven_set_velocity3: ICON_PHYSICS,
+    ideaven_set_mass3: ICON_PHYSICS,
+    ideaven_set_friction3: ICON_PHYSICS,
+    ideaven_set_restitution3: ICON_PHYSICS,
+    // Storage
+    ideaven_tinydb_store: ICON_STORAGE,
+    ideaven_tinydb_delete: ICON_STORAGE,
+    ideaven_tinydb_clear: ICON_STORAGE,
+    ideaven_file_read: ICON_STORAGE,
+    ideaven_file_download: ICON_STORAGE,
+    ideaven_clouddb_store: ICON_STORAGE,
+    ideaven_clouddb_get: ICON_STORAGE,
+    ideaven_clouddb_delete: ICON_STORAGE,
+    ideaven_clouddb_has: ICON_STORAGE,
+    ideaven_clouddb_subscribe: ICON_STORAGE,
+    ideaven_clouddb_unsubscribe: ICON_STORAGE,
+    ideaven_webdb_read: ICON_STORAGE,
+    ideaven_webdb_write: ICON_STORAGE,
+    // Connectivity
+    ideaven_web_get: ICON_CONNECTIVITY,
+    ideaven_web_post: ICON_CONNECTIVITY,
+    ideaven_bt_request: ICON_CONNECTIVITY,
+    ideaven_bt_connect: ICON_CONNECTIVITY,
+    ideaven_bt_disconnect: ICON_CONNECTIVITY,
+    ideaven_bt_read: ICON_CONNECTIVITY,
+    ideaven_bt_write: ICON_CONNECTIVITY,
+    ideaven_bt_subscribe: ICON_CONNECTIVITY,
+    ideaven_bt_unsubscribe: ICON_CONNECTIVITY,
+    ideaven_bt_server_start: ICON_CONNECTIVITY,
+    // Media
+    ideaven_player_command: ICON_MEDIA,
+    ideaven_player_volume: ICON_MEDIA,
+  };
+
+  for (const [type, iconSrc] of Object.entries(BLOCK_CATEGORY_ICON)) {
+    const def = defs[type];
+    if (def && def.init) {
+      const originalInit = def.init;
+      def.init = function (this: any) {
+        this.appendDummyInput().appendField(new Blockly.FieldImage(iconSrc, 16, 16, ""));
+        originalInit.call(this);
+      };
+    }
+  }
 }
 
 /**
@@ -1005,80 +1177,81 @@ export function buildToolbox(Blockly: BlocklyModule, projectType?: string, local
   void Blockly;
   const loc: Locale = locale === "id" ? "id" : "en";
   const block = (type: string) => ({ kind: "block", type });
-  const cat = (name: string, colour: string, contents: any[]) => ({ kind: "category", name, colour, contents });
+  const cat = (name: string, colour: string, contents: any[], icon?: string) =>
+    ({ kind: "category", name, colour, contents, ...(icon ? { icon } : {}) });
 
-  const logic = cat(t(loc, "Logic", "Logika"), "210", [
+  const logic = cat(t(loc, "Logic", "Logika"), "#1f47c6", [
     block("controls_if"), block("logic_compare"), block("logic_operation"),
     block("logic_boolean"), block("logic_negate"),
-  ]);
-  const loops = cat(t(loc, "Loops", "Perulangan"), "120", [
+  ], ICON_LOGIC);
+  const loops = cat(t(loc, "Loops", "Perulangan"), "#2f5be0", [
     block("controls_repeat_ext"), block("controls_whileUntil"), block("controls_for"),
     block("controls_forEach"), block("controls_flow_statements"),
-  ]);
-  const math = cat(t(loc, "Math", "Matematika"), "230", [
+  ], ICON_LOOPS);
+  const math = cat(t(loc, "Math", "Matematika"), "#4e74de", [
     block("math_number"), block("math_arithmetic"), block("math_modulo"),
     block("math_single"), block("math_round"), block("math_constrain"),
     block("math_random_int"),
-  ]);
-  const text = cat(t(loc, "Text", "Teks"), "160", [
+  ], ICON_MATH);
+  const text = cat(t(loc, "Text", "Teks"), "#6a90ee", [
     block("text"), block("text_join"), block("text_append"), block("text_length"),
     block("text_isEmpty"),
-  ]);
-  const lists = cat(t(loc, "Lists", "Daftar"), "260", [
+  ], ICON_TEXT);
+  const lists = cat(t(loc, "Lists", "Daftar"), "#1737a8", [
     block("lists_create_with"), block("lists_repeat"), block("lists_length"),
     block("lists_isEmpty"), block("lists_indexOf"), block("lists_getIndex"),
-  ]);
-  const variables = { kind: "category", name: t(loc, "Variables", "Variabel"), custom: "VARIABLE", colour: "330" };
-  const functions = { kind: "category", name: t(loc, "Functions", "Fungsi"), custom: "PROCEDURE", colour: "290" };
-  const events = cat(t(loc, "Events", "Peristiwa"), "270", [
-    block("ideaven_on_start"), block("ideaven_on_click"), block("ideaven_on_key"),
-  ]);
-  const ui = cat(t(loc, "UI", "Antarmuka"), "150", [block("ideaven_set_text")]);
-  const navigation = cat(t(loc, "Navigation", "Navigasi"), "200", [block("ideaven_navigate")]);
-  const data = cat(t(loc, "Data", "Data"), "330", [block("ideaven_set_var"), block("ideaven_get_var")]);
-  const gameLogic = cat(t(loc, "Game Logic", "Logika Permainan"), "40", [
+  ], ICON_LISTS);
+  const variables = { kind: "category", name: t(loc, "Variables", "Variabel"), custom: "VARIABLE", colour: "#3b74d9", icon: ICON_VARIABLES };
+  const functions = { kind: "category", name: t(loc, "Functions", "Fungsi"), custom: "PROCEDURE", colour: "#7c9cf0", icon: ICON_FUNCTIONS };
+  const events = cat(t(loc, "Events", "Peristiwa"), "#2649b8", [
+    block("ideaven_on_start"), block("ideaven_on_click"), block("ideaven_on_key"), block("ideaven_on_event"),
+  ], ICON_EVENTS);
+  const ui = cat(t(loc, "UI", "Antarmuka"), "#4e74de", [block("ideaven_set_text")], ICON_UI);
+  const navigation = cat(t(loc, "Navigation", "Navigasi"), "#2f5be0", [block("ideaven_navigate")], ICON_NAV);
+  const data = cat(t(loc, "Data", "Data"), "#3b74d9", [block("ideaven_set_var"), block("ideaven_get_var")], ICON_DATA);
+  const gameLogic = cat(t(loc, "Game Logic", "Logika Permainan"), "#1737a8", [
     block("ideaven_change_score"), block("ideaven_set_score"), block("ideaven_get_score"),
     block("ideaven_set_var"), block("ideaven_get_var"),
-  ]);
-  const gameObjects = cat(t(loc, "Game Objects", "Objek Permainan"), "150", [
+  ], ICON_GAME_LOGIC);
+  const gameObjects = cat(t(loc, "Game Objects", "Objek Permainan"), "#4e74de", [
     block("ideaven_move"), block("ideaven_set_position"), block("ideaven_set_rotation"),
     block("ideaven_set_size"), block("ideaven_set_color"), block("ideaven_set_visible"),
-  ]);
-  const objects3d = cat(t(loc, "3D Objects", "Objek 3D"), "200", [
+  ], ICON_GAME_OBJECTS);
+  const objects3d = cat(t(loc, "3D Objects", "Objek 3D"), "#2f5be0", [
     block("ideaven_set_position3"), block("ideaven_set_rotation3"), block("ideaven_set_scale3"),
     block("ideaven_move3"), block("ideaven_set_color3"), block("ideaven_set_visible3"),
-  ]);
-  const camera3d = cat(t(loc, "Camera", "Kamera"), "195", [
+  ], ICON_3D_OBJECTS);
+  const camera3d = cat(t(loc, "Camera", "Kamera"), "#1f47c6", [
     block("ideaven_set_camera_position"), block("ideaven_set_camera_fov"),
-  ]);
-  const lighting3d = cat(t(loc, "Lighting", "Pencahayaan"), "45", [
+  ], ICON_CAMERA);
+  const lighting3d = cat(t(loc, "Lighting", "Pencahayaan"), "#4e74de", [
     block("ideaven_set_light_intensity"), block("ideaven_set_light_color"),
     block("ideaven_set_light_enabled"),
-  ]);
-  const physics3d = cat(t(loc, "Physics", "Fisika"), "35", [
+  ], ICON_LIGHTING);
+  const physics3d = cat(t(loc, "Physics", "Fisika"), "#1737a8", [
     block("ideaven_set_gravity3"), block("ideaven_apply_force3"),
     block("ideaven_apply_impulse3"), block("ideaven_set_velocity3"),
     block("ideaven_set_mass3"), block("ideaven_set_friction3"),
     block("ideaven_set_restitution3"),
-  ]);
-  const storage = cat(t(loc, "Storage", "Penyimpanan"), "160", [
+  ], ICON_PHYSICS);
+  const storage = cat(t(loc, "Storage", "Penyimpanan"), "#6a90ee", [
     block("ideaven_tinydb_store"), block("ideaven_tinydb_delete"),
     block("ideaven_tinydb_clear"), block("ideaven_file_read"), block("ideaven_file_download"),
     block("ideaven_clouddb_store"), block("ideaven_clouddb_get"),
     block("ideaven_clouddb_delete"), block("ideaven_clouddb_has"),
     block("ideaven_clouddb_subscribe"), block("ideaven_clouddb_unsubscribe"),
     block("ideaven_webdb_read"), block("ideaven_webdb_write"),
-  ]);
-  const connectivity = cat(t(loc, "Connectivity", "Konektivitas"), "195", [
+  ], ICON_STORAGE);
+  const connectivity = cat(t(loc, "Connectivity", "Konektivitas"), "#1f47c6", [
     block("ideaven_web_get"), block("ideaven_web_post"),
     block("ideaven_bt_request"), block("ideaven_bt_connect"), block("ideaven_bt_disconnect"),
     block("ideaven_bt_read"), block("ideaven_bt_write"),
     block("ideaven_bt_subscribe"), block("ideaven_bt_unsubscribe"),
     block("ideaven_bt_server_start"),
-  ]);
-  const media = cat(t(loc, "Media", "Media"), "25", [
+  ], ICON_CONNECTIVITY);
+  const media = cat(t(loc, "Media", "Media"), "#4e74de", [
     block("ideaven_player_command"), block("ideaven_player_volume"),
-  ]);
+  ], ICON_MEDIA);
 
   let contents: any[];
   if (projectType === "game") {
@@ -1104,11 +1277,12 @@ export function buildToolbox(Blockly: BlocklyModule, projectType?: string, local
  *  always distinguishable from their background. */
 export function ideavenTheme(Blockly: BlocklyModule, dark = true): any {
   const isDark = dark === true;
-  const bg = isDark ? "#0c1120" : "#eef0f7";
-  const panel = isDark ? "#151d2d" : "#f7f8fc";
-  const fg = isDark ? "#f4f6fc" : "#171a26";
-  const flyoutBg = isDark ? "#101624" : "#ffffff";
-  const scrollbar = isDark ? "#29334a" : "#cbd2e0";
+  // Landing identity: warm white canvas, charcoal text, cobalt accents.
+  const bg = isDark ? "#141821" : "#faf7f2";
+  const panel = isDark ? "#1b202b" : "#f4f0e9";
+  const fg = isDark ? "#f4f6fc" : "#1c1f26";
+  const flyoutBg = isDark ? "#171c26" : "#fffdf9";
+  const scrollbar = isDark ? "#2c3444" : "#c9c3b8";
 
   return Blockly.Theme.defineTheme("ideaven", {
     name: "ideaven",
@@ -1121,28 +1295,28 @@ export function ideavenTheme(Blockly: BlocklyModule, dark = true): any {
       flyoutForegroundColour: fg,
       flyoutOpacity: 0.95,
       scrollbarColour: scrollbar,
-      insertionMarkerColour: "#8f7bff",
+      insertionMarkerColour: "#1f47c6",
       insertionMarkerOpacity: 0.4,
-      markerColour: "#46e3b4",
-      cursorColour: "#8f7bff",
+      markerColour: "#2f5be0",
+      cursorColour: "#1f47c6",
     },
     blockStyles: {
-      logic_blocks: { colourPrimary: "#f2c94c" },
-      loop_blocks: { colourPrimary: "#46e3b4" },
-      math_blocks: { colourPrimary: "#58c7f0" },
-      text_blocks: { colourPrimary: "#a3e635" },
-      list_blocks: { colourPrimary: "#60a5fa" },
-      variable_blocks: { colourPrimary: "#ff7d9c" },
-      procedure_blocks: { colourPrimary: "#e879f9" },
+      logic_blocks: { colourPrimary: "#1f47c6" },
+      loop_blocks: { colourPrimary: "#2f5be0" },
+      math_blocks: { colourPrimary: "#4e74de" },
+      text_blocks: { colourPrimary: "#6a90ee" },
+      list_blocks: { colourPrimary: "#1737a8" },
+      variable_blocks: { colourPrimary: "#3b74d9" },
+      procedure_blocks: { colourPrimary: "#7c9cf0" },
     },
     categoryStyles: {
-      logic_category: { colour: "210" },
-      loop_category: { colour: "120" },
-      math_category: { colour: "230" },
-      text_category: { colour: "160" },
-      list_category: { colour: "260" },
-      variable_category: { colour: "330" },
-      procedure_category: { colour: "290" },
+      logic_category: { colour: "#1f47c6" },
+      loop_category: { colour: "#2f5be0" },
+      math_category: { colour: "#4e74de" },
+      text_category: { colour: "#6a90ee" },
+      list_category: { colour: "#1737a8" },
+      variable_category: { colour: "#3b74d9" },
+      procedure_category: { colour: "#7c9cf0" },
     },
   });
 }

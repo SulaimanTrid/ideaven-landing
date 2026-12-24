@@ -88,7 +88,7 @@ func newHarness(t *testing.T) *harness {
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	authService := auth.NewService(db, cfg, silentMailer{}, logger)
-	authHandler := auth.NewHandler(authService, cfg.Cookie)
+	authHandler := auth.NewHandler(authService, cfg.Cookie, cfg.AppURL)
 
 	projectService := project.NewService(db, logger)
 	projectHandler := project.NewHandler(projectService, authService, cfg.Cookie)

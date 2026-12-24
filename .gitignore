@@ -31,3 +31,5 @@ next-env.d.ts
 
 # build artifacts
 *.exe
+.vercel
+.neon

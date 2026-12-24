@@ -66,7 +66,7 @@ function ScreenInspector({ screenId }: { screenId: string }) {
   if (!screen) return null;
 
   return (
-    <div className="flex flex-col gap-4 p-3">
+    <div className="ik-props flex flex-col gap-4 p-3">
       <Section title="Screen" description="Screen identity and component count">
         <StaticRow label="Name" value={screen.name} />
         <StaticRow label="ID" value={screen.id} mono />
@@ -123,7 +123,7 @@ function ScreenInspector({ screenId }: { screenId: string }) {
             </div>
             <p className="px-1 text-[10.5px] leading-4 text-mist">
               Applies to dynamic 3D physics bodies. The conventional default is
-              âˆ’9.81 on Y.
+              −9.81 on Y.
             </p>
           </>
         ) : null}
@@ -235,7 +235,7 @@ function InputActionsPanel({ screenId }: { screenId: string }) {
                 onClick={() => remove(index)}
                 className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet"
               >
-                âœ•
+                ✕
               </button>
             </div>
             <div className="flex items-center gap-1.5 pl-6">
@@ -356,7 +356,7 @@ function SortingLayerManager({ screenId }: { screenId: string }) {
                   title={`${inUse} ${inUse === 1 ? "entity uses" : "entities use"} this layer`}
                   className="rounded border border-line px-1 py-0.5 font-mono text-[9.5px] text-mist"
                 >
-                  {inUse}Ã—
+                  {inUse}×
                 </span>
               ) : null}
               <button
@@ -385,7 +385,7 @@ function SortingLayerManager({ screenId }: { screenId: string }) {
                 onClick={() => remove(index)}
                 className="flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-mist"
               >
-                âœ•
+                ✕
               </button>
             </li>
           );
@@ -555,7 +555,7 @@ function AnimationPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
                   onClick={() => removeClip(index)}
                   className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet"
                 >
-                  âœ•
+                  ✕
                 </button>
               </div>
               <div className="flex items-center gap-1.5 pl-5">
@@ -621,7 +621,7 @@ function AnimationPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
                         onClick={() => removeFrame(index, frameIndex)}
                         className="absolute -top-1.5 -right-1.5 flex h-4 w-4 items-center justify-center rounded bg-panel text-[9px] text-mist hover:text-rose focus-ring-violet"
                       >
-                        âœ•
+                        ✕
                       </button>
                     </span>
                   ))}
@@ -685,7 +685,7 @@ function AnimationPanel({ nodeId, props }: { nodeId: string; props?: PropsMap })
               onClick={() => setPreview((s) => ({ playing: !s.playing, elapsed: s.playing ? s.elapsed : 0 }))}
               className="flex h-6 w-6 items-center justify-center rounded text-mist transition-colors hover:bg-surface hover:text-ink focus-ring-violet"
             >
-              {preview.playing ? "âšâš" : "â–¶"}
+              {preview.playing ? "âšâš" : "▶"}
             </button>
             <button
               type="button"
@@ -1000,7 +1000,7 @@ function Hierarchy3DPanel({
           onClick={() => actions.removeComponent3D(screen.id, nodeId)}
           className="h-7 w-9 rounded-md border border-line text-[12px] text-mist transition-colors hover:border-rose hover:text-rose focus-ring-violet"
         >
-          âœ•
+          ✕
         </button>
       </div>
     </Section>
@@ -1142,7 +1142,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                 onClick={() => removeState(index)}
                 className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet"
               >
-                âœ•
+                ✕
               </button>
             </div>
             <div className="flex items-center gap-1.5 pl-5">
@@ -1204,7 +1204,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
               onClick={() => update({ params: machine.params.filter((_, i) => i !== index) })}
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet"
             >
-              âœ•
+              ✕
             </button>
           </li>
         ))}
@@ -1264,7 +1264,7 @@ function StateMachinePanel({ nodeId, props }: { nodeId: string; props?: PropsMap
                   onClick={() => update({ transitions: machine.transitions.filter((_, i) => i !== index) })}
                   className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-mist transition-colors hover:bg-rose/10 hover:text-rose focus-ring-violet"
                 >
-                  âœ•
+                  ✕
                 </button>
               </div>
               <div className="flex items-center gap-1.5">
@@ -1406,7 +1406,7 @@ function ComponentInspector({ nodeId }: { nodeId: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-4 p-3">
+    <div className="ik-props flex flex-col gap-4 p-3">
       <header className="flex items-center gap-2 px-1">
         <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet/15 text-violet">
           <def.glyph size={14} />
@@ -1721,7 +1721,7 @@ function SpriteTexturePanel({ nodeId, props }: { nodeId: string; props?: PropsMa
                         // Real dimensions, measured from the decoded image.
                         const img = event.currentTarget;
                         const label = img.parentElement?.parentElement?.querySelector("[data-asset-dims]");
-                        if (label) label.textContent = `${img.naturalWidth}Ã—${img.naturalHeight}`;
+                        if (label) label.textContent = `${img.naturalWidth}×${img.naturalHeight}`;
                       }}
                     />
                   </span>
@@ -1901,7 +1901,7 @@ function TilePalettePanel({ nodeId, props }: { nodeId: string; props?: PropsMap 
                 onClick={() => reorder(index, -1)}
                 className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-ring-violet disabled:opacity-30"
               >
-                â—€
+                ◀
               </button>
               <button
                 type="button"
@@ -1911,7 +1911,7 @@ function TilePalettePanel({ nodeId, props }: { nodeId: string; props?: PropsMap 
                 onClick={() => reorder(index, 1)}
                 className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-ink focus-ring-violet disabled:opacity-30"
               >
-                â–¶
+                ▶
               </button>
               <button
                 type="button"
@@ -1920,7 +1920,7 @@ function TilePalettePanel({ nodeId, props }: { nodeId: string; props?: PropsMap 
                 onClick={() => removeTile(entry.value)}
                 className="flex h-6 w-6 items-center justify-center rounded text-mist hover:text-rose focus-ring-violet"
               >
-                âœ•
+                ✕
               </button>
             </div>
           </li>

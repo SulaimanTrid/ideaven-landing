@@ -2,8 +2,10 @@ package config
 
 import (
 	"net"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func setLoadTestEnv(t *testing.T, environment, devAdmin string) {
@@ -33,6 +35,87 @@ func TestLoadRejectsDevelopmentAdminInProduction(t *testing.T) {
 
 	if _, err := Load(); err == nil {
 		t.Fatal("expected production configuration to reject development admin")
+	}
+}
+
+func TestLoadProductionRequiresAllowedOrigins(t *testing.T) {
+	setLoadTestEnv(t, EnvProduction, "false")
+	t.Setenv("API_ALLOWED_ORIGINS", "")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("expected production configuration to require API_ALLOWED_ORIGINS")
+	}
+}
+
+func TestLoadStagingRequiresStrictConfiguration(t *testing.T) {
+	setLoadTestEnv(t, EnvStaging, "false")
+	t.Setenv("API_ALLOWED_ORIGINS", "https://staging.ideaven.example")
+	t.Setenv("APP_URL", "https://staging.ideaven.example")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.IsStaging() || !cfg.IsStrict() {
+		t.Fatal("expected staging to be a strict environment")
+	}
+	if !cfg.Cookie.Secure {
+		t.Fatal("staging cookies must be Secure")
+	}
+
+	// Staging rejects development admin, localhost/http origins, and missing secret.
+	setLoadTestEnv(t, EnvStaging, "true")
+	t.Setenv("API_ALLOWED_ORIGINS", "https://staging.ideaven.example")
+	t.Setenv("APP_URL", "https://staging.ideaven.example")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected staging to reject development admin")
+	}
+
+	setLoadTestEnv(t, EnvStaging, "false")
+	t.Setenv("API_ALLOWED_ORIGINS", "http://localhost:3000")
+	t.Setenv("APP_URL", "https://staging.ideaven.example")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected staging to reject localhost origin")
+	}
+
+	setLoadTestEnv(t, EnvStaging, "false")
+	t.Setenv("API_ALLOWED_ORIGINS", "https://staging.ideaven.example")
+	t.Setenv("APP_URL", "https://staging.ideaven.example")
+	t.Setenv("SESSION_SECRET", "")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected staging to require SESSION_SECRET")
+	}
+}
+
+func TestLoadProductionRejectsLocalhostAndHTTPOrigins(t *testing.T) {
+	setLoadTestEnv(t, EnvProduction, "false")
+	t.Setenv("API_ALLOWED_ORIGINS", "http://localhost:3000")
+	t.Setenv("APP_URL", "https://ideaven.biz.id")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected production to reject http/localhost origin")
+	}
+
+	setLoadTestEnv(t, EnvProduction, "false")
+	t.Setenv("API_ALLOWED_ORIGINS", "https://ideaven.biz.id")
+	t.Setenv("APP_URL", "http://ideaven.biz.id")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected production to reject http APP_URL")
+	}
+}
+
+func TestLoadUsesAppEnvAlias(t *testing.T) {
+	setLoadTestEnv(t, EnvStaging, "false")
+	t.Setenv("API_ENV", "")
+	t.Setenv("APP_ENV", "staging")
+	t.Setenv("API_ALLOWED_ORIGINS", "https://staging.ideaven.example")
+	t.Setenv("APP_URL", "https://staging.ideaven.example")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("APP_ENV alias should select staging: %v", err)
+	}
+	if cfg.Env != EnvStaging || !cfg.Cookie.Secure {
+		t.Fatalf("env=%q secure=%v", cfg.Env, cfg.Cookie.Secure)
 	}
 }
 
@@ -82,5 +165,89 @@ func TestLoadTrustedProxiesEmptyByDefault(t *testing.T) {
 	}
 	if len(cfg.TrustedProxies) != 0 {
 		t.Fatalf("expected no trusted proxies by default, got %d", len(cfg.TrustedProxies))
+	}
+}
+
+func TestNormalizeAddr(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		expected string
+	}{
+		{"bare number", "8080", ":8080"},
+		{"with colon prefix", ":8080", ":8080"},
+		{"full address", "0.0.0.0:8080", "0.0.0.0:8080"},
+		{"empty string", "", ":8080"},
+		{"whitespace", "  3000  ", ":3000"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			result := normalizeAddr(tc.input)
+			if result != tc.expected {
+				t.Fatalf("normalizeAddr(%q) = %q, want %q", tc.input, result, tc.expected)
+			}
+		})
+	}
+}
+
+func TestNormalizeAddrWithVercelPort(t *testing.T) {
+	tests := []struct {
+		name     string
+		port     string
+		apiAddr  string
+		expected string
+	}{
+		{"PORT 80 wins", "80", "", ":80"},
+		{"PORT 8080 wins", "8080", "", ":8080"},
+		{"PORT wins over API_ADDR", "3000", ":8080", ":3000"},
+		{"API_ADDR fallback when PORT empty", "", ":8080", ":8080"},
+		{"default when both empty", "", "", ":8080"},
+		{"bare number PORT", "8080", "", ":8080"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("PORT", tc.port)
+			t.Setenv("API_ADDR", tc.apiAddr)
+			// Simulate the Load() logic: PORT first, then API_ADDR
+			raw := envOr("PORT", envOr("API_ADDR", ":8080"))
+			result := normalizeAddr(raw)
+			if result != tc.expected {
+				t.Fatalf("normalizeAddr(envOr(PORT=%q, API_ADDR=%q)) = %q, want %q",
+					tc.port, tc.apiAddr, result, tc.expected)
+			}
+		})
+	}
+}
+
+func TestWriteTimeoutFromEnv(t *testing.T) {
+	t.Setenv("API_WRITE_TIMEOUT", "")
+	if d := writeTimeoutFromEnv(); d != 300*time.Second {
+		t.Fatalf("default write timeout = %v, want 300s", d)
+	}
+
+	t.Setenv("API_WRITE_TIMEOUT", "60")
+	if d := writeTimeoutFromEnv(); d != 60*time.Second {
+		t.Fatalf("write timeout = %v, want 60s", d)
+	}
+
+	t.Setenv("API_WRITE_TIMEOUT", "invalid")
+	if d := writeTimeoutFromEnv(); d != 300*time.Second {
+		t.Fatalf("invalid write timeout = %v, want 300s fallback", d)
+	}
+
+	t.Setenv("API_WRITE_TIMEOUT", "0")
+	if d := writeTimeoutFromEnv(); d != 300*time.Second {
+		t.Fatalf("zero write timeout = %v, want 300s fallback", d)
+	}
+
+	t.Setenv("API_WRITE_TIMEOUT", "-5")
+	if d := writeTimeoutFromEnv(); d != 300*time.Second {
+		t.Fatalf("negative write timeout = %v, want 300s fallback", d)
+	}
+
+	// Verify strconv.Atoi works for valid values
+	val, _ := strconv.Atoi("300")
+	if val != 300 {
+		t.Fatalf("strconv.Atoi(300) = %d, want 300", val)
 	}
 }

@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import { Button, Container } from "@ideaven/ui";
+import { captureError } from "@/lib/observability/sentry";
 
 export default function ErrorBoundary({
   error,
@@ -9,6 +11,9 @@ export default function ErrorBoundary({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  useEffect(() => {
+    captureError(error, { context: { digest: error.digest, source: "route-error-boundary" } });
+  }, [error]);
   return (
     <div className="flex min-h-[72vh] items-center justify-center pt-16 pb-24">
       <Container className="max-w-xl text-center">

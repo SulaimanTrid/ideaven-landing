@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="140" viewBox="0 0 640 140" role="img" aria-label="IDEAVEN">
+  <defs>
+    <linearGradient id="iv-top" x1="40" y1="40" x2="560" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6A90EE"/>
+      <stop offset="1" stop-color="#2F5BE0"/>
+    </linearGradient>
+    <linearGradient id="iv-bottom" x1="60" y1="480" x2="600" y2="1080" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2F5BE0"/>
+      <stop offset="1" stop-color="#1F47C6"/>
+    </linearGradient>
+    <linearGradient id="iv-right" x1="580" y1="195" x2="1180" y2="900" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4E74DE"/>
+      <stop offset="1" stop-color="#1737A8"/>
+    </linearGradient>
+  </defs>
+  <svg x="0" y="4" width="132" height="132" viewBox="0 0 1400 1400">
+    <g transform="translate(128 178) scale(0.94)" fill="none" stroke-width="62" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M290 40 540 180 540 470 290 610 40 470 40 180Z" stroke="url(#iv-top)"/>
+      <path d="M305 490 556 635 556 925 305 1070 53 925 53 635Z" stroke="url(#iv-bottom)"/>
+      <path d="M580 195H940L1175 535 940 880H580L825 535Z" stroke="url(#iv-right)"/>
+    </g>
+  </svg>
+  <text x="142" y="89" font-family="Jost, 'Plus Jakarta Sans', 'Segoe UI', sans-serif" font-size="46" font-weight="600" letter-spacing="3" fill="#1C1F26">IDEAVEN</text>
+</svg>

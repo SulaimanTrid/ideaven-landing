@@ -77,12 +77,23 @@ func (h *Handler) BuildStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Accel-Buffering", "no")
+	w.Header().Set("Connection", "keep-alive")
 	controller := http.NewResponseController(w)
 	if err := controller.Flush(); err != nil {
 		httpx.WriteError(w, httpx.Errorf(http.StatusInternalServerError, httpx.CodeInternal,
 			"Streaming is not supported on this connection."))
 		return
 	}
+
+	// writeDeadline extends the per-response write deadline on every flush so
+	// an actively streaming SSE connection is not killed by an absolute
+	// server WriteTimeout. The deadline is always set to the future; if it
+	// has already passed, the next write fails and the stream ends.
+	writeTimeout := 300 * time.Second
+	extendDeadline := func() {
+		controller.SetWriteDeadline(time.Now().Add(writeTimeout))
+	}
+	extendDeadline()
 
 	emit := func(ev buildEvent) error {
 		data, err := json.Marshal(ev)
@@ -92,6 +103,7 @@ func (h *Handler) BuildStream(w http.ResponseWriter, r *http.Request) {
 		if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {
 			return err
 		}
+		extendDeadline()
 		return controller.Flush()
 	}
 
@@ -147,6 +159,10 @@ func (h *Handler) BuildStream(w http.ResponseWriter, r *http.Request) {
 		Checksum: res.Checksum, Size: res.Size,
 		Error: errText, FailedStep: failedStep,
 	})
+
+	// The terminal event is flushed before returning. Ending the response here
+	// lets EOF-reading clients and proxy chains finish; keeping the stream open
+	// after the terminal result deadlocked tests and clients that read to EOF.
 }
 
 func firstError(issues []build.Issue) string {

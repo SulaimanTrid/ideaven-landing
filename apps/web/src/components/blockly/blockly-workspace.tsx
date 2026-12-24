@@ -116,8 +116,10 @@ export function BlocklyWorkspace({ initial, projectType, locale, onChange, onRea
       if (restore) {
         try {
           Blockly.serialization.workspaces.load(restore, created);
-        } catch {
+        } catch (error) {
           // A corrupt saved workspace must not brick the editor: start clean.
+          // Log it so invalid serialized workspaces are diagnosable.
+          console.warn("Blockly workspace could not be restored:", error);
         }
       }
 

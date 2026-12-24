@@ -182,7 +182,7 @@ export function AssetsPanel({ onClose }: { onClose: () => void }) {
               .slice(0, 3)
               .map((a) => (
                 <p key={`d-${a.assetId}`} className="text-mist">
-                  {a.name}: {a.width}Ã—{a.height}px ({a.uses} {t("community.uses")})
+                  {a.name}: {a.width}×{a.height}px ({a.uses} {t("community.uses")})
                 </p>
               ))}
           </div>

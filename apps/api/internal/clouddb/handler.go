@@ -170,11 +170,6 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, err)
 		return
 	}
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		httpx.WriteError(w, httpx.Errorf(http.StatusInternalServerError, httpx.CodeInternal, "Streaming is not supported."))
-		return
-	}
 	projectID := r.PathValue("id")
 	// Authorize before subscribing (Store/Get already do, but the stream must too).
 	if err := h.service.auth.AuthorizeProject(r.Context(), current.ID, projectID); err != nil {
@@ -190,11 +185,22 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "keep-alive")
 	w.Header().Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
-	flusher.Flush()
+	controller := http.NewResponseController(w)
+	if err := controller.Flush(); err != nil {
+		return
+	}
 
 	// Heartbeat so idle proxies do not drop the connection.
 	ping := time.NewTicker(25 * time.Second)
 	defer ping.Stop()
+
+	// writeDeadline extends the per-response write deadline on every flush.
+	writeTimeout := 300 * time.Second
+	extendDeadline := func() {
+		controller.SetWriteDeadline(time.Now().Add(writeTimeout))
+	}
+	extendDeadline()
+
 	for {
 		select {
 		case <-r.Context().Done():
@@ -207,10 +213,12 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte("data: "))
 			_, _ = w.Write(payload)
 			_, _ = w.Write([]byte("\n\n"))
-			flusher.Flush()
+			extendDeadline()
+			_ = controller.Flush()
 		case <-ping.C:
 			_, _ = w.Write([]byte(": ping\n\n"))
-			flusher.Flush()
+			extendDeadline()
+			_ = controller.Flush()
 		}
 	}
 }

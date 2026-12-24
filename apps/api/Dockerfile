@@ -1,7 +1,7 @@
 # Ideaven API. Single-stage image: the Go toolchain and module source stay in
 # the image on purpose — extension builds run `go run ./cmd/extbuild` at
 # runtime, so the container needs go + source, not just the api binary.
-FROM golang:1.25-alpine
+FROM golang:1.26-alpine
 
 WORKDIR /app
 

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Sora } from "next/font/google";
+import { Geist, Jost, Sora } from "next/font/google";
 import Script from "next/script";
 import { AuthProvider } from "@/auth/auth-provider";
 import { ThemeProvider, THEME_BOOTSTRAP_SCRIPT } from "@/theme/theme-provider";
@@ -13,6 +13,12 @@ const sora = Sora({
   display: "swap",
 });
 
+const jost = Jost({
+  subsets: ["latin"],
+  variable: "--font-jost",
+  display: "swap",
+});
+
 const geist = Geist({
   subsets: ["latin"],
   variable: "--font-geist",
@@ -22,43 +28,68 @@ const geist = Geist({
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
 
 const siteDescription =
-  "Create games and apps visually with blocks, or write real TypeScript code when you're ready. Every idea deserves a way to exist.";
+  "IDEAVEN adalah platform pengembangan kreatif yang menyatukan pemrograman visual, kode berbasis teks, asisten AI, pengembangan aplikasi, serta game 2D dan 3D.";
+
+const siteTitle = "IDEAVEN — Ruang Kreatif untuk Blok, Kode, AI, Aplikasi, dan Game";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "Ideaven: Build it your way",
-    template: "%s | Ideaven",
+    default: siteTitle,
+    template: "%s | IDEAVEN",
   },
   description: siteDescription,
-  applicationName: "Ideaven",
+  applicationName: "IDEAVEN",
   alternates: {
     canonical: "/",
   },
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/favicon.ico",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
+  other: {
+    "mobile-web-app-capable": "yes",
+    "apple-mobile-web-app-capable": "yes",
+    "apple-mobile-web-app-title": "IDEAVEN",
+    "apple-mobile-web-app-status-bar-style": "default",
+    "msapplication-navbutton-color": "#1F47C6",
+    "msapplication-TileColor": "#1F47C6",
+    "msapplication-TileImage": "/images/logo.png",
+  },
   openGraph: {
-    title: "Ideaven: Build it your way",
+    title: siteTitle,
     description: siteDescription,
     type: "website",
-    siteName: "Ideaven",
+    siteName: "IDEAVEN",
+    locale: "id_ID",
     url: "/",
     images: [
       {
-        url: "/og-image.png",
+        url: "/images/og-ideaven.png",
         width: 1200,
         height: 630,
-        alt: "Ideaven: blocks, code, and a live preview side by side. Build it your way.",
+        alt: "Logo IDEAVEN",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Ideaven: Build it your way",
+    title: siteTitle,
     description: siteDescription,
+    images: ["/images/og-ideaven.png"],
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0c12",
+  themeColor: "#1F47C6",
 };
 
 export default function RootLayout({
@@ -68,7 +99,7 @@ export default function RootLayout({
     // suppressHydrationWarning: the js-flag script below adds a class to
     // <html> before hydration on purpose, so that attribute is expected to
     // differ from the server render. Children still hydrate strictly.
-    <html lang="en" className={`${sora.variable} ${geist.variable}`} suppressHydrationWarning>
+    <html lang="id" className={`${jost.variable} ${sora.variable} ${geist.variable}`} suppressHydrationWarning>
       <body className="min-h-dvh bg-canvas font-sans text-ink antialiased">
         {/* Flags JS availability so CSS can pre-hide scroll reveals safely. */}
         <Script id="js-flag" strategy="beforeInteractive">

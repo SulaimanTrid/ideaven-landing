@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { SiteHeader } from "@/components/nav/site-header";
 import { FooterGate } from "@/components/footer/footer-gate";
 import { SiteFooter } from "@/components/footer/site-footer";
+import { ObservabilityProvider } from "@/components/observability/observability-provider";
 import type { ReactNode } from "react";
 
 /**
@@ -20,9 +21,11 @@ export function RootLayoutClient({ children }: { children: ReactNode }) {
   return (
     <>
       {!isBare && <SiteHeader />}
-      <div id="main" tabIndex={-1} className="outline-none">
-        {children}
-      </div>
+      <ObservabilityProvider>
+        <div id="main" tabIndex={-1} className="outline-none">
+          {children}
+        </div>
+      </ObservabilityProvider>
       {!isBare && (
         <FooterGate>
           <SiteFooter />

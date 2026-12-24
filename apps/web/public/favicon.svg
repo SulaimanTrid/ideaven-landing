@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1400">
+  <defs>
+    <linearGradient id="iv-top" x1="40" y1="40" x2="560" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3FE3D4"/>
+      <stop offset="1" stop-color="#2E86F2"/>
+    </linearGradient>
+    <linearGradient id="iv-bottom" x1="60" y1="480" x2="600" y2="1080" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2E86F2"/>
+      <stop offset="1" stop-color="#3B46E0"/>
+    </linearGradient>
+    <linearGradient id="iv-right" x1="580" y1="195" x2="1180" y2="900" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2F8CF2"/>
+      <stop offset="1" stop-color="#4B3DE0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1400" height="1400" rx="300" fill="#FAF7F2"/>
+  <g transform="translate(128 178) scale(0.94)" fill="none" stroke-width="62" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M290 40 540 180 540 470 290 610 40 470 40 180Z" stroke="url(#iv-top)"/>
+    <path d="M305 490 556 635 556 925 305 1070 53 925 53 635Z" stroke="url(#iv-bottom)"/>
+    <path d="M580 195H940L1175 535 940 880H580L825 535Z" stroke="url(#iv-right)"/>
+  </g>
+</svg>

@@ -6,7 +6,8 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button, ButtonLink, Container, Logo } from "@ideaven/ui";
-import { IconClose, IconMenu } from "@/components/visuals/icons";
+import { IconClose, IconMenu } from "@/icons/icon-registry";
+import { MotionListItem } from "@/components/ui/motion-primitives";
 import { Avatar } from "@/components/profile/avatar";
 import { ThemeToggle } from "@/theme/theme-toggle";
 import { useAuth } from "@/auth/auth-provider";
@@ -97,7 +98,7 @@ export function SiteHeader() {
           : "border-b border-transparent bg-transparent"
       }`}
     >
-      <Container className="relative flex h-16 items-center justify-between gap-4">
+      <Container className="relative flex h-[76px] items-center justify-between gap-4">
         <Link href="/" aria-label="Ideaven — home" className="rounded-md">
           <Logo />
         </Link>
@@ -108,14 +109,14 @@ export function SiteHeader() {
         >
           <ul className="flex items-center gap-1">
             {NAV_LINKS.map((link) => (
-              <li key={t(link.labelKey)}>
+              <MotionListItem key={t(link.labelKey)}>
                 <Link
                   href={link.href}
                   className="rounded-md px-3 py-2 text-sm text-fog transition-colors hover:text-ink"
                 >
                   {t(link.labelKey)}
                 </Link>
-              </li>
+              </MotionListItem>
             ))}
           </ul>
         </nav>
@@ -161,7 +162,7 @@ export function SiteHeader() {
                     </div>
                     <ul className="p-1.5">
                       {USER_LINKS.map((link) => (
-                        <li key={link.href} role="none">
+                        <MotionListItem key={link.href} role="none">
                           <Link
                             role="menuitem"
                             href={link.href}
@@ -170,9 +171,9 @@ export function SiteHeader() {
                           >
                             {t(link.labelKey)}
                           </Link>
-                        </li>
+                        </MotionListItem>
                       ))}
-                      <li role="none">
+                      <MotionListItem key="dash.extensions" role="none">
                         <Link
                           role="menuitem"
                           href="/dashboard/extensions"
@@ -181,7 +182,7 @@ export function SiteHeader() {
                         >
                           {t("dash.extensions")}
                         </Link>
-                      </li>
+                      </MotionListItem>
                     </ul>
                     <div className="border-t border-line p-1.5">
                       <button
@@ -230,7 +231,7 @@ export function SiteHeader() {
         <Container className="py-4">
           <ul className="flex flex-col">
             {NAV_LINKS.map((link, index) => (
-              <li key={t(link.labelKey)}>
+              <MotionListItem key={t(link.labelKey)}>
                 <Link
                   ref={index === 0 ? firstMobileLink : undefined}
                   href={link.href}
@@ -239,7 +240,7 @@ export function SiteHeader() {
                 >
                   {t(link.labelKey)}
                 </Link>
-              </li>
+              </MotionListItem>
             ))}
           </ul>
           <div className="mt-4 flex items-center justify-between rounded-lg border border-line px-3 py-2">

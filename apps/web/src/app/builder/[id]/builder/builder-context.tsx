@@ -154,6 +154,8 @@ export interface BuilderContextValue {
     redo: () => void;
     canUndo: boolean;
     canRedo: boolean;
+    /** Adopt a server-side model revision (e.g. after legacy workspace migration). */
+    setServerRevision: (revision: number) => void;
     // Blockly ↔ Canonical IR sync
     syncBlocklyToCanonical: (screenId: string, blocklyWorkspace: Record<string, unknown>) => Promise<AdapterResult<ProjectModel> | null>;
     syncCanonicalToBlockly: (screenId: string) => Promise<AdapterResult<BlocklyWorkspaceSerialization> | null>;

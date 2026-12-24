@@ -6,6 +6,8 @@ import { getDef } from "@/lib/project-model/registry";
 import { CANVAS_ICON_PATHS } from "@/lib/project-model/icon-paths";
 import { locateComponent } from "@/lib/project-model/ops";
 import { useBuilder } from "./builder-context";
+import { renderBatch1Design } from "./batch1-design";
+import { renderBatch2Design } from "./batch2-design";
 import type { ProjectModelComponent, PropsMap } from "@/types/project";
 
 /**
@@ -329,6 +331,39 @@ export function ComponentNode({
 
   if (!def) {
     return <div {...handlers} style={interactive}><UnknownComponent node={node} /></div>;
+  }
+
+  const batch1 = renderBatch1Design({
+    type: node.type,
+    props,
+    styles,
+    children: children.map((child) => (
+      <ComponentNode key={child.id} node={child} screenId={screenId} parentId={node.id} parentAxis="v" />
+    )),
+    dropLine: isContainer ? <DropLine containerId={node.id} screenId={screenId} /> : null,
+    emptyLabel: def.label,
+  });
+  if (batch1 !== null) {
+    return (
+      <div
+        {...handlers}
+        style={{
+          ...interactive,
+          ...(isContainer ? { display: "flex", flexDirection: "column", minWidth: 0 } : {}),
+        }}
+      >
+        {batch1}
+      </div>
+    );
+  }
+
+  const batch2 = renderBatch2Design({ type: node.type, props, styles });
+  if (batch2 !== null) {
+    return (
+      <div {...handlers} style={{ ...interactive, display: "flex", flexDirection: "column", minWidth: 0 }}>
+        {batch2}
+      </div>
+    );
   }
 
   switch (node.type) {
@@ -696,7 +731,7 @@ export function ComponentNode({
           }}
         >
           <span style={{ fontSize: 11, color: "#8a91a3", fontFamily: "monospace" }}>
-            canvas · touch {typeof props.lastX === "number" ? `(${props.lastX}, ${props.lastY})` : ""}
+            canvas · pen {typeof props.strokeWidth === "number" ? props.strokeWidth : 2}px · touch {typeof props.lastX === "number" ? `(${props.lastX}, ${props.lastY})` : ""}
           </span>
         </div>
       );

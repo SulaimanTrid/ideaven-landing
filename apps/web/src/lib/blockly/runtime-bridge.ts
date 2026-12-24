@@ -20,8 +20,10 @@ export type Op =
   | "setScore"
   | "changeScore"
   | "setVar"
+  | "setProperty"
   | "onClick"
   | "onKey"
+  | "onEvent"
   | "setPosition3"
   | "setRotation3"
   | "setScale3"
@@ -70,7 +72,7 @@ export type Op =
 
 const OPS: ReadonlySet<string> = new Set<Op>([
   "setText", "navigate", "move", "setPosition", "setVisible",
-  "setScore", "changeScore", "setVar", "onClick", "onKey",
+  "setScore", "changeScore", "setVar", "setProperty", "onClick", "onKey", "onEvent",
   "setPosition3", "setRotation3", "setScale3",
   "setRotation", "setSize", "setColor", "setVisible3", "setColor3",
   "move3", "setCameraPosition", "setCameraFov",
@@ -111,6 +113,12 @@ const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 const KEY_RE = /^[A-Za-z0-9_.-]{1,64}$/;
 const URL_RE = /^https?:\/\/[^\s]{1,2048}$/i;
 const PLAYER_CMDS: ReadonlySet<string> = new Set(["play", "pause", "stop", "seek", "volume", "mute"]);
+/** App runtime events accepted by the generic onEvent block. */
+export const APP_EVENTS: ReadonlySet<string> = new Set([
+  "initialize", "click", "change", "enter", "itemClick", "timer", "location", "shake",
+  "touch", "refresh", "close", "tabChange", "pageChange", "toggle", "load", "done",
+  "play", "pause", "ended", "error", "collide",
+]);
 
 function clampNum(v: unknown, lo: number, hi: number): number | null {
   if (typeof v !== "number" || !Number.isFinite(v)) return null;
@@ -145,6 +153,14 @@ export function validateCommand(raw: unknown, session: string): ValidationResult
       if (typeof a.text !== "string" || a.text.length > 20000) return { ok: false, error: "bad text" };
       if (!needId()) return { ok: false, error: "bad id" };
       break;
+    case "setProperty": { 
+      if (!needId()) return { ok: false, error: "bad id" };
+      if (typeof a.property !== "string" || a.property.length === 0 || a.property.length > 64 || !KEY_RE.test(a.property))
+        return { ok: false, error: "bad property" };
+      if (typeof a.value !== "string" && typeof a.value !== "number" && typeof a.value !== "boolean")
+        return { ok: false, error: "bad value" };
+      break;
+    }
     case "navigate":
       if (typeof a.screen !== "string" || a.screen.length > 64) return { ok: false, error: "bad screen" };
       break;
@@ -177,6 +193,14 @@ export function validateCommand(raw: unknown, session: string): ValidationResult
       if (m.op === "onClick" && !needId()) return { ok: false, error: "bad id" };
       if (m.op === "onKey" && (typeof a.key !== "string" || a.key.length > 16))
         return { ok: false, error: "bad key" };
+      break;
+    case "onEvent":
+      if (typeof a.handlerId !== "string" || !ID_RE.test(a.handlerId))
+        return { ok: false, error: "bad handlerId" };
+      if (typeof a.id !== "string" || (a.id !== "" && !ID_RE.test(a.id)))
+        return { ok: false, error: "bad id" };
+      if (typeof a.event !== "string" || !APP_EVENTS.has(a.event))
+        return { ok: false, error: "bad event" };
       break;
     case "setPosition3":
       if (!needId()) return { ok: false, error: "bad id" };
@@ -335,6 +359,11 @@ export function applyCommand(
       const p = props(a.id);
       if (p) p.text = String(a.text).slice(0, 20000);
       return true;
+    }
+    case "setProperty": {
+      const p = props(a.id);
+      if (p) p[a.property as string] = a.value as string | number | boolean;
+      return false;
     }
     case "navigate": {
       if (runtime && typeof a.screen === "string") {
@@ -575,6 +604,7 @@ export function applyCommand(
       return false;
     case "onClick":
     case "onKey":
+    case "onEvent":
       // Event registration is handled by the caller (parent drives the invoke).
       return false;
     default:

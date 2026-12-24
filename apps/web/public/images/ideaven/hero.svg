@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" role="img" aria-label="Ilustrasi ruang kerja kreatif IDEAVEN">
+  <defs>
+    <pattern id="hero-dots" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#1F47C6" opacity=".14"/></pattern>
+    <clipPath id="hero-clip"><rect x="116" y="78" width="760" height="480" rx="34"/></clipPath>
+    <clipPath id="hero-game"><rect x="650" y="120" width="160" height="140" rx="24"/></clipPath>
+    <clipPath id="hero-code"><rect x="420" y="118" width="180" height="140" rx="20"/></clipPath>
+  </defs>
+  <!-- soft shadow -->
+  <rect x="116" y="92" width="760" height="480" rx="34" fill="#1F47C6" opacity=".08"/>
+  <!-- outer pills -->
+  <g>
+    <rect x="28" y="116" width="128" height="48" rx="24" fill="#FFFFFF" stroke="#DCE6FF" stroke-width="3"/>
+    <circle cx="56" cy="140" r="8" fill="#1F47C6"/>
+    <circle cx="80" cy="140" r="8" fill="#93B2F5"/>
+    <circle cx="104" cy="140" r="8" fill="#4E74DE"/>
+    <rect x="810" y="486" width="128" height="48" rx="24" fill="#FFFFFF" stroke="#DCE6FF" stroke-width="3"/>
+    <circle cx="838" cy="510" r="8" fill="#93B2F5"/>
+    <rect x="856" y="504" width="58" height="12" rx="6" fill="#CBDDFC"/>
+  </g>
+  <!-- main canvas -->
+  <rect x="116" y="78" width="760" height="480" rx="34" fill="#FFFFFF" stroke="#DCE6FF" stroke-width="3"/>
+  <g clip-path="url(#hero-clip)">
+    <rect x="116" y="78" width="760" height="480" fill="url(#hero-dots)"/>
+    <circle cx="790" cy="130" r="110" fill="#CBDDFC" opacity=".45"/>
+    <circle cx="190" cy="500" r="100" fill="#EFF3FF" opacity=".55"/>
+    <!-- left blocks -->
+    <g>
+      <rect x="164" y="138" width="222" height="58" rx="15" fill="#1F47C6"/>
+      <circle cx="192" cy="167" r="10" fill="#FFFFFF" opacity=".92"/>
+      <rect x="216" y="161" width="110" height="12" rx="6" fill="#FFFFFF" opacity=".85"/>
+      <path d="M386 157c15 0 15 20 0 20" fill="#1F47C6"/>
+    </g>
+    <g>
+      <rect x="194" y="220" width="222" height="58" rx="15" fill="#93B2F5"/>
+      <circle cx="222" cy="249" r="10" fill="#FFFFFF" opacity=".92"/>
+      <rect x="246" y="243" width="86" height="12" rx="6" fill="#FFFFFF" opacity=".85"/>
+      <path d="M416 239c15 0 15 20 0 20" fill="#93B2F5"/>
+    </g>
+    <g>
+      <rect x="164" y="302" width="222" height="58" rx="15" fill="#4E74DE"/>
+      <circle cx="192" cy="331" r="10" fill="#FFFFFF" opacity=".92"/>
+      <rect x="216" y="325" width="126" height="12" rx="6" fill="#FFFFFF" opacity=".85"/>
+      <path d="M386 321c15 0 15 20 0 20" fill="#4E74DE"/>
+    </g>
+    <!-- dashed links to code -->
+    <path d="M410 186 C 448 186, 448 186, 482 206" fill="none" stroke="#BCCFFA" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 11"/>
+    <path d="M440 249 C 470 249, 462 236, 482 232" fill="none" stroke="#BCCFFA" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 11"/>
+    <path d="M470 360 C 520 360, 520 330, 530 320" fill="none" stroke="#BCCFFA" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 11"/>
+    <path d="M418 331 C 452 331, 462 300, 520 282" fill="none" stroke="#BCCFFA" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 11"/>
+    <!-- code card -->
+    <rect x="420" y="118" width="180" height="140" rx="20" fill="#1C1F26"/>
+    <g clip-path="url(#hero-code)">
+      <path d="M478 160l-24 28 24 28M542 160l24 28-24 28" fill="none" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="510" y="200" width="7" height="30" rx="3.5" fill="#93B2F5"/>
+      <rect x="442" y="136" width="34" height="8" rx="4" fill="#7EA6F2"/>
+      <rect x="544" y="234" width="36" height="8" rx="4" fill="#7EA6F2"/>
+    </g>
+    <!-- AI core -->
+    <circle cx="530" cy="366" r="64" fill="none" stroke="#BCCFFA" stroke-width="4" stroke-dasharray="3 12" stroke-linecap="round"/>
+    <circle cx="530" cy="366" r="46" fill="#1F47C6"/>
+    <path d="M530 336c5 19 10 24 30 30-20 5-25 10-30 30-5-20-10-25-30-30 20-6 25-11 30-30z" fill="#FFFFFF"/>
+    <circle cx="570" cy="330" r="6" fill="#93B2F5"/>
+    <!-- link to game -->
+    <path d="M598 372 C 640 372, 636 300, 670 262" fill="none" stroke="#BCCFFA" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 11"/>
+    <!-- game tile 2D -->
+    <rect x="650" y="120" width="160" height="140" rx="24" fill="#EFF3FF" stroke="#CBDDFC" stroke-width="3"/>
+    <g clip-path="url(#hero-game)">
+      <rect x="650" y="228" width="160" height="12" rx="6" fill="#1F47C6"/>
+      <rect x="680" y="164" width="44" height="44" rx="12" fill="#93B2F5"/>
+      <circle cx="694" cy="182" r="4.5" fill="#1C1F26"/>
+      <circle cx="710" cy="182" r="4.5" fill="#1C1F26"/>
+      <rect x="760" y="146" width="14" height="14" rx="4" fill="#4E74DE" transform="rotate(45 767 153)"/>
+      <path d="M750 196c8-6 16-6 24 0" fill="none" stroke="#BCCFFA" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <!-- 3D cube -->
+    <g>
+      <polygon points="700,392 752,364 804,392 752,420" fill="#BCCFFA"/>
+      <polygon points="700,392 752,420 752,476 700,448" fill="#1F47C6"/>
+      <polygon points="804,392 752,420 752,476 804,448" fill="#1737A8"/>
+      <polygon points="770,318 802,300 834,318 802,336" fill="#DCE6FF"/>
+      <polygon points="770,318 802,336 802,372 770,354" fill="#93B2F5"/>
+      <polygon points="834,318 802,336 802,372 834,354" fill="#5B85EC"/>
+    </g>
+    <!-- plus marks -->
+    <path d="M760 92h22M771 81v22" stroke="#1F47C6" stroke-width="4.5" stroke-linecap="round" opacity=".45"/>
+    <path d="M148 470h20M158 460v20" stroke="#93B2F5" stroke-width="4.5" stroke-linecap="round" opacity=".9"/>
+  </g>
+</svg>

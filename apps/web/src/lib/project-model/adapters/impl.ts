@@ -98,13 +98,14 @@ export class BlocklyAdapterImpl implements BlocklyAdapter {
     const hasEventBlock = Object.values(workspace.blocks).some(
       (block: BlocklyBlockData) => block.type === "ideaven_on_start" || 
                  block.type === "ideaven_on_click" || 
-                 block.type === "ideaven_on_key"
+                 block.type === "ideaven_on_key" ||
+                 block.type === "ideaven_on_event"
     );
     if (!hasEventBlock) {
       diagnostics.push({
         severity: "warning",
         code: "NO_EVENT_HANDLER",
-        message: "Workspace has no event handler blocks (on start, on click, on key)",
+        message: "Workspace has no event handler blocks (on start, on click, on key, on event)",
       });
     }
 

@@ -422,6 +422,7 @@ func (s *Service) UpdateModel(ctx context.Context, ownerID, id string, model *Mo
 			)
 	}
 
+	StripModelSecrets(model)
 	if err := ValidateModel(model); err != nil {
 		return nil, err
 	}
@@ -471,23 +472,23 @@ func (s *Service) Delete(ctx context.Context, ownerID, id string) error {
 // It loads the stored Blockly workspace (if any), converts it to canonical
 // logic for the start screen, and updates the model. Safe to call multiple
 // times — if the model already has logic, it does nothing.
-func (s *Service) MigrateWorkspace(ctx context.Context, ownerID, id string) error {
+func (s *Service) MigrateWorkspace(ctx context.Context, ownerID, id string) (int, error) {
 	if err := validateID(id); err != nil {
-		return err
+		return 0, err
 	}
 
 	found, err := s.store.FindForOwner(ctx, ownerID, id)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
-			return notFound()
+			return 0, notFound()
 		}
-		return fmt.Errorf("project: migrate workspace: find: %w", err)
+		return 0, fmt.Errorf("project: migrate workspace: find: %w", err)
 	}
 
 	// Check if model already has logic (already migrated)
 	var model Model
 	if err := json.Unmarshal(found.Model, &model); err != nil {
-		return fmt.Errorf("project: migrate workspace: decode model: %w", err)
+		return 0, fmt.Errorf("project: migrate workspace: decode model: %w", err)
 	}
 
 	// Check if any screen has logic
@@ -499,16 +500,16 @@ func (s *Service) MigrateWorkspace(ctx context.Context, ownerID, id string) erro
 		}
 	}
 	if hasLogic {
-		return nil // Already migrated
+		return model.Revision, nil // Already migrated
 	}
 
 	// Get legacy workspace
 	workspace, err := s.store.GetLegacyWorkspace(ctx, ownerID, id)
 	if err != nil {
-		return fmt.Errorf("project: migrate workspace: get legacy: %w", err)
+		return 0, fmt.Errorf("project: migrate workspace: get legacy: %w", err)
 	}
 	if len(workspace) == 0 {
-		return nil // No legacy workspace to migrate
+		return model.Revision, nil // No legacy workspace to migrate
 	}
 
 	// Convert Blockly workspace to canonical logic for ALL screens
@@ -534,7 +535,7 @@ func (s *Service) MigrateWorkspace(ctx context.Context, ownerID, id string) erro
 
 	modelJSON, err := json.Marshal(model)
 	if err != nil {
-		return fmt.Errorf("project: migrate workspace: marshal: %w", err)
+		return 0, fmt.Errorf("project: migrate workspace: marshal: %w", err)
 	}
 
 	// Use a transaction to ensure atomicity of model update and version recording
@@ -564,10 +565,10 @@ func (s *Service) MigrateWorkspace(ctx context.Context, ownerID, id string) erro
 		return nil
 	})
 	if err != nil {
-		return err
+		return 0, err
 	}
 
-	return nil
+	return model.Revision, nil
 }
 
 func convertBlocklyWorkspaceToLogic(workspace []byte, model Model, screenID string) (*Logic, []ConversionDiagnostic) {
@@ -591,7 +592,7 @@ func convertBlocklyWorkspaceToLogic(workspace []byte, model Model, screenID stri
 	// Collect top-level event blocks
 	var topLevelBlocks []BlocklyBlockData
 	for _, block := range ws.Blocks {
-		if block != nil && (block.Type == "ideaven_on_start" || block.Type == "ideaven_on_click" || block.Type == "ideaven_on_key") {
+		if block != nil && isBlocklyEventBlockType(block.Type) {
 			topLevelBlocks = append(topLevelBlocks, *block)
 		}
 	}
@@ -611,7 +612,7 @@ func convertBlocklyWorkspaceToLogic(workspace []byte, model Model, screenID stri
 		if block == nil {
 			continue
 		}
-		isEventHandler := block.Type == "ideaven_on_start" || block.Type == "ideaven_on_click" || block.Type == "ideaven_on_key"
+		isEventHandler := isBlocklyEventBlockType(block.Type)
 		hasParent := false
 		for _, b := range ws.Blocks {
 			if b != nil && b.Next != nil && b.Next.Block != nil && b.Next.Block.ID == block.ID {
@@ -692,7 +693,7 @@ func convertBlocklyWorkspaceToScreenLogic(workspace []byte, model Model) (map[st
 	// Collect top-level event blocks
 	var topLevelBlocks []BlocklyBlockData
 	for _, block := range ws.Blocks {
-		if block != nil && (block.Type == "ideaven_on_start" || block.Type == "ideaven_on_click" || block.Type == "ideaven_on_key") {
+		if block != nil && isBlocklyEventBlockType(block.Type) {
 			topLevelBlocks = append(topLevelBlocks, *block)
 		}
 	}
@@ -723,7 +724,7 @@ func convertBlocklyWorkspaceToScreenLogic(workspace []byte, model Model) (map[st
 		if block == nil {
 			continue
 		}
-		isEventHandler := block.Type == "ideaven_on_start" || block.Type == "ideaven_on_click" || block.Type == "ideaven_on_key"
+		isEventHandler := isBlocklyEventBlockType(block.Type)
 		hasParent := false
 		for _, b := range ws.Blocks {
 			if b != nil && b.Next != nil && b.Next.Block != nil && b.Next.Block.ID == block.ID {
@@ -865,6 +866,7 @@ var blocklyToCanonical = map[string]struct {
 	"ideaven_on_start":       {"on-start", "statement"},
 	"ideaven_on_click":       {"on-click", "statement"},
 	"ideaven_on_key":         {"on-key", "statement"},
+	"ideaven_on_event":       {"on-event", "statement"},
 	"ideaven_set_text":       {"set-property", "statement"},
 	"ideaven_navigate":       {"navigate", "statement"},
 	"ideaven_change_score":   {"change-variable", "statement"},
@@ -1151,6 +1153,17 @@ var blocklyFieldMap = map[string]map[string]struct {
 	},
 }
 
+// isBlocklyEventBlockType reports whether a Blockly block type is a top-level
+// event handler block.
+func isBlocklyEventBlockType(blockType string) bool {
+	switch blockType {
+	case "ideaven_on_start", "ideaven_on_click", "ideaven_on_key", "ideaven_on_event":
+		return true
+	default:
+		return false
+	}
+}
+
 func convertEventBlockToHandler(eventBlock BlocklyBlockData, allBlocks map[string]*BlocklyBlockData, diagnostics *[]ConversionDiagnostic, unsupportedBlocks *[]struct{BlocklyBlockID, Type, Reason string}) *EventHandler {
 	var componentID *string
 	var event string
@@ -1167,6 +1180,15 @@ func convertEventBlockToHandler(eventBlock BlocklyBlockData, allBlocks map[strin
 	case "ideaven_on_key":
 		key := extractFieldValue(eventBlock.Fields, "KEY")
 		event = "key-" + key
+	case "ideaven_on_event":
+		event = strings.TrimSpace(extractFieldValue(eventBlock.Fields, "EVENT"))
+		if event == "" {
+			return nil
+		}
+		comp := strings.TrimSpace(extractFieldValue(eventBlock.Fields, "COMPONENT"))
+		if comp != "" && event != "initialize" {
+			componentID = &comp
+		}
 	default:
 		return nil
 	}
