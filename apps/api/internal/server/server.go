@@ -134,6 +134,7 @@ func New(cfg config.Config, db *sql.DB) http.Handler {
 	// IDs never travel as a trust signal.
 	projectService := project.NewService(db, slog.Default())
 	projectService.SetAssetMediaSource(asset.NewStore(db))
+	projectService.Set3DEnabled(cfg.Feature3DEnabled)
 
 	// Build artifact store for Android builds
 	buildArtifactStore := project.NewBuildArtifactStore(db, "")

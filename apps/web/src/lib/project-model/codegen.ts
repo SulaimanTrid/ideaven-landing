@@ -97,6 +97,12 @@ function emitStatement(
       );
       return;
     }
+    case "set-velocity":
+      push(
+        `${pad}api.setVelocity(${JSON.stringify(str(block.inputs?.componentId))}, ${emitExpression(push, model, block.slots?.vx)}, ${emitExpression(push, model, block.slots?.vy)});`,
+        { blockId: block.id },
+      );
+      return;
     case "set-variable":
       push(
         `${pad}api.setVariable(${JSON.stringify(str(block.inputs?.name))}, ${emitExpression(push, model, block.slots?.value)});`,
@@ -375,6 +381,10 @@ function emitExpression(
       return `api.equals(${emitExpression(push, model, block.slots?.a)}, ${emitExpression(push, model, block.slots?.b)})`;
     case "add":
       return `(Number(${emitExpression(push, model, block.slots?.a)}) + Number(${emitExpression(push, model, block.slots?.b)}))`;
+    case "multiply":
+      return `(Number(${emitExpression(push, model, block.slots?.a)}) * Number(${emitExpression(push, model, block.slots?.b)}))`;
+    case "greater-than":
+      return `(Number(${emitExpression(push, model, block.slots?.a)}) > Number(${emitExpression(push, model, block.slots?.b)}))`;
     case "tinydb-get":
       return `api.getValue(${JSON.stringify(str(block.inputs?.key))})`;
     case "file-get-text":

@@ -84,6 +84,10 @@ type Config struct {
 	// number and verify it by SMS. SMS verification is deferred for launch;
 	// keep the OTP/SMS foundation intact and re-enable via this flag.
 	PhoneVerificationEnabled bool
+	// Feature3DEnabled is the developer-only opt-in for the 3D Game Engine.
+	// The default is false in every environment: new 3D projects are refused
+	// until IDEAVEN_3D_ENABLED=true is set explicitly for internal testing.
+	Feature3DEnabled bool
 }
 
 // OAuthConfig holds per-provider OAuth2 client credentials. The redirect base
@@ -163,6 +167,11 @@ func Load() (Config, error) {
 		return Config{}, errors.New("config: API_DEV_ADMIN cannot be enabled in staging or production")
 	}
 
+	feature3DEnabled, err := strconv.ParseBool(envOr("IDEAVEN_3D_ENABLED", "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("config: IDEAVEN_3D_ENABLED must be true or false: %w", err)
+	}
+
 	trustedProxies, err := parseTrustedProxies(envOr("API_TRUSTED_PROXIES", ""))
 	if err != nil {
 		return Config{}, err
@@ -187,6 +196,13 @@ func Load() (Config, error) {
 				return Config{}, fmt.Errorf("config: API_ALLOWED_ORIGINS: %w", err)
 			}
 		}
+	}
+	if !strict {
+		// Local development convenience: http://localhost:3000 and
+		// http://127.0.0.1:3000 are the same local app, and browsers send
+		// whichever host the user opened. Accept both loopback spellings so a
+		// dev server bound to 127.0.0.1 does not fail every write with 403.
+		allowed = expandLoopbackOrigins(allowed)
 	}
 
 	databaseURL := envOr("DATABASE_URL", "postgres://ideaven:ideaven@127.0.0.1:5432/ideaven?sslmode=disable")
@@ -264,7 +280,53 @@ func Load() (Config, error) {
 		YandexTranslateAPIKey:    strings.TrimSpace(os.Getenv("YANDEX_TRANSLATE_API_KEY")),
 		YandexTranslateFolderID:  strings.TrimSpace(os.Getenv("YANDEX_TRANSLATE_FOLDER_ID")),
 		PhoneVerificationEnabled: phoneVerificationEnabled,
+		Feature3DEnabled:         feature3DEnabled,
 	}, nil
+}
+
+// expandLoopbackOrigins returns origins plus the loopback alias of each local
+// http(s) origin (localhost <-> 127.0.0.1), keeping order and dropping
+// duplicates. Non-loopback origins pass through unchanged.
+func expandLoopbackOrigins(origins []string) []string {
+	seen := make(map[string]bool, len(origins)*2)
+	expanded := make([]string, 0, len(origins)*2)
+	add := func(origin string) {
+		if origin == "" || seen[origin] {
+			return
+		}
+		seen[origin] = true
+		expanded = append(expanded, origin)
+	}
+	for _, origin := range origins {
+		add(origin)
+		parsed, err := url.Parse(origin)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+			continue
+		}
+		host := strings.ToLower(parsed.Hostname())
+		port := parsed.Port()
+		switch host {
+		case "localhost":
+			alias := "http://127.0.0.1"
+			if parsed.Scheme == "https" {
+				alias = "https://127.0.0.1"
+			}
+			if port != "" {
+				alias += ":" + port
+			}
+			add(alias)
+		case "127.0.0.1":
+			alias := "http://localhost"
+			if parsed.Scheme == "https" {
+				alias = "https://localhost"
+			}
+			if port != "" {
+				alias += ":" + port
+			}
+			add(alias)
+		}
+	}
+	return expanded
 }
 
 // loadSessionSecret resolves SESSION_SECRET (hex). In development a missing

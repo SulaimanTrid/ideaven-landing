@@ -327,7 +327,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   font-weight: 600 !important;
   letter-spacing: 0 !important;
   text-transform: none !important;
-  color: #1c1f26 !important;
+  color: var(--color-ink) !important;
 }
 .ik-panel-head-icon {
   display: inline-flex;
@@ -1123,7 +1123,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   border-top: 1px solid rgb(28 31 38 / 0.07);
   font-size: 10.5px;
   line-height: 1.45;
-  color: #8a8f99;
+  color: #6b7280;
 }
 .ik-kpal-hint kbd {
   padding: 0 3px;
@@ -1159,3 +1159,130 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   cursor: pointer;
   box-shadow: 0 8px 20px -10px rgb(31 71 198 / 0.6);
 }
+
+/* ---------- Editor typography pass (UX polish) -------------------------------
+ * One step larger without flattening the hierarchy: body copy 14–15px,
+ * labels and panel descriptions 13–14px, properties and controls 14px.
+ * Scoped to the editor chrome so the landing page is untouched. */
+.ideaven-builder { font-size: 14px; }
+.ideaven-builder .ik-panel-head h3 { font-size: 13px !important; }
+.ideaven-builder .ik-panel-head-icon { width: 1.9rem; height: 1.9rem; font-size: 13px; }
+.ideaven-builder .ik-mode-switch button { font-size: 13px; padding: 0 1.05rem; }
+.ideaven-builder .ik-menubar { font-size: 14px; }
+.ideaven-builder .ik-project-name { font-size: 13.5px; }
+.ideaven-builder .ik-screen-tab { font-size: 13px; }
+.ideaven-builder .ik-screen-action { font-size: 12.5px; }
+.ideaven-builder .ik-palette [data-palette-add] > span:last-child { font-size: 14px !important; line-height: 1.3 !important; }
+.ideaven-builder .ik-palette section > button[data-category-toggle] span:first-child > span:first-child { font-size: 12px; }
+.ideaven-builder .ik-palette input::placeholder { font-size: 13px; }
+.ideaven-builder .ik-kpal-item { font-size: 14px; line-height: 1.3; }
+.ideaven-builder .ik-kpal-note { font-size: 12.5px; line-height: 1.5; }
+.ideaven-builder .ik-kpal-count,
+.ideaven-builder .ik-kpal-empty { font-size: 13px; }
+.ideaven-builder .ik-kpal-hint { font-size: 12px; }
+.ideaven-builder .ik-props { gap: 0.75rem !important; padding: 0.85rem !important; }
+.ideaven-builder .ik-props > section > button span:first-child > span:first-child { font-size: 13px !important; }
+.ideaven-builder .ik-props label > span,
+.ideaven-builder .ik-props label > span.text-\[12px\] { font-size: 13.5px !important; line-height: 1.4; }
+.ideaven-builder .ik-props input:not([type="checkbox"]):not([type="radio"]),
+.ideaven-builder .ik-props select,
+.ideaven-builder .ik-props textarea { font-size: 14px !important; }
+.ideaven-builder .ik-props input:not([type="checkbox"]):not([type="radio"]),
+.ideaven-builder .ik-props select { height: 2.35rem !important; }
+.ideaven-builder .ik-props p,
+.ideaven-builder aside p { font-size: 13.5px; line-height: 1.5; }
+.ideaven-builder .ik-props button { font-size: 13px; }
+.ideaven-builder textarea::placeholder,
+.ideaven-builder input::placeholder { font-size: 13.5px; }
+.scratch-shell .scratch-card p { font-size: 13px; line-height: 1.55; }
+.scratch-shell .scratch-card h3 { font-size: 14px; }
+.scratch-shell .scratch-chip { font-size: 12px; }
+.scratch-shell .scratch-stage-hint { font-size: 12px; }
+@media (max-width: 640px) {
+  .ideaven-builder .ik-panel-head h3 { font-size: 12.5px !important; }
+  .ideaven-builder .ik-props label > span { font-size: 13px !important; }
+}
+
+/* ---------- Logic Graph node + preview colors (theme-aware) -----------------
+ * Ports/nodes live on both light and dark surfaces. Header text and preview
+ * output text use tokens that keep WCAG AA contrast in both themes instead of
+ * the fixed dark-surface pastel utilities. */
+.lg-head-event { background: rgb(31 71 198 / 0.12); color: #1737a8; }
+.lg-head-action { background: rgb(18 131 98 / 0.12); color: #0b6247; }
+.lg-head-condition { background: rgb(161 92 7 / 0.12); color: #7a4505; }
+.lg-head-value { background: rgb(28 111 156 / 0.12); color: #14587d; }
+.lg-out { color: #0b6247; }
+.lg-cond { color: #7a4505; }
+[data-theme="dark"] .lg-head-event { background: rgb(78 116 222 / 0.22); color: #a9bcff; }
+[data-theme="dark"] .lg-head-action { background: rgb(52 211 153 / 0.16); color: #6ee7b7; }
+[data-theme="dark"] .lg-head-condition { background: rgb(251 191 36 / 0.16); color: #fcd34d; }
+[data-theme="dark"] .lg-head-value { background: rgb(56 189 248 / 0.16); color: #7dd3fc; }
+[data-theme="dark"] .lg-out { color: #6ee7b7; }
+[data-theme="dark"] .lg-cond { color: #fcd34d; }
+
+/* Mobile menubar: keep all actions reachable by horizontal swipe instead of
+ * pushing the whole builder page wider than the viewport. */
+@media (max-width: 767px) {
+  .ik-menubar { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 0 0.6rem; }
+  .ik-menubar::-webkit-scrollbar { display: none; }
+  .ik-menubar-actions { margin-left: auto; }
+}
+
+/* Dark theme: Logic Graph toolbar reuses the Kodular icon button, which has a
+ * fixed light-surface color. Keep it readable on dark surfaces. */
+[data-theme="dark"] .ik-mb-icon { color: var(--color-fog); }
+[data-theme="dark"] .ik-mb-icon:hover:not(:disabled) { background: var(--color-surface-strong); color: #a9bcff; }
+[data-theme="dark"] .ik-mb-icon[data-active="true"] { background: rgb(78 116 222 / 0.24); color: #b9c8ff; }
+
+/* ==========================================================================
+ * Dark mode remediation (Phase 2): Kodular builder chrome + 2D studio.
+ * Light mode is untouched; only [data-theme="dark"] overrides the hard-coded
+ * warm-white surfaces/text that were left from the original light design.
+ * ========================================================================== */
+[data-theme="dark"] .ik-menubar,
+[data-theme="dark"] .ik-projectbar,
+[data-theme="dark"] .ik-palette,
+[data-theme="dark"] .ik-palette-panel,
+[data-theme="dark"] .ik-components-panel,
+[data-theme="dark"] .ik-props,
+[data-theme="dark"] .ik-viewer-bar,
+[data-theme="dark"] .ik-kpal,
+[data-theme="dark"] .ik-kpal-body,
+[data-theme="dark"] .ik-kpal-items,
+[data-theme="dark"] .ik-kpal-search {
+  background: var(--color-panel);
+  color: var(--color-ink);
+  border-color: var(--color-line);
+}
+[data-theme="dark"] .ik-menubar { background: var(--color-panel); }
+[data-theme="dark"] .ik-projectbar { background: var(--color-panel); }
+[data-theme="dark"] .ik-panel-head,
+[data-theme="dark"] .ik-panel-head-tools { background: var(--color-surface); color: var(--color-ink); }
+[data-theme="dark"] .ik-mb-icon { color: var(--color-fog); }
+[data-theme="dark"] .ik-mb-icon:hover:not(:disabled) { background: var(--color-surface-strong); color: var(--color-soft-blue); }
+[data-theme="dark"] .ik-mb-icon[data-active="true"] { background: rgb(78 116 222 / 0.24); color: #b9c8ff; }
+[data-theme="dark"] .ik-kpal-hint { color: var(--color-mist); }
+[data-theme="dark"] .ik-kpal-item-label,
+[data-theme="dark"] .ik-kpal-group-title,
+[data-theme="dark"] .ik-kpal-empty,
+[data-theme="dark"] .ik-kpal-note { color: var(--color-ink); }
+[data-theme="dark"] .ik-kpal-item { background: var(--color-card); color: var(--color-ink); border-color: var(--color-line); }
+[data-theme="dark"] .ik-kpal-search { background: var(--color-card); color: var(--color-ink); }
+[data-theme="dark"] .ik-screen-tab { color: var(--color-fog); }
+[data-theme="dark"] .ik-screen-tab-active { color: var(--color-ink); background: var(--color-surface-strong); }
+[data-theme="dark"] .ik-project-name { color: var(--color-ink); }
+[data-theme="dark"] .ik-mb-sep { background: var(--color-line); }
+[data-theme="dark"] .ik-mb-save[data-state="dirty"] { color: #d9a441; }
+[data-theme="dark"] .ik-mb-save[data-state="error"] { color: #e06b7a; }
+
+/* 2D studio (Scratch) dark mode */
+[data-theme="dark"] .scratch-shell,
+[data-theme="dark"] .scratch-shell .blocklySvg,
+[data-theme="dark"] .scratch-shell .blocklyToolboxDiv {
+  background: var(--color-panel);
+  color: var(--color-ink);
+}
+[data-theme="dark"] .scratch-shell .scratch-embed > div > div:first-child { background: var(--color-surface); border-bottom-color: var(--color-line); }
+[data-theme="dark"] .scratch-shell .scratch-embed > div > div:first-child > div:first-child { background: var(--color-card); border-color: var(--color-line); }
+[data-theme="dark"] .scratch-shell .blocklyTreeLabel { color: var(--color-ink); }
+[data-theme="dark"] .scratch-topbar { background: var(--color-panel); color: var(--color-ink); }

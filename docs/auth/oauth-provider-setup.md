@@ -1,19 +1,34 @@
-# OAuth Provider Setup — Google, GitHub, GitLab
+# OAuth Provider Setup — Google, GitHub, GitLab, Discord, Facebook
 
 Backend Go mengelola seluruh alur OAuth. Frontend hanya memulai login
 (`/api/auth/oauth/{provider}/authorize`) dan menerima session cookie HttpOnly
 setelah callback. Client secret dan access token tidak pernah dikirim ke
 frontend.
 
-## Status
+## Status provider
 
-| Provider | Implementasi | Diuji mock/httptest | Diuji live |
-|----------|--------------|---------------------|------------|
-| Google | Selesai (PKCE + state) | Ya | Belum — credential belum ada |
-| GitHub | Selesai (PKCE + state) | Ya | Belum — credential belum ada |
-| GitLab | Selesai (PKCE + state) | Ya | Belum — credential belum ada |
-| Facebook (legacy) | Dipertahankan untuk akun lama | Ya (fetch profil) | Belum |
-| Discord (legacy) | Dipertahankan untuk akun lama | Ya (fetch profil) | Belum |
+| Provider | Implementasi | Siap untuk sign-in akun baru | Diuji mock/httptest | Diuji live |
+|----------|--------------|------------------------------|---------------------|------------|
+| Google | Selesai (PKCE + state) | Ya, bila credential lengkap | Ya | Belum — credential belum ada |
+| GitHub | Selesai (PKCE + state) | Ya, bila credential lengkap | Ya | Belum — credential belum ada |
+| GitLab | Selesai (PKCE + state) | Ya, bila credential lengkap | Ya | Belum — credential belum ada |
+| Discord | Selesai (PKCE + state) | Ya, bila credential lengkap (`verified=true`) | Ya (fetch profil) | Belum |
+| Facebook | Graph API `v27.0` | **Tidak** — Graph API email bukan bukti terverifikasi | Ya (fetch profil) | Belum |
+
+Aturan readiness di server (`service.go`):
+
+- `OAuthConfigured()` hanya `true` bila provider punya **pasangan** Client ID
+  + Client Secret lengkap **dan** `oauthProviderSignInReady(provider)` true.
+- `oauthProviderSignInReady` true untuk Google, GitHub, GitLab, Discord;
+  **false** untuk Facebook sampai Graph API memberi bukti email terverifikasi.
+- `GET /api/auth/oauth/providers` memakai `OAuthConfigured()` per provider,
+  jadi tombol UI dan flag selalu akurat. Credential saja tidak cukup untuk
+  mengaktifkan Facebook.
+- Facebook `v18.0` sudah kedaluwarsa. Dialog, token exchange, dan profil
+  memakai konstanta `facebookGraphAPIVersion = "v27.0"`.
+- Login Facebook untuk akun lama yang sudah tertaut tetap berjalan lewat
+  jalur legacy; pembuatan akun baru/penautan ditolak karena
+  `EmailVerified=false`.
 
 ## Callback URL yang harus didaftarkan
 
@@ -26,6 +41,16 @@ slash di akhir). Contoh produksi: `https://api.ideaven.biz.id`; contoh lokal:
 | Google | `{BASE}/api/auth/oauth/google/authorize` | `{BASE}/api/auth/oauth/google/callback` | `openid profile email` |
 | GitHub | `{BASE}/api/auth/oauth/github/authorize` | `{BASE}/api/auth/oauth/github/callback` | `read:user user:email` |
 | GitLab | `{BASE}/api/auth/oauth/gitlab/authorize` | `{BASE}/api/auth/oauth/gitlab/callback` | `read_user email profile` |
+| Discord | `{BASE}/api/auth/oauth/discord/authorize` | `{BASE}/api/auth/oauth/discord/callback` | `identify email` |
+| Facebook (legacy) | `{BASE}/api/auth/oauth/facebook/authorize` | `{BASE}/api/auth/oauth/facebook/callback` | `email public_profile` |
+
+Untuk pengujian lokal, daftarkan:
+
+- `http://localhost:8090/api/auth/oauth/google/callback`
+- `http://localhost:8090/api/auth/oauth/github/callback`
+- `http://localhost:8090/api/auth/oauth/gitlab/callback`
+- `http://localhost:8090/api/auth/oauth/discord/callback`
+- `http://localhost:8090/api/auth/oauth/facebook/callback`
 
 Catatan: callback adalah endpoint **Go API**, bukan URL frontend. Frontend
 hanya redirect ke authorize URL dan menerima redirect balik dari API.
@@ -33,20 +58,23 @@ hanya redirect ke authorize URL dan menerima redirect balik dari API.
 ## Environment variables (server-side saja)
 
 ```env
-API_OAUTH_REDIRECT_BASE=https://api.ideaven.example
+API_OAUTH_REDIRECT_BASE=http://localhost:8090
+APP_URL=http://localhost:3000
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
 GITLAB_CLIENT_ID=
 GITLAB_CLIENT_SECRET=
-APP_URL=https://ideaven.example
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=
+FACEBOOK_CLIENT_ID=
+FACEBOOK_CLIENT_SECRET=
 ```
 
-Opsional legacy: `FACEBOOK_CLIENT_ID/SECRET`, `DISCORD_CLIENT_ID/SECRET`.
-Provider hanya aktif bila client ID **dan** secret terisi; endpoint publik
-`GET /api/auth/oauth/providers` mengembalikan flag boolean, dan tombol di UI
-dinonaktifkan untuk provider yang belum dikonfigurasi.
+Isi credential hanya di file environment server (`.env` lokal atau secret
+manager produksi), **jangan** di Git, frontend, chat, atau log. File
+`.env.example` hanya berisi nama variabel kosong.
 
 ## Langkah pendaftaran provider
 
@@ -75,6 +103,21 @@ dinonaktifkan untuk provider yang belum dikonfigurasi.
 2. Redirect URI: `{BASE}/api/auth/oauth/gitlab/callback`.
 3. Scopes: `read_user`, `email`, `profile`; centang **Confidential**.
 4. Salin Application ID (`GITLAB_CLIENT_ID`) dan Secret (`GITLAB_CLIENT_SECRET`).
+
+### Discord (Developer Portal → OAuth2)
+
+1. Applications → pilih aplikasi → OAuth2.
+2. Redirects: tambahkan `{BASE}/api/auth/oauth/discord/callback`.
+3. Salin Client ID dan Client Secret ke `DISCORD_CLIENT_ID` /
+   `DISCORD_CLIENT_SECRET`.
+4. Backend hanya menerima profil dengan `verified=true`.
+
+### Facebook (Meta for Developers) — legacy only
+
+1. App → Facebook Login → Settings; tambahkan redirect URI
+   `{BASE}/api/auth/oauth/facebook/callback`.
+2. Backend memakai Graph API `v27.0`. Provider ini **tidak** diaktifkan untuk
+   sign-in akun baru oleh `OAuthConfigured()`.
 
 ## Fitur keamanan yang diterapkan
 
@@ -107,10 +150,16 @@ dinonaktifkan untuk provider yang belum dikonfigurasi.
 - **Token provider tidak disimpan/diekspos.** Alur baru tidak memanggil
   `UpdateProviderTokens`; access/refresh token provider tidak pernah masuk
   response JSON. Kolom lama tetap ada agar data lama tidak rusak.
+- **Tidak ada secret di log/response**: error callback hanya berisi kode
+  generik; client secret, code, verifier, dan token tidak ditulis ke log atau
+  response API.
 - **Open redirect dicegah**: `next` divalidasi di server dengan
   `sanitizeNextPath` (hanya path diawali `/` dan bukan `//`, tanpa backslash /
   newline); fallback `/dashboard` atau `/settings/security`.
-- **Rate limit**: authorize 20/menit per IP, callback 30/menit per IP; `link/complete` 10/menit per IP ditambah limit token 10/5 menit. Sejak migration 067 semua limiter disimpan di PostgreSQL sehingga berlaku lintas instance API; identifier/token di-hash sebelum disimpan.
+- **Rate limit**: authorize 20/menit per IP, callback 30/menit per IP;
+  `link/complete` 10/menit per IP ditambah limit token 10/5 menit. Sejak
+  migration 067 semua limiter disimpan di PostgreSQL sehingga berlaku lintas
+  instance API; identifier/token di-hash sebelum disimpan.
 - **Email provider terverifikasi saat buat akun baru**: user baru dari OAuth
   langsung `email_verified=true` hanya karena provider memberi bukti; password
   hash kosong (tidak bisa login password).
@@ -119,23 +168,37 @@ dinonaktifkan untuk provider yang belum dikonfigurasi.
 
 | Method | Path | Fungsi |
 |--------|------|--------|
-| GET | `/api/auth/oauth/providers` | Flag provider yang dikonfigurasi (publik) |
+| GET | `/api/auth/oauth/providers` | Flag provider yang siap (publik) |
 | GET | `/api/auth/oauth/{provider}/authorize` | Mulai login (atau `?intent=link` saat login) |
 | GET | `/api/auth/oauth/{provider}/callback` | Callback provider |
 | POST | `/api/auth/oauth/link/complete` | Selesaikan pending link dengan password akun lokal |
 | GET | `/api/auth/account/providers` | Daftar provider tertaut (butuh session) |
 | DELETE | `/api/auth/account/providers/{provider}` | Putuskan provider; ditolak jika itu satu-satunya metode login |
 
+## Cara uji live setelah credential diisi
+
+1. Isi pasangan Client ID + Secret di environment server. Jangan kirim ke chat.
+2. Set `API_OAUTH_REDIRECT_BASE=http://localhost:8090`, `APP_URL=http://localhost:3000`.
+3. Jalankan Go API (`apps/api`) dan web (`apps/web`).
+4. Buka `GET http://localhost:8090/api/auth/oauth/providers` dan pastikan flag
+   provider yang credential-nya lengkap bernilai `true`, Facebook tetap `false`.
+5. Klik tombol provider di halaman login; selesaikan consent; pastikan
+   redirect ke `/dashboard` dan session cookie HttpOnly terbentuk.
+6. Uji dari Settings → Connected accounts (`?intent=link`) dengan akun yang
+   sudah login.
+7. Uji negatif: ubah `state` di callback → harus ditolak; hapus cookie
+   `oauth_verifier` → harus ditolak.
+
 ## Keterbatasan dan hal yang belum teruji
 
-- Login live ke Google/GitHub/GitLab belum diuji karena credential belum ada.
-  Yang teruji: authorize URL memuat state + PKCE, callback menolak state salah
-  dan verifier hilang, profil provider diparse dari fixture httptest termasuk
-  bukti verifikasi email, dan alur pending link + password diuji terhadap
-  PostgreSQL test.
+- Login live ke Google/GitHub/GitLab/Discord belum diuji karena credential
+  belum ada. Yang teruji: authorize URL memuat state + PKCE, callback menolak
+  state salah dan verifier hilang, profil provider diparse dari fixture
+  httptest termasuk bukti verifikasi email, alur pending link + password diuji
+  terhadap PostgreSQL test, dan Facebook memakai Graph API `v27.0` serta tidak
+  aktif meski credential terisi.
 - Dua tab OAuth bersamaan tetap berbagi cookie `oauth_*` (tab kedua menimpa
   state tab pertama); selesaikan satu alur dalam satu waktu.
 - Email akun lokal yang berubah tidak mengubah `provider_email` pada link lama.
-- Facebook/Discord bukan bagian dari tiga provider yang diwajibkan; keduanya
-  dipertahankan untuk kompatibilitas akun lama dan tidak dipakai untuk
-  pembuatan akun baru karena tidak ada bukti verifikasi email.
+- Facebook tidak dipakai untuk pembuatan akun baru karena Graph API email
+  bukan bukti verifikasi.

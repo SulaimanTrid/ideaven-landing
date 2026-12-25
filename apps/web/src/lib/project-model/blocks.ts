@@ -47,6 +47,17 @@ export interface BlockDef {
 
 export const STATEMENT_DEFS: BlockDef[] = [
   {
+    // Logic Graph velocity action: gives a sprite a persistent 2D velocity
+    // (px/s). Executed by the runtime and integrated by the 2D scene loop.
+    type: "set-velocity", kind: "statement", category: "control",
+    label: "set velocity of {componentId} to {vx}, {vy}",
+    inputs: [{ key: "componentId", kind: "component", label: "sprite" }],
+    slots: [
+      { key: "vx", label: "speed x" },
+      { key: "vy", label: "speed y" },
+    ],
+  },
+  {
     type: "set-property", kind: "statement", category: "ui",
     label: "set {componentId}.{property} to {value}",
     inputs: [
@@ -426,6 +437,22 @@ export const EXPRESSION_DEFS: BlockDef[] = [
   {
     type: "add", kind: "expression", category: "logic",
     label: "{a} + {b}",
+    slots: [
+      { key: "a", label: "a" },
+      { key: "b", label: "b" },
+    ],
+  },
+  {
+    type: "multiply", kind: "expression", category: "logic",
+    label: "{a} × {b}",
+    slots: [
+      { key: "a", label: "a" },
+      { key: "b", label: "b" },
+    ],
+  },
+  {
+    type: "greater-than", kind: "expression", category: "logic",
+    label: "{a} > {b}",
     slots: [
       { key: "a", label: "a" },
       { key: "b", label: "b" },

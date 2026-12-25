@@ -18,6 +18,73 @@ func setLoadTestEnv(t *testing.T, environment, devAdmin string) {
 	t.Setenv("API_DEV_ADMIN", devAdmin)
 }
 
+func TestLoad3DFeatureFlagDisabledByDefault(t *testing.T) {
+	setLoadTestEnv(t, EnvDevelopment, "false")
+	t.Setenv("IDEAVEN_3D_ENABLED", "")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Feature3DEnabled {
+		t.Fatal("3D engine must be disabled by default in development")
+	}
+}
+
+func TestLoad3DFeatureFlagExplicitOptIn(t *testing.T) {
+	setLoadTestEnv(t, EnvProduction, "false")
+	t.Setenv("API_ALLOWED_ORIGINS", "https://ideaven.example")
+	t.Setenv("APP_URL", "https://ideaven.example")
+	t.Setenv("IDEAVEN_3D_ENABLED", "true")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Feature3DEnabled {
+		t.Fatal("explicit IDEAVEN_3D_ENABLED=true must enable the developer-only flag")
+	}
+}
+
+func TestLoad3DFeatureFlagRejectsInvalidValue(t *testing.T) {
+	setLoadTestEnv(t, EnvDevelopment, "false")
+	t.Setenv("IDEAVEN_3D_ENABLED", "maybe")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected invalid IDEAVEN_3D_ENABLED to fail configuration loading")
+	}
+}
+
+func TestLoadDevelopmentExpandsLoopbackOrigins(t *testing.T) {
+	setLoadTestEnv(t, EnvDevelopment, "false")
+	t.Setenv("API_ALLOWED_ORIGINS", "http://localhost:3000")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hasLoopback bool
+	for _, origin := range cfg.AllowedOrigins {
+		if origin == "http://127.0.0.1:3000" {
+			hasLoopback = true
+		}
+	}
+	if !hasLoopback {
+		t.Fatalf("development allowed origins should include the 127.0.0.1 alias, got %v", cfg.AllowedOrigins)
+	}
+}
+
+func TestLoadProductionDoesNotAddLoopbackAlias(t *testing.T) {
+	setLoadTestEnv(t, EnvProduction, "false")
+	t.Setenv("API_ALLOWED_ORIGINS", "https://ideaven.example")
+	t.Setenv("APP_URL", "https://ideaven.example")
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, origin := range cfg.AllowedOrigins {
+		if strings.Contains(origin, "127.0.0.1") || strings.Contains(origin, "localhost") {
+			t.Fatalf("production allowed origins must not gain loopback aliases: %v", cfg.AllowedOrigins)
+		}
+	}
+}
+
 func TestLoadDevelopmentAdminOptIn(t *testing.T) {
 	setLoadTestEnv(t, EnvDevelopment, "true")
 

@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { projectApi, templateApi, type TemplateBrief } from "@/lib/api";
 import { ApiError } from "@/types/auth";
@@ -19,12 +19,16 @@ export function TemplateGallery() {
   const [templates, setTemplates] = useState<TemplateBrief[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Guards double activation before the async request settles. */
+  const busyRef = useRef(false);
 
   useEffect(() => {
     templateApi.list().then(setTemplates);
   }, []);
 
   const use = async (template: TemplateBrief) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusyId(template.id);
     setError(null);
     try {
@@ -36,7 +40,9 @@ export function TemplateGallery() {
       });
       router.push(`/builder/${project.id}`);
     } catch (err) {
+      console.error("Create project from template failed", err);
       setError(err instanceof ApiError ? err.message : t("dash.errCreateTemplate"));
+      busyRef.current = false;
       setBusyId(null);
     }
   };

@@ -1,6 +1,6 @@
 "use client";
 
-import { Code, Eye, History, Image as ImageIcon, Redo2, Save, Sparkles, Undo2 } from "lucide-react";
+import { Eye, History, Image as ImageIcon, Redo2, Save, Share2, Sparkles, Undo2 } from "lucide-react";
 import type { AICredits } from "@/lib/api";
 import { ThemeToggle } from "@/theme/theme-toggle";
 import { useBuilder } from "./builder-context";
@@ -9,7 +9,7 @@ import { PublishButton } from "./publish-button";
 
 /**
  * Kodular-style right cluster of the white menu bar: compact icon actions
- * (preview, code, export, publish, save, assets, history, Ask AI, undo/redo,
+ * (preview, logic graph, export, publish, save, assets, history, Ask AI, undo/redo,
  * theme). Mode switching between Designer and Blocks lives in the project bar.
  */
 export function KodularActions({
@@ -51,11 +51,11 @@ export function KodularActions({
         className="ik-mb-icon"
         data-active={mode === "code"}
         aria-pressed={mode === "code"}
-        aria-label="Code"
-        title="Code"
+        aria-label="Logic Graph"
+        title="Logic Graph — visual node editor"
         onClick={() => setMode(mode === "code" ? "design" : "code")}
       >
-        <Code size={16} />
+        <Share2 size={16} />
       </button>
       <span className="ik-mb-sep" aria-hidden="true" />
       <div className="ik-mb-compact">

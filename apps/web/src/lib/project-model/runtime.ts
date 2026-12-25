@@ -91,8 +91,14 @@ export interface ScreenRuntime {
    * handlers in model order. Called once per edge by the scene loop; key
    * repeat can never reach here (edges only). Returns handlers run. */
   dispatchActionPressed: (actionId: string) => number;
+  /** Same as pressed, but for the release edge of a key/button. */
+  dispatchActionReleased: (actionId: string) => number;
   /** Stop timers/sensor listeners for this run (call before replacing it). */
   dispose: () => void;
+  /** Per-component 2D velocity (px/s) set by `set-velocity` blocks; the 2D
+   * scene loop integrates it each frame into the entity's runtime x/y props.
+   * Runtime-local, never written to the model. */
+  getComponentVelocity: (componentId: string) => { vx: number; vy: number } | null;
   /** Camera commands queued by block logic, drained by the scene game loop. */
   cameraCommands: CameraCommand[];
   /** Animation commands queued by block logic, drained by the scene loop. */
@@ -206,6 +212,10 @@ export function createRuntime(
     seed(screen.components);
   }
 
+  // 2D sprite velocities set by Logic Graph / `set-velocity` blocks. Keyed by
+  // component id; integrated by the scene loop each frame (runtime-only).
+  const componentVelocities = new Map<string, { vx: number; vy: number }>();
+
   // Shake is transient: block logic queues a command, the scene game loop
   // drains it once per frame. Nothing here ever writes to the model.
   const cameraCommands: CameraCommand[] = [];
@@ -228,8 +238,10 @@ export function createRuntime(
     model,
     currentScreenId: startScreenId,
     getComponentProps: (componentId) => componentState.get(componentId)?.props,
+    getComponentVelocity: (componentId) => componentVelocities.get(componentId) ?? null,
     emit: (componentId, event) => dispatch(componentId, event),
     dispatchActionPressed: (actionId) => dispatchActionPressed(actionId),
+    dispatchActionReleased: (actionId) => dispatchActionReleased(actionId),
     cameraCommands,
     animationCommands,
     particleCommands,
@@ -1298,6 +1310,34 @@ export function createRuntime(
    * visited so zero-handler components never spam the trace. Returns the
    * number of handlers that ran.
    */
+  function dispatchActionReleased(actionId: string): number {
+    const event = `action-released-${actionId}`;
+    const screen = model.screens.find((s) => s.id === runtime.currentScreenId);
+    if (!screen) return 0;
+    let ran = 0;
+    for (const handler of screen.logic?.handlers ?? []) {
+      if ((handler.componentId ?? null) === null && handler.event === event) {
+        options.onTrace?.(`event screen:${event} → action handler`);
+        executeBody(handler.body);
+        ran += 1;
+      }
+    }
+    const withHandler = new Set<string>();
+    for (const anyScreen of model.screens) {
+      for (const handler of anyScreen.logic?.handlers ?? []) {
+        if (handler.componentId !== null && handler.event === event) withHandler.add(handler.componentId);
+      }
+    }
+    const visit = (nodes: ProjectModelComponent[]) => {
+      for (const node of nodes) {
+        if (withHandler.has(node.id)) ran += dispatch(node.id, event);
+        if (node.children) visit(node.children);
+      }
+    };
+    visit(screen.components);
+    return ran;
+  }
+
   function dispatchActionPressed(actionId: string): number {
     const event = `action-pressed-${actionId}`;
     const screen = model.screens.find((s) => s.id === runtime.currentScreenId);
@@ -1356,6 +1396,18 @@ export function createRuntime(
         const property = str(block.inputs?.property);
         const state = componentState.get(componentId);
         if (state) state.props[property] = evalExpression(block.slots?.value);
+        return;
+      }
+      case "set-velocity": {
+        const componentId = str(block.inputs?.componentId);
+        const vx = Number(evalExpression(block.slots?.vx));
+        const vy = Number(evalExpression(block.slots?.vy));
+        if (componentId !== "") {
+          componentVelocities.set(componentId, {
+            vx: Number.isFinite(vx) ? vx : 0,
+            vy: Number.isFinite(vy) ? vy : 0,
+          });
+        }
         return;
       }
       case "set-variable": {
@@ -1708,6 +1760,16 @@ export function createRuntime(
         const a = Number(evalExpression(block.slots?.a)) || 0;
         const b = Number(evalExpression(block.slots?.b)) || 0;
         return a + b;
+      }
+      case "multiply": {
+        const a = Number(evalExpression(block.slots?.a)) || 0;
+        const b = Number(evalExpression(block.slots?.b)) || 0;
+        return a * b;
+      }
+      case "greater-than": {
+        const a = Number(evalExpression(block.slots?.a)) || 0;
+        const b = Number(evalExpression(block.slots?.b)) || 0;
+        return a > b;
       }
       case "tinydb-get":
         return getValue(str(block.inputs?.key)) as string | number | boolean;

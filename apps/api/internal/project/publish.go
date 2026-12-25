@@ -259,6 +259,9 @@ func (s *Service) Remix(ctx context.Context, ownerID, slug string) (*Project, er
 	if err := ValidateModel(&model); err != nil {
 		return nil, fmt.Errorf("project: remix: snapshot model: %w", err)
 	}
+	if model.Type == Type3D && !s.feature3DEnabled {
+		return nil, err3DUnavailable()
+	}
 	modelJSON, err := marshalModel(&model)
 	if err != nil {
 		return nil, err

@@ -14,7 +14,7 @@ import { ScreensPanel } from "./screens-panel";
 import { ComponentTree } from "./tree";
 import { Inspector } from "./inspector";
 import { BlocklyBuilderMode } from "./blockly-builder-mode";
-import { CodeMode } from "./code-mode";
+import { LogicGraphMode } from "./logic-graph-mode";
 import { PreviewMode } from "./preview-mode";
 import { DiagnosticsPanel } from "./diagnostics-panel";
 import { InsightsMode } from "./insights-mode";
@@ -201,7 +201,7 @@ function BuilderSession({
   const [screensMenuOpen, setScreensMenuOpen] = useState(false);
   const activeScreen = model.screens.find((s) => s.id === activeScreenId) ?? model.screens[0];
 
-  // Alt+1..5 switches modes (Design/Blocks/Code/Preview/Insights). Guarded:
+  // Alt+1..4 switches modes (Design/Blocks/Logic Graph/Preview). Guarded:
   // never fires while typing in a field, and plain W/A/S/D/E/R/Space stay
   // untouched for gameplay/tools.
   useEffect(() => {
@@ -1104,7 +1104,7 @@ function BuilderSession({
           ) : mode === "insights" ? (
             <InsightsMode />
           ) : (
-            <CodeMode />
+            <LogicGraphMode />
           )}
 
           {/* Right rail: design tools (Blocks mode renders its own palette rail).

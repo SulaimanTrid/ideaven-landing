@@ -103,7 +103,7 @@ export function ConnectedAccounts() {
               ariaLabel={"Connect " + provider.label}
               title={isConfigured ? "Connect " + provider.label : "This sign-in provider is not configured yet."}
               onClick={() => authApi.oauthLinkAuthorize(provider.id)}
-              className="inline-flex h-9 items-center justify-center rounded-lg border border-line bg-card px-3 text-[13px] text-mist hover:bg-surface hover:text-ink focus-ring-violet disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-line bg-card px-3 text-[13px] text-mist hover:bg-surface hover:text-ink focus-ring-violet disabled:cursor-not-allowed disabled:opacity-40"
             />
           );
         })}

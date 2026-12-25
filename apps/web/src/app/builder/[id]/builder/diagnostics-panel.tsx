@@ -153,7 +153,7 @@ export function DiagnosticsPanel({ onRequestAIFix }: { onRequestAIFix?: (prompt:
                   ? "Nothing to fix — diagnostics are healthy"
                   : "Ask the AI to propose fixes for these diagnostics"
               }
-              className="flex items-center gap-1 rounded-md border border-violet/40 px-2 py-0.5 text-violet transition-colors hover:bg-violet/10 disabled:border-line disabled:text-mist disabled:hover:bg-transparent focus-ring-violet"
+              className="flex items-center gap-1 rounded-md border border-soft-blue/40 px-2 py-0.5 text-soft-blue transition-colors hover:bg-soft-blue/10 disabled:border-line disabled:text-mist disabled:hover:bg-transparent focus-ring-violet"
             >
               <IconSparkle size={11} />
               Fix with AI

@@ -477,6 +477,60 @@ export function defineIdeavenBlocks(Blockly: BlocklyModule, gen: Generator, loca
     return `Ideaven.setScale3(${id}, ${sx}, ${sy}, ${sz});\n`;
   };
 
+  // Logic Graph lowering target: 2D sprite velocity (px/s), applied each frame
+  // by the scene loop. Also available in the Blocks toolbox for game projects.
+  defs["ideaven_set_velocity"] = {
+    init() {
+      this.appendDummyInput()
+        .appendField(t(loc, "set velocity of", "atur kecepatan"))
+        .appendField(new Blockly.FieldTextInput("player"), "COMPONENT");
+      this.appendValueInput("VX").setCheck("Number").appendField(t(loc, "speed x", "kecepatan x"));
+      this.appendValueInput("VY").setCheck("Number").appendField(t(loc, "speed y", "kecepatan y"));
+      this.setPreviousStatement(true);
+      this.setNextStatement(true);
+      this.setColour(AMBER);
+      this.setTooltip(t(loc, "Sets a sprite's 2D velocity in pixels per second.", "Mengatur kecepatan 2D sprite dalam piksel per detik."));
+    },
+  };
+  generators["ideaven_set_velocity"] = (b, g) => {
+    const id = g.quote_(b.getFieldValue("COMPONENT"));
+    const vx = g.valueToCode(b, "VX", 0) || "0";
+    const vy = g.valueToCode(b, "VY", 0) || "0";
+    return `Ideaven.setVelocity(${id}, ${vx}, ${vy});\n`;
+  };
+
+  defs["ideaven_multiply"] = {
+    init() {
+      this.appendValueInput("A").setCheck("Number");
+      this.appendValueInput("B").setCheck("Number").appendField("×");
+      this.setInputsInline(true);
+      this.setOutput(true, "Number");
+      this.setColour(AMBER);
+      this.setTooltip(t(loc, "Multiplies two numbers.", "Mengalikan dua angka."));
+    },
+  };
+  generators["ideaven_multiply"] = (b, g) => {
+    const a = g.valueToCode(b, "A", 0) || "0";
+    const bCode = g.valueToCode(b, "B", 0) || "0";
+    return [`(${a} * ${bCode})`, 0];
+  };
+
+  defs["ideaven_greater_than"] = {
+    init() {
+      this.appendValueInput("A").setCheck("Number");
+      this.appendValueInput("B").setCheck("Number").appendField(">");
+      this.setInputsInline(true);
+      this.setOutput(true, "Boolean");
+      this.setColour(AMBER);
+      this.setTooltip(t(loc, "True when the first number is greater than the second.", "Benar jika angka pertama lebih besar dari yang kedua."));
+    },
+  };
+  generators["ideaven_greater_than"] = (b, g) => {
+    const a = g.valueToCode(b, "A", 0) || "0";
+    const bCode = g.valueToCode(b, "B", 0) || "0";
+    return [`(${a} > ${bCode})`, 0];
+  };
+
   defs["ideaven_move3"] = {
     init() {
       this.appendDummyInput()

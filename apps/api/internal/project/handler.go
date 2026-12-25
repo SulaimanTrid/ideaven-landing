@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -87,7 +88,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		Type: body.Type, Name: body.Name, Description: body.Description, Template: body.Template,
 	})
 	if err != nil {
-		httpx.WriteError(w, err)
+		h.writeError(w, err, "project create failed", "user_id", current.ID, "type", body.Type)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, map[string]ProjectWire{"project": wire(created, true)})
@@ -223,7 +224,7 @@ func (h *Handler) UpdateModel(w http.ResponseWriter, r *http.Request) {
 
 	updated, err := h.service.UpdateModel(r.Context(), current.ID, r.PathValue("id"), body.Model, body.Origin)
 	if err != nil {
-		httpx.WriteError(w, err)
+		h.writeError(w, err, "project model update failed", "user_id", current.ID, "project_id", r.PathValue("id"))
 		return
 	}
 	// Include the new revision so editors can update optimistic concurrency
@@ -266,6 +267,19 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// writeError logs unexpected (non-API) failures with their server-side detail
+// and writes the safe error envelope. API errors (validation, forbidden, not
+// found) already carry a deliberate client message and skip the error log.
+func (h *Handler) writeError(w http.ResponseWriter, err error, message string, attrs ...any) {
+	var apiErr *httpx.Error
+	if !errors.As(err, &apiErr) {
+		slog.Error(message, append(attrs, "error", err)...)
+	} else if apiErr.Status >= http.StatusInternalServerError {
+		slog.Error(message, append(attrs, "code", apiErr.Code, "message", apiErr.Message)...)
+	}
+	httpx.WriteError(w, err)
 }
 
 // currentUser resolves the session cookie to a user or a 401.

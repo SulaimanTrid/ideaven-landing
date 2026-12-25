@@ -1,0 +1,656 @@
+{
+  "pass": 108,
+  "fail": 0,
+  "date": "2026-12-25T06:17:16.352Z",
+  "web": "http://127.0.0.1:58287",
+  "results": [
+    {
+      "ok": true,
+      "name": "theme: one pill toggle visible in dashboard sidebar (desktop)",
+      "detail": "1 visible"
+    },
+    {
+      "ok": true,
+      "name": "theme: default light on first visit",
+      "detail": "{\"theme\":\"light\",\"stored\":null,\"lightPressed\":\"true\",\"darkPressed\":\"false\",\"bg\":\"rgb(250, 247, 242)\"}"
+    },
+    {
+      "ok": true,
+      "name": "theme: light → dark sets html[data-theme=dark] + stores preference",
+      "detail": "{\"theme\":\"dark\",\"stored\":\"dark\",\"lightPressed\":\"false\",\"darkPressed\":\"true\",\"bg\":\"rgb(21, 23, 28)\"}"
+    },
+    {
+      "ok": true,
+      "name": "theme: thumb animates (intermediate positions), ends at 60px",
+      "detail": "x0=0 xMid=51 xMid2=58.96 xEnd=60"
+    },
+    {
+      "ok": true,
+      "name": "theme: background changes with theme",
+      "detail": "rgb(250, 247, 242) → rgb(21, 23, 28)"
+    },
+    {
+      "ok": true,
+      "name": "theme: dark → light",
+      "detail": "{\"theme\":\"light\",\"stored\":\"light\",\"lightPressed\":\"true\",\"darkPressed\":\"false\",\"bg\":\"rgb(250, 247, 242)\"}"
+    },
+    {
+      "ok": true,
+      "name": "theme: reverse thumb animation",
+      "detail": "mid=10.45 end=0"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "theme: thumb style",
+      "detail": "{\"transition\":\"0s\",\"inline\":\"width: 30px; transform: none;\"}"
+    },
+    {
+      "ok": true,
+      "name": "theme: rapid toggling ends in a consistent state",
+      "detail": "{\"theme\":\"dark\",\"stored\":\"dark\",\"lightPressed\":\"false\",\"darkPressed\":\"true\",\"bg\":\"rgb(21, 23, 28)\"}"
+    },
+    {
+      "ok": true,
+      "name": "theme: persists after reload",
+      "detail": "{\"theme\":\"dark\",\"stored\":\"dark\",\"lightPressed\":\"false\",\"darkPressed\":\"true\",\"bg\":\"rgb(21, 23, 28)\"}"
+    },
+    {
+      "ok": true,
+      "name": "theme: html[data-theme=dark] already set at DOMContentLoaded (no light flash)",
+      "detail": "{\"theme\":\"dark\",\"stored\":\"dark\"}"
+    },
+    {
+      "ok": true,
+      "name": "theme: no light flash during reload (theme trace never shows light)",
+      "detail": "[\"dark\"]"
+    },
+    {
+      "ok": true,
+      "name": "theme: keyboard Tab + Enter switches theme (focus moves to System)",
+      "detail": "focus=System theme state={\"theme\":\"light\",\"stored\":\"system\",\"lightPressed\":\"false\",\"darkPressed\":\"false\",\"bg\":\"rgb(250, 247, 242)\"}"
+    },
+    {
+      "ok": true,
+      "name": "theme: Space activates Dark",
+      "detail": "{\"theme\":\"dark\",\"stored\":\"dark\",\"lightPressed\":\"false\",\"darkPressed\":\"true\",\"bg\":\"rgb(21, 23, 28)\"}"
+    },
+    {
+      "ok": true,
+      "name": "theme: aria-pressed + aria-label present",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "theme: reduced motion jumps instantly (no slide animation)",
+      "detail": "thumb x after 30ms = 60"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "oauth providers API",
+      "detail": "{\"providers\":{\"discord\":true,\"facebook\":false,\"github\":false,\"gitlab\":false,\"google\":true}}"
+    },
+    {
+      "ok": true,
+      "name": "oauth: API returns only boolean flags (no credentials)",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "oauth logo: google centered, aspect preserved, straight, real svg",
+      "detail": "centerΔ=(0.00,0.00) svg=18.0×18.0 viewBox=0,0,256,262 renderedRatio=1.00 transform=none rotate:none par=xMidYMid meet"
+    },
+    {
+      "ok": true,
+      "name": "oauth logo: github centered, aspect preserved, straight, real svg",
+      "detail": "centerΔ=(0.00,0.00) svg=18.0×18.0 viewBox=0,0,256,250 renderedRatio=1.00 transform=none rotate:none par=xMidYMid meet"
+    },
+    {
+      "ok": true,
+      "name": "oauth logo: gitlab centered, aspect preserved, straight, real svg",
+      "detail": "centerΔ=(0.00,0.00) svg=18.0×18.0 viewBox=0,0,256,247 renderedRatio=1.00 transform=none rotate:none par=xMidYMid meet"
+    },
+    {
+      "ok": true,
+      "name": "oauth logo: facebook centered, aspect preserved, straight, real svg",
+      "detail": "centerΔ=(0.00,0.00) svg=18.0×18.0 viewBox=0,0,256,256 renderedRatio=1.00 transform=none rotate:none par=xMidYMid meet"
+    },
+    {
+      "ok": true,
+      "name": "oauth logo: discord centered, aspect preserved, straight, real svg",
+      "detail": "centerΔ=(0.00,0.00) svg=18.0×18.0 viewBox=0,0,256,199 renderedRatio=1.00 transform=none rotate:none par=xMidYMid meet"
+    },
+    {
+      "ok": true,
+      "name": "oauth: GitLab icon is tanuki near-square (256×247 viewBox)",
+      "detail": "[0,0,256,247]"
+    },
+    {
+      "ok": true,
+      "name": "oauth: providers with complete credentials enabled, others disabled",
+      "detail": "google:enabled github:disabled gitlab:disabled facebook:disabled discord:enabled"
+    },
+    {
+      "ok": true,
+      "name": "oauth: facebook never enabled for sign-in",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "oauth: disabled provider click does nothing",
+      "detail": "http://127.0.0.1:58287/login"
+    },
+    {
+      "ok": true,
+      "name": "oauth: no client secret in DOM / page HTML",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "oauth: disabled providers explain why",
+      "detail": "This sign-in provider is not configured yet."
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "contrast login light",
+      "detail": "sampled 13 distinct text styles, 0 below WCAG AA"
+    },
+    {
+      "ok": true,
+      "name": "theme: dark preference applies on /login after reload",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "dashboard: no horizontal overflow @1440",
+      "detail": "0px"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "contrast dashboard light",
+      "detail": "sampled 18 distinct text styles, 0 below WCAG AA"
+    },
+    {
+      "ok": true,
+      "name": "connected accounts: OAuth brand buttons rendered",
+      "detail": "3 buttons"
+    },
+    {
+      "ok": true,
+      "name": "connected accounts: google icon centered in its box + straight",
+      "detail": "svg-in-box Δ=(0.00,0.00) box-vs-button yΔ=0.00 transform=none rotate:none"
+    },
+    {
+      "ok": true,
+      "name": "connected accounts: github icon centered in its box + straight",
+      "detail": "svg-in-box Δ=(0.00,0.00) box-vs-button yΔ=0.00 transform=none rotate:none"
+    },
+    {
+      "ok": true,
+      "name": "connected accounts: gitlab icon centered in its box + straight",
+      "detail": "svg-in-box Δ=(0.00,0.00) box-vs-button yΔ=0.00 transform=none rotate:none"
+    },
+    {
+      "ok": true,
+      "name": "connected accounts: no horizontal overflow @1440",
+      "detail": "0px"
+    },
+    {
+      "ok": true,
+      "name": "landing: no horizontal overflow @1440",
+      "detail": "0px"
+    },
+    {
+      "ok": true,
+      "name": "3D gate: new-project page shows Coming Soon badge and disabled 3D button",
+      "detail": "badge + disabled button"
+    },
+    {
+      "ok": true,
+      "name": "3D gate: direct ?type=3d URL stays on environment chooser",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "setup: app project created",
+      "detail": "status=201 id=b783ffdc-1310-4eb8-b685-3fc5fddb4b98"
+    },
+    {
+      "ok": true,
+      "name": "setup: model seeded with Player sprite + Player Speed variable",
+      "detail": "status=200"
+    },
+    {
+      "ok": true,
+      "name": "app editor: Designer renders palette + inspector",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "editor typography computed sizes",
+      "detail": "{\"builder\":14,\"panelHead\":13,\"modeSwitch\":13,\"paletteItem\":null,\"kpalItem\":14}"
+    },
+    {
+      "ok": true,
+      "name": "editor typography: builder body 14px, panel head 13px, mode tabs 13px",
+      "detail": "{\"builder\":14,\"panelHead\":13,\"modeSwitch\":13,\"paletteItem\":null,\"kpalItem\":14}"
+    },
+    {
+      "ok": true,
+      "name": "app editor: no horizontal overflow @1440",
+      "detail": "0px"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "contrast app designer light",
+      "detail": "sampled 25 distinct text styles, 0 below WCAG AA"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: mode opens with palette + board + preview panel",
+      "detail": "20 palette nodes"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: empty state shows guidance",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "logic graph: 9 nodes added from palette and moved by dragging",
+      "detail": "nodes=9"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "logic graph node ids",
+      "detail": "{\"keyRight\":\"n-my2lkbua-1\",\"setVelocity\":\"n-my2lkcek-2\",\"sprite\":\"n-my2lkcze-3\",\"variable\":\"n-my2lkdjb-4\",\"number0\":\"n-my2lke6h-5\",\"eventStart\":\"n-my2lkeuj-6\",\"setVariable\":\"n-my2lkfey-7\",\"number200\":\"n-my2lkg13-8\",\"varName\":\"n-my2lkgp8-9\"}"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: sprite node exposes the Player sprite option",
+      "detail": "player-1|Player (player-1)"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: variable node lists Player Speed",
+      "detail": "— pick —|Player Speed"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: field edits applied",
+      "detail": "{\"n200\":\"200\",\"sprite\":\"player-1\",\"variable\":\"Player Speed\",\"setVar\":\"Player Speed\"}"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: type validation rejects flow → number wire",
+      "detail": "Type mismatch: flow cannot connect to number."
+    },
+    {
+      "ok": true,
+      "name": "logic graph: type validation rejects number → sprite wire",
+      "detail": "Type mismatch: number cannot connect to sprite."
+    },
+    {
+      "ok": true,
+      "name": "logic graph: 7 valid wires connected",
+      "detail": "edges=7"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: type error message cleared after valid wire",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "logic graph: header counts nodes/wires",
+      "detail": "Logic Graph  Play · 9 nodes · 7 wires"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "logic graph static preview",
+      "detail": "LIVE PREVIEW (STATIC) |  | When → pressed |  | player-1: vx 0, vy 0 |  | When Start |  | set Player Speed = 200 |  | Values use default variables (0) until changed by a Set variable node. Press Preview to run the real runtime. |  | How to use | "
+    },
+    {
+      "ok": true,
+      "name": "logic graph: static preview lists right-pressed velocity + start variable",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "contrast logic graph light",
+      "detail": "sampled 24 distinct text styles, 0 below WCAG AA"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: sprite wire present in DOM",
+      "detail": "e-n-my2lkcze-3-out-n-my2lkcek-2-sprite"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: clicking a wire removes it",
+      "detail": "Wire removed. edges=6"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: wire reconnects after removal",
+      "detail": "edges=7"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: zoom in/out changes zoom % and transform",
+      "detail": "100→120→110 translate(0px, 0px) scale(1.1)"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: drag empty space pans the board",
+      "detail": "translate(0px, 0px) scale(1.1) → translate(-70px, -45px) scale(1.1)"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: Fit graph shows all nodes inside the board",
+      "detail": "{\"inside\":true,\"zoom\":\"90%\"}"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: undo/redo restores graph state",
+      "detail": "9→10→9→10→9"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "logic graph saved handlers",
+      "detail": "[{\"id\":\"lg-h-n-my2lkbua-1\",\"body\":[{\"id\":\"lg-b-n-my2lkcek-2\",\"kind\":\"statement\",\"type\":\"set-velocity\",\"slots\":{\"vx\":{\"id\":\"lg-x-n-my2lkdjb-4\",\"kind\":\"expression\",\"type\":\"get-variable\",\"inputs\":{\"name\":\"Player Speed\"}},\"vy\":{\"id\":\"lg-x-n-my2lke6h-5\",\"kind\":\"expression\",\"type\":\"number\",\"inputs\":{\"value\":0}}},\"inputs\":{\"componentId\":\"player-1\"}}],\"event\":\"action-pressed-move-right\"},{\"id\":\"lg-h-n-my2lkeuj-6\",\"body\":[{\"id\":\"lg-b-n-my2lkfey-7\",\"kind\":\"statement\",\"type\":\"set-variable\",\"slots\":{\"value\":{\"id\":\"lg-x-n-my2lkg13-8\",\"kind\":\"expression\",\"type\":\"number\",\"inputs\":{\"value\":200}}},\"inputs\":{\"n"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: save persists 2 lg-h handlers in Project IR",
+      "detail": "handlers=action-pressed-move-right,initialize"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: lowered set-velocity block targets player-1 with vx=get-variable(Player Speed), vy=0",
+      "detail": "{\"id\":\"lg-b-n-my2lkcek-2\",\"kind\":\"statement\",\"type\":\"set-velocity\",\"slots\":{\"vx\":{\"id\":\"lg-x-n-my2lkdjb-4\",\"kind\":\"expression\",\"type\":\"get-variable\",\"inputs\":{\"name\":\"Player Speed\"}},\"vy\":{\"id\":\"lg-x-n-my2lke6h-5\",\"kind\":\"expression\",\"type\":\"number\",\"inputs\":{\"value\":0}}},\"inputs\":{\"componentId\":\"player-1\"}}"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: 9 node positions stored in screen.logic.positions",
+      "detail": "9 positions"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: reload restores 9 nodes and 7 wires",
+      "detail": "nodes=9 edges=7"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: reload restores node fields (sprite, number)",
+      "detail": "sprite=player-1 number=200"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: reload restores saved node position",
+      "detail": "{\"left\":\"15px\",\"top\":\"15px\"}"
+    },
+    {
+      "ok": true,
+      "name": "logic graph: restored graph preview still evaluates speed=200",
+      "detail": "Logic Graph "
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "contrast logic graph dark",
+      "detail": "sampled 24 distinct text styles, 5 below WCAG AA"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "contrast logic graph dark below AA examples",
+      "detail": "[{\"text\":\"Creator\",\"ratio\":1.01,\"need\":4.5,\"fg\":\"rgb(28, 31, 38)\",\"bg\":\"rgb(27,30,37)\",\"size\":13,\"sel\":\"SPAN\"},{\"text\":\"Project\",\"ratio\":1.66,\"need\":4.5,\"fg\":\"rgb(60, 66, 80)\",\"bg\":\"rgb(27,30,37)\",\"size\":14,\"sel\":\"A.ik-menu-item.ik-menu-keep\"},{\"text\":\"Export\",\"ratio\":1.66,\"need\":4.5,\"fg\":\"rgb(60, 66, 80)\",\"bg\":\"rgb(27,30,37)\",\"size\":12,\"sel\":\"SPAN.hidden.lg:inline\"},{\"text\":\"▯\\nPlay\",\"ratio\":1.54,\"need\":4.5,\"fg\":\"rgb(194, 198, 208)\",\"bg\":\"rgb(238,243,255)\",\"size\":13,\"sel\":\"BUTTON.ik-screen-tab\"},{\"text\":\"Fix with AI\",\"ratio\":3.87,\"need\":4.5,\"fg\":\"rgb(78, 116, 222)\",\"bg\":\"rgb(27,30,37)\",\"size\":11,\"sel\":\"BUTTON.flex.items-center\"}]"
+    },
+    {
+      "ok": true,
+      "name": "runtime: 2D preview mounts the scene with Player entity",
+      "detail": "x=100"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "runtime: player x timeline",
+      "detail": "{\"xStart\":100,\"xHeld1\":197.5,\"xHeld2\":301.513,\"xAfterUp0\":337.32,\"xAfterUp1\":354,\"xAfterUp2\":354}"
+    },
+    {
+      "ok": true,
+      "name": "runtime: holding → moves the Player sprite on screen (script velocity + input)",
+      "detail": "100 → 197.5 → 301.513"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "runtime: keyboard release behavior",
+      "detail": "movement stops when key is released"
+    },
+    {
+      "ok": true,
+      "name": "runtime: release behavior observed and recorded",
+      "detail": "after keyup: 337.32 → 354 → 354"
+    },
+    {
+      "ok": true,
+      "name": "runtime: Stop returns to Designer",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "logic graph: changing Player Speed value updates preview (variable edit)",
+      "detail": "Logic Graph "
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "runtime: negative-speed control test",
+      "detail": "{\"yStart\":100,\"yHeld\":5.5}"
+    },
+    {
+      "ok": true,
+      "name": "runtime: script velocity overrides built-in key movement (Speed=-400 + ArrowRight moves LEFT)",
+      "detail": "100 → 5.5"
+    },
+    {
+      "ok": true,
+      "name": "ask to AI: panel opens from the FAB",
+      "detail": "fab hidden while panel open"
+    },
+    {
+      "ok": true,
+      "name": "ask to AI: panel opens without horizontal overflow",
+      "detail": "0px"
+    },
+    {
+      "ok": true,
+      "name": "ask to AI: Close button closes the panel and restores the FAB",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "builder blocks: toolbar has 7 real actions and no dead search button",
+      "detail": "Zoom in,Zoom out,Zoom to fit,Center workspace,Undo,Redo,Delete block"
+    },
+    {
+      "ok": true,
+      "name": "builder blocks: Blockly workspace + toolbox mounted",
+      "detail": "categories=14"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "builder blocks: toolbar is in normal flow (no overlay)",
+      "detail": "block top ≥ toolbar bottom: true"
+    },
+    {
+      "ok": true,
+      "name": "2D editor: Scratch studio renders with Kode/Kostum/Suara tabs",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "2D editor: no horizontal overflow @1440",
+      "detail": "0px"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "contrast 2D editor light",
+      "detail": "sampled 15 distinct text styles, 0 below WCAG AA"
+    },
+    {
+      "ok": true,
+      "name": "2D editor: Blockly toolbar (7 controls) present inside the 2D studio",
+      "detail": "{\"toolbar\":7,\"blockly\":true,\"cats\":8}"
+    },
+    {
+      "ok": true,
+      "name": "mobile: dashboard no horizontal overflow",
+      "detail": "0px"
+    },
+    {
+      "ok": true,
+      "name": "mobile: new project (3D gate) no horizontal overflow",
+      "detail": "0px"
+    },
+    {
+      "ok": true,
+      "name": "mobile: 3D Coming Soon gate still visible",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "mobile: app designer no horizontal page overflow",
+      "detail": "0px"
+    },
+    {
+      "ok": true,
+      "name": "mobile: logic graph renders with palette + board, no page horizontal overflow",
+      "detail": "{\"rootVisible\":true,\"boardVisible\":true,\"nodeOutOfBoardX\":1,\"overflowStyle\":\"visible\",\"palVisible\":true} overflow=0px"
+    },
+    {
+      "ok": true,
+      "name": "mobile: preview mode runs on phone viewport",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "mobile: 2D editor toolbar buttons all visible and contained (not overlapping workspace)",
+      "detail": "toolbar={\"x\":200,\"y\":212.171875,\"width\":190,\"height\":45,\"top\":212.171875,\"right\":390,\"bottom\":257.171875,\"left\":200}"
+    },
+    {
+      "ok": true,
+      "name": "mobile: 2D editor no horizontal page overflow",
+      "detail": "0px"
+    },
+    {
+      "ok": true,
+      "name": "mobile: login no horizontal overflow",
+      "detail": "0px"
+    },
+    {
+      "ok": true,
+      "name": "mobile: landing no horizontal overflow",
+      "detail": "0px"
+    },
+    {
+      "ok": true,
+      "name": "mobile: no uncaught page errors",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "blockly: fixture workspace loaded (on_start + set_text + change_score)",
+      "detail": "3 blocks"
+    },
+    {
+      "ok": true,
+      "name": "blockly: Zoom In calls zoomCenter(1) (scale increases ~0.9→0.99)",
+      "detail": "0.9 → 0.9900000000000001"
+    },
+    {
+      "ok": true,
+      "name": "blockly: Zoom Out calls zoomCenter(-1) (scale decreases)",
+      "detail": "0.9900000000000001 → 0.9"
+    },
+    {
+      "ok": true,
+      "name": "blockly: Zoom to Fit calls zoomToFit() (scale/translate change)",
+      "detail": "translate(435.91562499999986, 239) scale(0.9) → translate(12.3125, 35.5) scale(2)"
+    },
+    {
+      "ok": true,
+      "name": "blockly: Center Workspace calls scrollCenter() (translate changes)",
+      "detail": "panned translate(52.99999999999977, -72) scale(0.9) → centered translate(435.91562499999986, 239) scale(0.9)"
+    },
+    {
+      "ok": true,
+      "name": "blockly: Delete selected asks for confirmation; Cancel keeps the block",
+      "detail": "dialog=\"Delete the selected block? You can undo this with Undo.\" count=3"
+    },
+    {
+      "ok": true,
+      "name": "blockly: Delete selected with confirm removes the block",
+      "detail": "3 → 2"
+    },
+    {
+      "ok": true,
+      "name": "blockly: Undo restores block, Redo deletes it again (workspace.undo)",
+      "detail": "2→undo 3→redo 2"
+    },
+    {
+      "ok": true,
+      "name": "blockly: Delete with no selection confirms and clears the workspace",
+      "detail": "dialog=\"The workspace has no selected block. Clear ALL blocks? You can undo this with Undo.\" count=0"
+    },
+    {
+      "ok": true,
+      "name": "blockly: Undo after clear restores the cleared blocks",
+      "detail": "2 vs 2"
+    },
+    {
+      "ok": true,
+      "note": true,
+      "name": "contrast blockly light",
+      "detail": "sampled 4 distinct text styles, 0 below WCAG AA"
+    },
+    {
+      "ok": true,
+      "name": "blockly mobile 390: toolbar does not cover workspace (svg starts below toolbar)",
+      "detail": "toolbarBottom=89 svgTop=89 overflow=0"
+    },
+    {
+      "ok": true,
+      "name": "blockly mobile 390: all 7 toolbar buttons fit within the strip height",
+      "detail": "[\"Zoom in\",\"Zoom out\",\"Zoom to fit\",\"Center workspace\",\"Undo\",\"Redo\",\"Delete block\"]"
+    },
+    {
+      "ok": true,
+      "name": "blockly: no uncaught page errors",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "no uncaught page errors on main desktop context",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "no unexpected console errors on main context",
+      "detail": ""
+    }
+  ]
+}

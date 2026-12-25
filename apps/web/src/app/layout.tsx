@@ -105,10 +105,10 @@ export default function RootLayout({
         <Script id="js-flag" strategy="beforeInteractive">
           {`document.documentElement.classList.add("js")`}
         </Script>
-        {/* Applies the persisted theme before first paint — no flash. */}
-        <Script id="theme-bootstrap" strategy="beforeInteractive">
-          {THEME_BOOTSTRAP_SCRIPT}
-        </Script>
+        {/* Applies the persisted theme before first paint — no flash. This is a
+            plain inline script (not next/script) so it runs synchronously while
+            the HTML is parsed, before any body content paints. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOTSTRAP_SCRIPT }} />
         <a href="#main" className="skip-link">
           Skip to content
         </a>

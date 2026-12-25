@@ -51,8 +51,6 @@ interface EnvironmentCard {
   chipText: string;
 }
 
-const IS_3D_ENABLED = is3DEnabled();
-
 const ENVIRONMENTS: EnvironmentCard[] = [
   {
     type: "app",
@@ -97,11 +95,10 @@ const ENVIRONMENTS: EnvironmentCard[] = [
     label: "3D ENGINE · FOUNDATION AVAILABLE",
     envLabel: "3D Game Engine",
     title: "3D Game",
-    description: IS_3D_ENABLED
-      ? "Build 3D scenes and playable experiences with real 3D objects, cameras, lighting, physics, transforms, and character control."
-      : "3D creation is in development and will be available in a future release. App and 2D are the launch environments.",
+    description:
+      "Build 3D scenes and playable experiences with real 3D objects, cameras, lighting, physics, transforms, and character control.",
     chips: ["3D Scene", "Cube / Sphere / Plane", "Camera", "Lighting", "Physics", "Controller"],
-    action: IS_3D_ENABLED ? "Start 3D Game" : "Coming Soon",
+    action: "Start 3D Game",
     icon: <IconCube3D size={24} />,
     preview: <CreationPreview type="3d" className="h-28 w-full" />,
     accentColor: "sky",
@@ -111,16 +108,35 @@ const ENVIRONMENTS: EnvironmentCard[] = [
     chipBg: "bg-sky/10",
     chipBorder: "border-sky/30",
     chipText: "text-sky",
-    disabled: !IS_3D_ENABLED,
-    badge: IS_3D_ENABLED ? undefined : "Coming Soon",
   },
 ];
+
+const COMING_SOON_3D_DESCRIPTION =
+  "3D creation is in development and will be available in a future release. App and 2D are the launch environments.";
+
+/** Applies the 3D availability gate to the static environment cards. */
+function gateEnvironments(enabled3D: boolean): EnvironmentCard[] {
+  if (enabled3D) return ENVIRONMENTS;
+  return ENVIRONMENTS.map((env) =>
+    env.type === "3d"
+      ? {
+          ...env,
+          action: "Coming Soon",
+          description: COMING_SOON_3D_DESCRIPTION,
+          disabled: true,
+          badge: "Coming Soon",
+        }
+      : env,
+  );
+}
 
 export function CreateProjectClient() {
   const router = useRouter();
   const params = useSearchParams();
   /** `creatingRef` guards double activation (click + Enter) at the source. */
   const creatingRef = useRef(false);
+  const enabled3D = is3DEnabled();
+  const environments = gateEnvironments(enabled3D);
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [projectType, setProjectType] = useState<ProjectType | null>(null);
@@ -141,17 +157,22 @@ export function CreateProjectClient() {
   useEffect(() => {
     if (!preselected) return;
     if (!PROJECT_TYPES.includes(preselected as ProjectType)) return;
-    if (preselected === "3d" && !IS_3D_ENABLED) return;
+    if (preselected === "3d" && !enabled3D) return;
     setProjectType(preselected as ProjectType);
     setStep(2);
     // Consume the param so a manual "Change environment" stays respected.
     router.replace("/dashboard/projects/new", { scroll: false });
-  }, [preselected, router]);
+  }, [preselected, router, enabled3D]);
 
-  const environment = ENVIRONMENTS.find((e) => e.type === projectType);
+  const environment = environments.find((e) => e.type === projectType);
 
   const create = async () => {
     if (!projectType || creatingRef.current) return;
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setFieldError("Enter a project name.");
+      return;
+    }
     creatingRef.current = true;
     setError(null);
     setFieldError(null);
@@ -159,7 +180,7 @@ export function CreateProjectClient() {
     try {
       const { project } = await projectApi.create({
         type: projectType,
-        name: name.trim(),
+        name: trimmedName,
         description: description.trim() || undefined,
         template: selectedTemplate?.id,
       });
@@ -167,18 +188,26 @@ export function CreateProjectClient() {
     } catch (err) {
       creatingRef.current = false;
       setCreating(false);
+      console.error("Create project failed", err);
       if (err instanceof ApiError) {
         const fieldMessage = err.fieldError("name") ?? err.fieldError("type");
-        if (fieldMessage) setFieldError(fieldMessage);
-        else setError(err.message);
+        if (fieldMessage) {
+          setFieldError(fieldMessage);
+        } else {
+          // Keep the API's message and machine code visible so a failure can
+          // be diagnosed (for example FORBIDDEN or FEATURE_UNAVAILABLE).
+          const code = err.code && err.code !== "VALIDATION_ERROR" ? ` (${err.code})` : "";
+          setError(`${err.message}${code}`);
+        }
       } else {
-        setError("Could not create the project. Check your connection and try again.");
+        const detail = err instanceof Error && err.message ? ` Details: ${err.message}` : "";
+        setError(`Could not create the project. Check your connection and try again.${detail}`);
       }
     }
   };
 
   const chooseEnvironment = (type: ProjectType) => {
-    if (type === "3d" && !IS_3D_ENABLED) return;
+    if (type === "3d" && !enabled3D) return;
     setProjectType(type);
     setMethod(null);
     setSelectedTemplate(null);
@@ -208,7 +237,7 @@ export function CreateProjectClient() {
             </p>
 
             <div className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-3">
-              {ENVIRONMENTS.map((env) => (
+              {environments.map((env) => (
                 <EnvironmentCardView
                   key={env.type}
                   env={env}

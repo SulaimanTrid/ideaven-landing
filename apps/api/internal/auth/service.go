@@ -107,6 +107,32 @@ const absoluteSessionTTL = 30 * 24 * time.Hour
 // flooding from many IPs while keeping responses uniform.
 const authEmailCooldown = 60 * time.Second
 
+// facebookGraphAPIVersion pins the Meta Graph API version used by the
+// Facebook OAuth dialog, token exchange and profile lookup. Meta's current
+// version is v27.0 (released November 4, 2026); the old v18.0 endpoints are
+// expired and silently fall back to another version. Bump this one constant
+// when Meta releases a new version (see docs/auth/oauth-provider-setup.md).
+const facebookGraphAPIVersion = "v27.0"
+
+// oauthProviderSignInReady reports whether a provider may be advertised as an
+// available sign-in option. Credentials alone are not enough: the provider
+// must also give a verified-email signal that the callback can enforce.
+// Facebook's Graph API /me email is not proof of ownership (no verified
+// field), so Facebook stays disabled for sign-in and new-account registration
+// until a safe verification mechanism is added. Existing linked accounts are
+// not deleted; the callback still refuses to create new accounts without a
+// verified email. Discord's `verified` flag is enforced in fetchOAuthProfile
+// and OAuthHandleCallback, so Discord may be enabled once both credentials are
+// set.
+func oauthProviderSignInReady(provider string) bool {
+	switch provider {
+	case "google", "github", "gitlab", "discord":
+		return true
+	default:
+		return false
+	}
+}
+
 func buildOAuthConfigs(cfg config.OAuthConfig) map[string]*oauth2.Config {
 	cfgs := map[string]*oauth2.Config{}
 
@@ -130,7 +156,8 @@ func buildOAuthConfigs(cfg config.OAuthConfig) map[string]*oauth2.Config {
 		"https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token",
 		[]string{"openid", "profile", "email"})
 	add("facebook", cfg.FacebookClientID, cfg.FacebookClientSecret,
-		"https://www.facebook.com/v18.0/dialog/oauth", "https://graph.facebook.com/v18.0/oauth/access_token",
+		"https://www.facebook.com/"+facebookGraphAPIVersion+"/dialog/oauth",
+		"https://graph.facebook.com/"+facebookGraphAPIVersion+"/oauth/access_token",
 		[]string{"email", "public_profile"})
 	add("discord", cfg.DiscordClientID, cfg.DiscordClientSecret,
 		"https://discord.com/api/oauth2/authorize", "https://discord.com/api/oauth2/token",
@@ -144,13 +171,15 @@ func buildOAuthConfigs(cfg config.OAuthConfig) map[string]*oauth2.Config {
 	return cfgs
 }
 
-// OAuthConfigured reports which identity providers have credentials. The
-// frontend uses it to disable sign-in buttons that are not configured yet.
+// OAuthConfigured reports which identity providers are configured AND safe to
+// offer for sign-in. The frontend uses it to disable buttons for providers
+// that are not configured or not yet approved. A provider with only one of
+// client id / secret is never present in s.oauth (see buildOAuthConfigs).
 func (s *Service) OAuthConfigured() map[string]bool {
 	providers := []string{"google", "github", "gitlab", "facebook", "discord"}
 	out := make(map[string]bool, len(providers))
 	for _, provider := range providers {
-		out[provider] = s.oauthProviderFor(provider) != nil
+		out[provider] = s.oauthProviderFor(provider) != nil && oauthProviderSignInReady(provider)
 	}
 	return out
 }
@@ -726,7 +755,7 @@ func (s *Service) fetchOAuthProfile(ctx context.Context, provider string, cfg *o
 	case "google":
 		userInfoURL = "https://www.googleapis.com/oauth2/v2/userinfo"
 	case "facebook":
-		userInfoURL = "https://graph.facebook.com/me?fields=id,email,name,picture"
+		userInfoURL = "https://graph.facebook.com/" + facebookGraphAPIVersion + "/me?fields=id,email,name,picture"
 	case "discord":
 		userInfoURL = "https://discord.com/api/users/@me"
 	case "github":

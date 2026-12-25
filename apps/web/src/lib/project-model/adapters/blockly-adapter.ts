@@ -47,6 +47,9 @@ const BLOCKLY_TO_CANONICAL: Record<string, { canonicalType: string; kind: "state
   "ideaven_set_size": { canonicalType: "set-property", kind: "statement" },
   "ideaven_set_color": { canonicalType: "set-property", kind: "statement" },
   "ideaven_move": { canonicalType: "move", kind: "statement" },
+  "ideaven_set_velocity": { canonicalType: "set-velocity", kind: "statement" },
+  "ideaven_multiply": { canonicalType: "multiply", kind: "expression" },
+  "ideaven_greater_than": { canonicalType: "greater-than", kind: "expression" },
   "ideaven_set_position3": { canonicalType: "set-property", kind: "statement" },
   "ideaven_set_rotation3": { canonicalType: "set-property", kind: "statement" },
   "ideaven_set_scale3": { canonicalType: "set-property", kind: "statement" },
@@ -217,6 +220,19 @@ const BLOCKLY_FIELD_MAP: Record<string, Record<string, { field?: string; input?:
   },
   "ideaven_get_var": {
     name: { field: "VAR" },
+  },
+  "ideaven_set_velocity": {
+    componentId: { field: "COMPONENT" },
+    vx: { input: "VX" },
+    vy: { input: "VY" },
+  },
+  "ideaven_multiply": {
+    a: { input: "A" },
+    b: { input: "B" },
+  },
+  "ideaven_greater_than": {
+    a: { input: "A" },
+    b: { input: "B" },
   },
   "controls_if": {
     condition: { input: "IF0" },

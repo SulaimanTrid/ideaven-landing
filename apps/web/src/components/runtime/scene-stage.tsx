@@ -389,6 +389,44 @@ export function SceneStage({ screen, runtime, emit, onRestart, onTrace, width, h
           }
         }
 
+        // LOGIC GRAPH / set-velocity: persistent script velocity (px/s) on the
+        // player entity is integrated here, before the built-in physics. It
+        // is runtime-local and never writes to the model.
+        const scriptVelocity = playerComponent ? runtime?.getComponentVelocity(playerComponent.id) : null;
+        if (scriptVelocity && (scriptVelocity.vx !== 0 || scriptVelocity.vy !== 0)) {
+          const scriptWorld = worldOf();
+          const dim = playerDim(player);
+          player.x = Math.max(
+            scriptWorld.minX,
+            Math.min(scriptWorld.maxX - dim.width, player.x + scriptVelocity.vx * dt),
+          );
+          player.y = Math.max(
+            scriptWorld.minY,
+            Math.min(scriptWorld.maxY - dim.height, player.y + scriptVelocity.vy * dt),
+          );
+        }
+
+        // Other entities with script velocity: integrate into their runtime
+        // x/y props (component state), never into the authored model.
+        if (runtime) {
+          for (const entity of others) {
+            const velocity = runtime.getComponentVelocity(entity.id);
+            if (!velocity || (velocity.vx === 0 && velocity.vy === 0)) continue;
+            const props = runtime.getComponentProps(entity.id);
+            if (!props) continue;
+            const rect = entityRect(props, entity.type);
+            const entityWorld = worldOf();
+            props.x = Math.max(
+              entityWorld.minX,
+              Math.min(entityWorld.maxX - rect.width, rect.x + velocity.vx * dt),
+            );
+            props.y = Math.max(
+              entityWorld.minY,
+              Math.min(entityWorld.maxY - rect.height, rect.y + velocity.vy * dt),
+            );
+          }
+        }
+
         // INPUT (input abstraction): horizontal velocity comes from action
         // state, never from raw keys — the binding list is the only place a
         // device appears.
@@ -654,17 +692,35 @@ export function SceneStage({ screen, runtime, emit, onRestart, onTrace, width, h
         const was = inputRef.current.pressed.get(id) === true;
         inputRef.current.pressed.set(id, isDown);
         if (isDown && !was) inputRef.current.justPressed.add(id);
+        if (!isDown && was) runtime?.dispatchActionReleased(id);
       }
+    };
+    const resetAllInputs = () => {
+      // Release every held action so Logic Graph (and other handlers) can
+      // react, and clear stale state. Prevents stuck movement on blur/tab
+      // switch.
+      for (const [id, held] of inputRef.current.pressed) {
+        if (held) runtime?.dispatchActionReleased(id);
+      }
+      inputRef.current.pressed = new Map();
+      inputRef.current.justPressed = new Set();
     };
     const down = (event: KeyboardEvent) => handle(event, true);
     const up = (event: KeyboardEvent) => handle(event, false);
+    const blur = () => resetAllInputs();
+    const visibility = () => {
+      if (document.visibilityState !== "visible") resetAllInputs();
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", blur);
+    document.addEventListener("visibilitychange", visibility);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
-      inputRef.current.pressed = new Map();
-      inputRef.current.justPressed = new Set();
+      window.removeEventListener("blur", blur);
+      document.removeEventListener("visibilitychange", visibility);
+      resetAllInputs();
     };
   }, [input]);
 

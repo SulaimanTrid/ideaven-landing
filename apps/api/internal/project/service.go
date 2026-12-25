@@ -34,10 +34,10 @@ const (
 // Service holds the project business logic on top of the store.
 // AssetRef is the project package's view of one stored asset (M30).
 type AssetRef struct {
-	ID    string
-	Name  string
-	MIME  string
-	Size  int
+	ID   string
+	Name string
+	MIME string
+	Size int
 }
 
 // AssetBytes is one asset's media payload with its identity.
@@ -65,6 +65,22 @@ type Service struct {
 	// AssetInserter, when injected, stores new media during package import
 	// and returns the new asset:<id> reference.
 	AssetInserter func(ctx context.Context, ownerID, projectID, fileName string, data []byte) (newRef string, err error)
+	// feature3DEnabled mirrors the API's IDEAVEN_3D_ENABLED developer-only
+	// flag. Default false: the 3D Engine is "Coming Soon" and no new 3D
+	// project can be created through any route.
+	feature3DEnabled bool
+}
+
+// Set3DEnabled configures whether new 3D projects may be created. Existing
+// 3D projects stay readable and editable either way.
+func (s *Service) Set3DEnabled(enabled bool) {
+	s.feature3DEnabled = enabled
+}
+
+// err3DUnavailable is the single refusal for every new-3D creation path.
+func err3DUnavailable() *httpx.Error {
+	return httpx.Errorf(http.StatusForbidden, "FEATURE_UNAVAILABLE",
+		"The 3D Game Engine is coming soon and is not available for new projects yet.")
 }
 
 // SetAssetMediaSource injects the asset store (server wiring only).
@@ -119,6 +135,9 @@ func (s *Service) Create(ctx context.Context, ownerID string, input CreateInput)
 
 	if !typeVocabulary[input.Type] {
 		return nil, field("type", errors.New("Choose a project type: app, game, website, backend, api, database, experience, extension, tool, or education."))
+	}
+	if input.Type == Type3D && !s.feature3DEnabled {
+		return nil, err3DUnavailable()
 	}
 	if err := ValidateName(name); err != nil {
 		return nil, field("name", err)
@@ -328,6 +347,10 @@ func (s *Service) Duplicate(ctx context.Context, ownerID, id string) (*Project, 
 			return nil, notFound()
 		}
 		return nil, fmt.Errorf("project: duplicate: find: %w", err)
+	}
+
+	if source.Type == Type3D && !s.feature3DEnabled {
+		return nil, err3DUnavailable()
 	}
 
 	name := source.Name + " (Copy)"
@@ -825,22 +848,22 @@ func findScreenForBlock(block Block, componentToScreen map[string]string) string
 
 // Blockly workspace data structures matching the TypeScript definitions
 type BlocklyWorkspace struct {
-	Blocks    map[string]*BlocklyBlockData      `json:"blocks"`
-	Variables []BlocklyVariable                 `json:"variables,omitempty"`
-	Version   int                               `json:"version,omitempty"`
+	Blocks    map[string]*BlocklyBlockData `json:"blocks"`
+	Variables []BlocklyVariable            `json:"variables,omitempty"`
+	Version   int                          `json:"version,omitempty"`
 }
 
 type BlocklyBlockData struct {
-	Type       string                          `json:"type"`
-	ID         string                          `json:"id"`
-	Fields     map[string]any                  `json:"fields,omitempty"`
-	Inputs     map[string]*BlocklyInputData    `json:"inputs,omitempty"`
-	Next       *BlocklyNextData                `json:"next,omitempty"`
-	X          float64                         `json:"x,omitempty"`
-	Y          float64                         `json:"y,omitempty"`
-	Collapsed  bool                            `json:"collapsed,omitempty"`
-	Mutation   map[string]any                  `json:"mutation,omitempty"`
-	ExtraState map[string]any                  `json:"extraState,omitempty"`
+	Type       string                       `json:"type"`
+	ID         string                       `json:"id"`
+	Fields     map[string]any               `json:"fields,omitempty"`
+	Inputs     map[string]*BlocklyInputData `json:"inputs,omitempty"`
+	Next       *BlocklyNextData             `json:"next,omitempty"`
+	X          float64                      `json:"x,omitempty"`
+	Y          float64                      `json:"y,omitempty"`
+	Collapsed  bool                         `json:"collapsed,omitempty"`
+	Mutation   map[string]any               `json:"mutation,omitempty"`
+	ExtraState map[string]any               `json:"extraState,omitempty"`
 }
 
 type BlocklyInputData struct {
@@ -863,67 +886,67 @@ var blocklyToCanonical = map[string]struct {
 	CanonicalType string
 	Kind          string // "statement" | "expression"
 }{
-	"ideaven_on_start":       {"on-start", "statement"},
-	"ideaven_on_click":       {"on-click", "statement"},
-	"ideaven_on_key":         {"on-key", "statement"},
-	"ideaven_on_event":       {"on-event", "statement"},
-	"ideaven_set_text":       {"set-property", "statement"},
-	"ideaven_navigate":       {"navigate", "statement"},
-	"ideaven_change_score":   {"change-variable", "statement"},
-	"ideaven_set_score":      {"set-variable", "statement"},
-	"ideaven_get_score":      {"get-variable", "expression"},
-	"ideaven_set_position":   {"set-property", "statement"},
-	"ideaven_set_visible":    {"set-property", "statement"},
-	"ideaven_set_rotation":   {"set-property", "statement"},
-	"ideaven_set_size":       {"set-property", "statement"},
-	"ideaven_set_color":      {"set-property", "statement"},
-	"ideaven_move":           {"move", "statement"},
-	"ideaven_set_position3":  {"set-property", "statement"},
-	"ideaven_set_rotation3":  {"set-property", "statement"},
-	"ideaven_set_scale3":     {"set-property", "statement"},
-	"ideaven_move3":          {"move3d", "statement"},
-	"ideaven_set_visible3":   {"set-property", "statement"},
-	"ideaven_set_color3":     {"set-property", "statement"},
+	"ideaven_on_start":            {"on-start", "statement"},
+	"ideaven_on_click":            {"on-click", "statement"},
+	"ideaven_on_key":              {"on-key", "statement"},
+	"ideaven_on_event":            {"on-event", "statement"},
+	"ideaven_set_text":            {"set-property", "statement"},
+	"ideaven_navigate":            {"navigate", "statement"},
+	"ideaven_change_score":        {"change-variable", "statement"},
+	"ideaven_set_score":           {"set-variable", "statement"},
+	"ideaven_get_score":           {"get-variable", "expression"},
+	"ideaven_set_position":        {"set-property", "statement"},
+	"ideaven_set_visible":         {"set-property", "statement"},
+	"ideaven_set_rotation":        {"set-property", "statement"},
+	"ideaven_set_size":            {"set-property", "statement"},
+	"ideaven_set_color":           {"set-property", "statement"},
+	"ideaven_move":                {"move", "statement"},
+	"ideaven_set_position3":       {"set-property", "statement"},
+	"ideaven_set_rotation3":       {"set-property", "statement"},
+	"ideaven_set_scale3":          {"set-property", "statement"},
+	"ideaven_move3":               {"move3d", "statement"},
+	"ideaven_set_visible3":        {"set-property", "statement"},
+	"ideaven_set_color3":          {"set-property", "statement"},
 	"ideaven_set_camera_position": {"camera-set-position", "statement"},
 	"ideaven_set_camera_fov":      {"camera-set-fov", "statement"},
 	"ideaven_set_light_intensity": {"set-property", "statement"},
 	"ideaven_set_light_color":     {"set-property", "statement"},
 	"ideaven_set_light_enabled":   {"set-property", "statement"},
-	"ideaven_set_var":       {"set-variable", "statement"},
-	"ideaven_get_var":       {"get-variable", "expression"},
-	"ideaven_tinydb_store":  {"tinydb-store", "statement"},
-	"ideaven_tinydb_delete": {"tinydb-delete", "statement"},
-	"ideaven_tinydb_clear":  {"tinydb-clear", "statement"},
-	"ideaven_web_get":       {"web-get", "statement"},
-	"ideaven_web_post":      {"web-post", "statement"},
-	"ideaven_player_command": {"player-command", "statement"},
-	"ideaven_player_volume": {"player-volume", "statement"},
-	"ideaven_file_download": {"file-download", "statement"},
-	"ideaven_file_read":     {"file-read-text", "statement"},
-	"ideaven_clouddb_store": {"clouddb-store", "statement"},
-	"ideaven_clouddb_get":   {"clouddb-get", "statement"},
-	"ideaven_clouddb_delete": {"clouddb-delete", "statement"},
-	"ideaven_clouddb_has":   {"clouddb-has", "statement"},
-	"ideaven_clouddb_subscribe":  {"clouddb-subscribe", "statement"},
+	"ideaven_set_var":             {"set-variable", "statement"},
+	"ideaven_get_var":             {"get-variable", "expression"},
+	"ideaven_tinydb_store":        {"tinydb-store", "statement"},
+	"ideaven_tinydb_delete":       {"tinydb-delete", "statement"},
+	"ideaven_tinydb_clear":        {"tinydb-clear", "statement"},
+	"ideaven_web_get":             {"web-get", "statement"},
+	"ideaven_web_post":            {"web-post", "statement"},
+	"ideaven_player_command":      {"player-command", "statement"},
+	"ideaven_player_volume":       {"player-volume", "statement"},
+	"ideaven_file_download":       {"file-download", "statement"},
+	"ideaven_file_read":           {"file-read-text", "statement"},
+	"ideaven_clouddb_store":       {"clouddb-store", "statement"},
+	"ideaven_clouddb_get":         {"clouddb-get", "statement"},
+	"ideaven_clouddb_delete":      {"clouddb-delete", "statement"},
+	"ideaven_clouddb_has":         {"clouddb-has", "statement"},
+	"ideaven_clouddb_subscribe":   {"clouddb-subscribe", "statement"},
 	"ideaven_clouddb_unsubscribe": {"clouddb-unsubscribe", "statement"},
-	"ideaven_webdb_read":    {"webdb-read", "statement"},
-	"ideaven_webdb_write":   {"webdb-write", "statement"},
-	"ideaven_bt_request":    {"bt-request", "statement"},
-	"ideaven_bt_connect":    {"bt-connect", "statement"},
-	"ideaven_bt_disconnect": {"bt-disconnect", "statement"},
-	"ideaven_bt_read":       {"bt-read", "statement"},
-	"ideaven_bt_write":      {"bt-write", "statement"},
-	"ideaven_bt_subscribe":  {"bt-subscribe", "statement"},
-	"ideaven_bt_unsubscribe": {"bt-unsubscribe", "statement"},
-	"ideaven_bt_server_start": {"bt-server-start", "statement"},
-	"ideaven_apply_force3":  {"apply-force3d", "statement"},
-	"ideaven_apply_impulse3": {"apply-impulse3d", "statement"},
-	"ideaven_set_velocity3": {"set-velocity3d", "statement"},
-	"ideaven_set_mass3":     {"set-mass3d", "statement"},
-	"ideaven_set_friction3": {"set-friction3d", "statement"},
-	"ideaven_set_restitution3": {"set-restitution3d", "statement"},
-	"ideaven_set_gravity3":  {"set-gravity3d", "statement"},
-	"controls_if":           {"if", "statement"},
+	"ideaven_webdb_read":          {"webdb-read", "statement"},
+	"ideaven_webdb_write":         {"webdb-write", "statement"},
+	"ideaven_bt_request":          {"bt-request", "statement"},
+	"ideaven_bt_connect":          {"bt-connect", "statement"},
+	"ideaven_bt_disconnect":       {"bt-disconnect", "statement"},
+	"ideaven_bt_read":             {"bt-read", "statement"},
+	"ideaven_bt_write":            {"bt-write", "statement"},
+	"ideaven_bt_subscribe":        {"bt-subscribe", "statement"},
+	"ideaven_bt_unsubscribe":      {"bt-unsubscribe", "statement"},
+	"ideaven_bt_server_start":     {"bt-server-start", "statement"},
+	"ideaven_apply_force3":        {"apply-force3d", "statement"},
+	"ideaven_apply_impulse3":      {"apply-impulse3d", "statement"},
+	"ideaven_set_velocity3":       {"set-velocity3d", "statement"},
+	"ideaven_set_mass3":           {"set-mass3d", "statement"},
+	"ideaven_set_friction3":       {"set-friction3d", "statement"},
+	"ideaven_set_restitution3":    {"set-restitution3d", "statement"},
+	"ideaven_set_gravity3":        {"set-gravity3d", "statement"},
+	"controls_if":                 {"if", "statement"},
 }
 
 // Field/Input mapping for Blockly blocks (mirrors BLOCKLY_FIELD_MAP in blockly-adapter.ts)
@@ -1117,8 +1140,8 @@ var blocklyFieldMap = map[string]map[string]struct {
 		"query": {Input: "query"},
 	},
 	"ideaven_bt_request": {
-		"device": {Input: "device"},
-		"service": {Input: "service"},
+		"device":         {Input: "device"},
+		"service":        {Input: "service"},
 		"characteristic": {Input: "characteristic"},
 	},
 	"ideaven_bt_connect": {
@@ -1128,24 +1151,24 @@ var blocklyFieldMap = map[string]map[string]struct {
 		"device": {Input: "device"},
 	},
 	"ideaven_bt_read": {
-		"device": {Input: "device"},
-		"service": {Input: "service"},
+		"device":         {Input: "device"},
+		"service":        {Input: "service"},
 		"characteristic": {Input: "characteristic"},
 	},
 	"ideaven_bt_write": {
-		"device": {Input: "device"},
-		"service": {Input: "service"},
+		"device":         {Input: "device"},
+		"service":        {Input: "service"},
 		"characteristic": {Input: "characteristic"},
-		"value": {Input: "value"},
+		"value":          {Input: "value"},
 	},
 	"ideaven_bt_subscribe": {
-		"device": {Input: "device"},
-		"service": {Input: "service"},
+		"device":         {Input: "device"},
+		"service":        {Input: "service"},
 		"characteristic": {Input: "characteristic"},
 	},
 	"ideaven_bt_unsubscribe": {
-		"device": {Input: "device"},
-		"service": {Input: "service"},
+		"device":         {Input: "device"},
+		"service":        {Input: "service"},
 		"characteristic": {Input: "characteristic"},
 	},
 	"ideaven_bt_server_start": {
@@ -1164,7 +1187,7 @@ func isBlocklyEventBlockType(blockType string) bool {
 	}
 }
 
-func convertEventBlockToHandler(eventBlock BlocklyBlockData, allBlocks map[string]*BlocklyBlockData, diagnostics *[]ConversionDiagnostic, unsupportedBlocks *[]struct{BlocklyBlockID, Type, Reason string}) *EventHandler {
+func convertEventBlockToHandler(eventBlock BlocklyBlockData, allBlocks map[string]*BlocklyBlockData, diagnostics *[]ConversionDiagnostic, unsupportedBlocks *[]struct{ BlocklyBlockID, Type, Reason string }) *EventHandler {
 	var componentID *string
 	var event string
 
@@ -1220,7 +1243,7 @@ func convertEventBlockToHandler(eventBlock BlocklyBlockData, allBlocks map[strin
 	}
 }
 
-func convertStatementChainToIR(startBlock *BlocklyBlockData, allBlocks map[string]*BlocklyBlockData, diagnostics *[]ConversionDiagnostic, unsupportedBlocks *[]struct{BlocklyBlockID, Type, Reason string}) []Block {
+func convertStatementChainToIR(startBlock *BlocklyBlockData, allBlocks map[string]*BlocklyBlockData, diagnostics *[]ConversionDiagnostic, unsupportedBlocks *[]struct{ BlocklyBlockID, Type, Reason string }) []Block {
 	result := []Block{}
 	current := startBlock
 	for current != nil {
@@ -1237,10 +1260,10 @@ func convertStatementChainToIR(startBlock *BlocklyBlockData, allBlocks map[strin
 	return result
 }
 
-func convertBlocklyBlockToIR(blocklyBlock *BlocklyBlockData, allBlocks map[string]*BlocklyBlockData, diagnostics *[]ConversionDiagnostic, unsupportedBlocks *[]struct{BlocklyBlockID, Type, Reason string}) *Block {
+func convertBlocklyBlockToIR(blocklyBlock *BlocklyBlockData, allBlocks map[string]*BlocklyBlockData, diagnostics *[]ConversionDiagnostic, unsupportedBlocks *[]struct{ BlocklyBlockID, Type, Reason string }) *Block {
 	mapping, ok := blocklyToCanonical[blocklyBlock.Type]
 	if !ok {
-		*unsupportedBlocks = append(*unsupportedBlocks, struct{BlocklyBlockID, Type, Reason string}{blocklyBlock.ID, blocklyBlock.Type, "No canonical mapping for Blockly block type"})
+		*unsupportedBlocks = append(*unsupportedBlocks, struct{ BlocklyBlockID, Type, Reason string }{blocklyBlock.ID, blocklyBlock.Type, "No canonical mapping for Blockly block type"})
 		return nil
 	}
 
@@ -1266,8 +1289,8 @@ func convertBlocklyBlockToIR(blocklyBlock *BlocklyBlockData, allBlocks map[strin
 				if inputData != nil {
 					slotBlock := extractInputValue(inputData, allBlocks, diagnostics, unsupportedBlocks)
 					if slotBlock != nil {
-// If the extracted block is a literal (string/number/boolean), treat it as a scalar input
-					if slotBlock.Type == "text" || slotBlock.Type == "number" || slotBlock.Type == "boolean" {
+						// If the extracted block is a literal (string/number/boolean), treat it as a scalar input
+						if slotBlock.Type == "text" || slotBlock.Type == "number" || slotBlock.Type == "boolean" {
 							if val, ok := slotBlock.Inputs["value"].(string); ok {
 								inputs[canonicalKey] = val
 							}
@@ -1352,7 +1375,7 @@ func convertBlocklyBlockToIR(blocklyBlock *BlocklyBlockData, allBlocks map[strin
 	}
 }
 
-func extractInputValue(inputData *BlocklyInputData, allBlocks map[string]*BlocklyBlockData, diagnostics *[]ConversionDiagnostic, unsupportedBlocks *[]struct{BlocklyBlockID, Type, Reason string}) *Block {
+func extractInputValue(inputData *BlocklyInputData, allBlocks map[string]*BlocklyBlockData, diagnostics *[]ConversionDiagnostic, unsupportedBlocks *[]struct{ BlocklyBlockID, Type, Reason string }) *Block {
 	if inputData == nil {
 		return nil
 	}
@@ -1362,9 +1385,9 @@ func extractInputValue(inputData *BlocklyInputData, allBlocks map[string]*Blockl
 		if block.Type == "text" {
 			if val := extractFieldValue(block.Fields, "TEXT"); val != "" {
 				return &Block{
-					ID:   block.ID,
-					Kind: "expression",
-					Type: "text",
+					ID:     block.ID,
+					Kind:   "expression",
+					Type:   "text",
 					Inputs: map[string]any{"value": val},
 				}
 			}
@@ -1372,9 +1395,9 @@ func extractInputValue(inputData *BlocklyInputData, allBlocks map[string]*Blockl
 		if block.Type == "math_number" {
 			if val := extractFieldValue(block.Fields, "NUM"); val != "" {
 				return &Block{
-					ID:   block.ID,
-					Kind: "expression",
-					Type: "number",
+					ID:     block.ID,
+					Kind:   "expression",
+					Type:   "number",
 					Inputs: map[string]any{"value": val},
 				}
 			}
@@ -1382,9 +1405,9 @@ func extractInputValue(inputData *BlocklyInputData, allBlocks map[string]*Blockl
 		if block.Type == "logic_boolean" {
 			if val := extractFieldValue(block.Fields, "BOOL"); val != "" {
 				return &Block{
-					ID:   block.ID,
-					Kind: "expression",
-					Type: "boolean",
+					ID:     block.ID,
+					Kind:   "expression",
+					Type:   "boolean",
 					Inputs: map[string]any{"value": val},
 				}
 			}
@@ -1398,9 +1421,9 @@ func extractInputValue(inputData *BlocklyInputData, allBlocks map[string]*Blockl
 			if val := extractFieldValue(shadow.Fields, "TEXT"); val != "" {
 				// Return a synthetic block representing a string literal
 				return &Block{
-					ID:   shadow.ID,
-					Kind: "expression",
-					Type: "text",
+					ID:     shadow.ID,
+					Kind:   "expression",
+					Type:   "text",
 					Inputs: map[string]any{"value": val},
 				}
 			}
@@ -1408,9 +1431,9 @@ func extractInputValue(inputData *BlocklyInputData, allBlocks map[string]*Blockl
 		if shadow.Type == "math_number" {
 			if val := extractFieldValue(shadow.Fields, "NUM"); val != "" {
 				return &Block{
-					ID:   shadow.ID,
-					Kind: "expression",
-					Type: "number",
+					ID:     shadow.ID,
+					Kind:   "expression",
+					Type:   "number",
 					Inputs: map[string]any{"value": val},
 				}
 			}
@@ -1418,9 +1441,9 @@ func extractInputValue(inputData *BlocklyInputData, allBlocks map[string]*Blockl
 		if shadow.Type == "logic_boolean" {
 			if val := extractFieldValue(shadow.Fields, "BOOL"); val != "" {
 				return &Block{
-					ID:   shadow.ID,
-					Kind: "expression",
-					Type: "boolean",
+					ID:     shadow.ID,
+					Kind:   "expression",
+					Type:   "boolean",
 					Inputs: map[string]any{"value": val},
 				}
 			}
@@ -1604,7 +1627,7 @@ func (s *Service) ComputeIRDiff(ctx context.Context, ownerID, projectID string, 
 
 // IRValidateResult is the result of model validation.
 type IRValidateResult struct {
-	Valid       bool                    `json:"valid"`
+	Valid       bool                   `json:"valid"`
 	Diagnostics []ValidationDiagnostic `json:"diagnostics"`
 }
 
@@ -1656,8 +1679,8 @@ func (s *Service) ValidateIRModel(ctx context.Context, ownerID, projectID string
 
 // IRConvertResult is the result of format conversion.
 type IRConvertResult struct {
-	TargetFormat string          `json:"targetFormat"`
-	Result       json.RawMessage `json:"result"`
+	TargetFormat string                 `json:"targetFormat"`
+	Result       json.RawMessage        `json:"result"`
 	Diagnostics  []ConversionDiagnostic `json:"diagnostics"`
 }
 
@@ -1726,10 +1749,10 @@ type IRGraphResult struct {
 }
 
 type GraphNode struct {
-	ID   string                 `json:"id"`
-	Type string                 `json:"type"`
-	Label string                `json:"label"`
-	Data map[string]interface{} `json:"data"`
+	ID    string                 `json:"id"`
+	Type  string                 `json:"type"`
+	Label string                 `json:"label"`
+	Data  map[string]interface{} `json:"data"`
 }
 
 type GraphEdge struct {
@@ -1766,9 +1789,9 @@ func (s *Service) QueryIRGraph(ctx context.Context, ownerID, projectID, query st
 
 // IRMigrateResult is the result of model migration.
 type IRMigrateResult struct {
-	Model       json.RawMessage `json:"model"`
+	Model       json.RawMessage       `json:"model"`
 	Diagnostics []MigrationDiagnostic `json:"diagnostics"`
-	Migrated    bool            `json:"migrated"`
+	Migrated    bool                  `json:"migrated"`
 }
 
 type MigrationDiagnostic struct {

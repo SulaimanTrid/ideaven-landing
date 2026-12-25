@@ -22,7 +22,8 @@ import type { BlocklyWorkspaceSerialization } from "@/lib/project-model/adapters
  */
 
 /** Editor modes. All operate on the same Project Model. "Blocks" is the
- *  user-facing visual editor, implemented with Google Blockly. */
+ *  user-facing visual editor (Google Blockly); "code" renders the Logic
+ *  Graph node/wire editor over the same canonical IR. */
 export type BuilderMode = "design" | "blocks" | "code" | "preview" | "insights";
 
 /** Where a drag would insert: under parentId (null = screen root) at index. */
@@ -69,7 +70,7 @@ export interface BuilderContextValue {
   lastSavedError: string | null;
   mode: BuilderMode;
   selectedHandlerId: string | null;
-  /** Live parse diagnostics from the Code-mode editor (empty elsewhere). */
+  /** Live parse diagnostics from the legacy Code editor (empty elsewhere). */
   codeDiagnostics: SyncDiagnostic[];
   draggingRef: RefObject<DragPayload | null>;
   indicator: DropIndicator | null;

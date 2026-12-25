@@ -11,6 +11,7 @@ import { ProjectCard } from "@/components/dashboard/project-card";
 import { Block, BlockInput } from "@/components/visuals/block";
 import { IconPlus, IconRun } from "@/icons/icon-registry";
 import { useExtensionsSummary } from "@/lib/use-extensions-summary";
+import { is3DEnabled } from "@/lib/feature-flags";
 
 /**
  * The workspace home: a welcome hero with the create-project action and the
@@ -160,9 +161,11 @@ export function DashboardContent() {
                 <ButtonLink href="/dashboard/projects/new?type=game" variant="secondary">
                   {t("dash.emptyCreateGame")}
                 </ButtonLink>
-                <ButtonLink href="/dashboard/projects/new?type=3d" variant="secondary">
-                  {t("dash.emptyCreate3d")}
-                </ButtonLink>
+                {is3DEnabled() ? (
+                  <ButtonLink href="/dashboard/projects/new?type=3d" variant="secondary">
+                    {t("dash.emptyCreate3d")}
+                  </ButtonLink>
+                ) : null}
               </div>
               <ButtonLink href="/dashboard/projects/new" className="mt-3">
                 {t("dash.createFirst")}

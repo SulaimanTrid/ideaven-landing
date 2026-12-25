@@ -1,11 +1,13 @@
-import type { SVGProps } from "react";
+import type { CSSProperties, SVGProps } from "react";
 import * as Lucide from "lucide-react";
-import { Icon } from "@iconify/react";
+
 import googleIcon from "@iconify-icons/logos/google-icon";
 import facebookLogo from "@iconify-icons/logos/facebook";
 import discordIcon from "@iconify-icons/logos/discord-icon";
 import githubIcon from "@iconify-icons/logos/github-icon";
-import gitlabLogo from "@iconify-icons/logos/gitlab";
+// GitLab's square tanuki mark (not the wide 512×111 wordmark, which could
+// never sit centered in a square OAuth button). Preserves its intrinsic ratio.
+import gitlabLogo from "@iconify-icons/logos/gitlab-icon";
 
 // Custom hand-drawn icons (brand identity) — imported then re-exported so they
 // are also usable as values in ICON_MAP below.
@@ -125,29 +127,64 @@ export const IconTablet = Lucide.Tablet;
 
 // Social provider icons (not in Lucide). Brand-colored, 24x24 stroke icons
 // matching the hand-drawn stroke language of the custom set.
+// Every OAuth brand icon renders as a block-level SVG that keeps its intrinsic
+// aspect ratio and never adds baseline whitespace inside its fixed-size box.
+function brandIconProps(className: string | undefined) {
+  return {
+    className: ["block shrink-0", className].filter(Boolean).join(" "),
+    preserveAspectRatio: "xMidYMid meet" as const,
+  };
+}
+
+type BrandIconData = { body: string; width?: number; height?: number };
+
+/**
+ * Renders a bundled Iconify brand icon as a real inline SVG. This avoids the
+ * Iconify React placeholder <span> during SSR (which caused empty icon boxes
+ * before hydration) and guarantees the exact viewBox + preserveAspectRatio
+ * that keeps each logo centred in its fixed-size box.
+ */
+function BrandIcon({ icon, size = 16, className, style }: { icon: BrandIconData; size?: number; className?: string; style?: CSSProperties }) {
+  const w = icon.width ?? 24;
+  const h = icon.height ?? 24;
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width={size}
+      height={size}
+      viewBox={`0 0 ${w} ${h}`}
+      style={style}
+      aria-hidden="true"
+      focusable="false"
+      {...brandIconProps(className)}
+      dangerouslySetInnerHTML={{ __html: icon.body }}
+    />
+  );
+}
+
 export function IconGoogle(props: IconProps) {
   const { size = 16, className, style } = props;
-  return <Icon icon={googleIcon} width={size} height={size} className={className} style={style} aria-hidden="true" focusable="false" />;
+  return <BrandIcon icon={googleIcon} size={size} style={style} className={className} />;
 }
 
 export function IconFacebook(props: IconProps) {
   const { size = 16, className, style } = props;
-  return <Icon icon={facebookLogo} width={size} height={size} className={className} style={style} aria-hidden="true" focusable="false" />;
+  return <BrandIcon icon={facebookLogo} size={size} style={style} className={className} />;
 }
 
 export function IconDiscord(props: IconProps) {
   const { size = 16, className, style } = props;
-  return <Icon icon={discordIcon} width={size} height={size} className={className} style={style} aria-hidden="true" focusable="false" />;
+  return <BrandIcon icon={discordIcon} size={size} style={style} className={className} />;
 }
 
 export function IconGithub(props: IconProps) {
   const { size = 16, className, style } = props;
-  return <Icon icon={githubIcon} width={size} height={size} className={className} style={style} aria-hidden="true" focusable="false" />;
+  return <BrandIcon icon={githubIcon} size={size} style={style} className={className} />;
 }
 
 export function IconGitlab(props: IconProps) {
   const { size = 16, className, style } = props;
-  return <Icon icon={gitlabLogo} width={size} height={size} className={className} style={style} aria-hidden="true" focusable="false" />;
+  return <BrandIcon icon={gitlabLogo} size={size} style={style} className={className} />;
 }
 
 export type IconProps = SVGProps<SVGSVGElement> & { size?: number };

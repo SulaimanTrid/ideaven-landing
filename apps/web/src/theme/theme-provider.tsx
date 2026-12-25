@@ -29,15 +29,21 @@ function systemTheme(): ResolvedTheme {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // Default is the landing's warm-white theme; dark is an explicit choice.
-  const [preference, setPreference] = useState<ThemePreference>("light");
-  const [resolved, setResolved] = useState<ResolvedTheme>("light");
-
-  useEffect(() => {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored === "light" || stored === "dark" || stored === "system") {
-      setPreference(stored);
+  // The initial preference is read synchronously on the client from the same
+  // localStorage key the pre-paint bootstrap script uses. Without this, the
+  // first effect would overwrite the bootstrap's dark attribute with light
+  // for one render, which shows up as a light flash on reload.
+  const [preference, setPreference] = useState<ThemePreference>(() => {
+    if (typeof window === "undefined") return "light";
+    try {
+      const stored = window.localStorage.getItem(STORAGE_KEY);
+      if (stored === "light" || stored === "dark" || stored === "system") return stored;
+    } catch {
+      // Storage can be unavailable (private mode); fall back to light.
     }
-  }, []);
+    return "light";
+  });
+  const [resolved, setResolved] = useState<ResolvedTheme>("light");
 
   useEffect(() => {
     const apply = () => {
@@ -70,4 +76,4 @@ export function useTheme(): ThemeContextValue {
 }
 
 /** Runs before hydration so the first paint already has the right theme. */
-export const THEME_BOOTSTRAP_SCRIPT = `try{(function(){var t=localStorage.getItem("ideaven-theme");if(t!=="light"&&t!=="dark")t="light";document.documentElement.dataset.theme=t;})()}catch(e){document.documentElement.dataset.theme="light"}`;
+export const THEME_BOOTSTRAP_SCRIPT = `try{(function(){var t=localStorage.getItem("ideaven-theme");if(t!=="light"&&t!=="dark"&&t!=="system")t="light";var d=t==="system"?(window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"):t;document.documentElement.dataset.theme=d;})()}catch(e){document.documentElement.dataset.theme="light"}`;

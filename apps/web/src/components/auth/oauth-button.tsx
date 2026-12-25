@@ -54,6 +54,10 @@ export function OAuthButton({
 }: OAuthButtonProps) {
   const Icon = PROVIDER_ICON[provider];
   const accessibleLabel = ariaLabel ?? `Sign in with ${PROVIDER_LABEL[provider]}`;
+  // Fixed-size, flex-centered icon box shared by login and connected-accounts.
+  // The SVG keeps its intrinsic aspect ratio inside the box, so every brand
+  // mark (including GitLab's near-square tanuki) is optically centered.
+  const box = iconSize + 4;
   return (
     <MotionButton
       type="button"
@@ -61,14 +65,22 @@ export function OAuthButton({
       title={configured ? (title ?? accessibleLabel) : "This sign-in provider is not configured yet."}
       onClick={onClick}
       aria-label={accessibleLabel}
+      data-oauth-provider={provider}
       className={
         className ??
-        "h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-line bg-card text-mist hover:bg-surface hover:text-ink focus-ring-violet disabled:cursor-not-allowed disabled:opacity-40"
+        "inline-flex h-10 w-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-line bg-card text-mist hover:bg-surface hover:text-ink focus-ring-violet disabled:cursor-not-allowed disabled:opacity-40"
       }
       style={size ? { width: size, height: size } : undefined}
     >
-      <Icon size={iconSize} />
-      {label ? <span className="ml-2">{label}</span> : null}
+      <span
+        aria-hidden="true"
+        data-oauth-icon-box={provider}
+        className="inline-flex shrink-0 items-center justify-center overflow-visible"
+        style={{ width: box, height: box }}
+      >
+        <Icon size={iconSize} />
+      </span>
+      {label ? <span className="truncate">{label}</span> : null}
     </MotionButton>
   );
 }

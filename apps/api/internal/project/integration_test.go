@@ -45,9 +45,10 @@ func (silentMailer) SendEmailVerification(context.Context, string, string, strin
 func (silentMailer) SendPasswordReset(context.Context, string, string, string) error     { return nil }
 
 type harness struct {
-	db      *sql.DB
-	handler http.Handler
-	server  *httptest.Server
+	db             *sql.DB
+	handler        http.Handler
+	server         *httptest.Server
+	projectService *project.Service
 }
 
 func newHarness(t *testing.T) *harness {
@@ -165,7 +166,7 @@ func newHarness(t *testing.T) *harness {
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 
-	return &harness{db: db, handler: mux, server: server}
+	return &harness{db: db, handler: mux, server: server, projectService: projectService}
 }
 
 // call performs a JSON request against the harness server.
@@ -778,6 +779,129 @@ func TestUniversalProjectTypes(t *testing.T) {
 	res, body := call(t, h, http.MethodPost, "/api/projects", map[string]any{"name": "Nope", "type": "hologram"}, cookie)
 	if res.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid type = %d, want 400 (%v)", res.StatusCode, body)
+	}
+}
+
+// 3D Coming Soon gate: the 3D Engine must refuse new projects by default in
+// every environment, and every direct creation path must hit the same gate.
+func TestCreate3DBlockedByDefault(t *testing.T) {
+	h := newHarness(t)
+	cookie := register(t, h, "ada@example.com", "ada")
+
+	res, payload := call(t, h, http.MethodPost, "/api/projects", map[string]string{
+		"type": "3d", "name": "Cube Runner",
+	}, cookie)
+	if res.StatusCode != http.StatusForbidden || errorCode(payload) != "FEATURE_UNAVAILABLE" {
+		t.Fatalf("3d create default gate: status=%d code=%s", res.StatusCode, errorCode(payload))
+	}
+
+	// A refused create leaves nothing behind.
+	listRes, listPayload := call(t, h, http.MethodGet, "/api/projects", nil, cookie)
+	if listRes.StatusCode != http.StatusOK {
+		t.Fatalf("list status = %d", listRes.StatusCode)
+	}
+	if projects, _ := listPayload["projects"].([]any); len(projects) != 0 {
+		t.Fatalf("refused 3d create must not persist a project: %v", listPayload)
+	}
+
+	// App and 2D creation keep working while 3D is gated.
+	createProject(t, h, cookie, "app", "Launch App")
+	createProject(t, h, cookie, "game", "Launch 2D")
+}
+
+func TestCreate3DAllowedWithInternalFlagAndExistingProjectsSurvive(t *testing.T) {
+	h := newHarness(t)
+	cookie := register(t, h, "ada@example.com", "ada")
+
+	// Explicit developer-only override.
+	h.projectService.Set3DEnabled(true)
+	created := createProject(t, h, cookie, "3d", "Legacy Cube")
+	projectID := created["id"].(string)
+	model := created["model"].(map[string]any)
+	if model["type"] != "3d" {
+		t.Fatalf("3d model type = %v", model["type"])
+	}
+
+	// Turn the gate back off: the old 3D project stays readable and editable,
+	// but no new 3D project can be made (create or duplicate).
+	h.projectService.Set3DEnabled(false)
+	getRes, getPayload := call(t, h, http.MethodGet, "/api/projects/"+projectID, nil, cookie)
+	if getRes.StatusCode != http.StatusOK {
+		t.Fatalf("existing 3d project must stay readable: %d", getRes.StatusCode)
+	}
+	if projectOf(getPayload)["type"] != "3d" {
+		t.Fatalf("existing 3d project type changed: %v", projectOf(getPayload))
+	}
+
+	model["revision"] = float64(1)
+	model["settings"] = map[string]any{"theme": "dark"}
+	if res := putModel(t, h, cookie, projectID, model); res.StatusCode != http.StatusOK {
+		t.Fatalf("existing 3d project must stay editable: %d", res.StatusCode)
+	}
+
+	dupRes, dupPayload := call(t, h, http.MethodPost, "/api/projects/"+projectID+"/duplicate", nil, cookie)
+	if dupRes.StatusCode != http.StatusForbidden || errorCode(dupPayload) != "FEATURE_UNAVAILABLE" {
+		t.Fatalf("3d duplicate must be gated: status=%d code=%s", dupRes.StatusCode, errorCode(dupPayload))
+	}
+
+	newRes, newPayload := call(t, h, http.MethodPost, "/api/projects", map[string]string{
+		"type": "3d", "name": "Second Cube",
+	}, cookie)
+	if newRes.StatusCode != http.StatusForbidden || errorCode(newPayload) != "FEATURE_UNAVAILABLE" {
+		t.Fatalf("3d create after disable must be gated: status=%d code=%s", newRes.StatusCode, errorCode(newPayload))
+	}
+}
+
+// App and 2D projects are persisted with valid IR, reopen with their model,
+// and appear in the dashboard listing after a fresh read.
+func TestCreatedAppAnd2DProjectsPersistAndReopen(t *testing.T) {
+	h := newHarness(t)
+	cookie := register(t, h, "ada@example.com", "ada")
+
+	for _, tc := range []struct {
+		projectType string
+		name        string
+		startScreen string
+	}{
+		{"app", "Habit Tracker", "screen-home"},
+		{"game", "Sky Jumper", "screen-scene-1"},
+	} {
+		created := createProject(t, h, cookie, tc.projectType, tc.name)
+		projectID := created["id"].(string)
+
+		res, payload := call(t, h, http.MethodGet, "/api/projects/"+projectID, nil, cookie)
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("%s reopen: status=%d", tc.projectType, res.StatusCode)
+		}
+		reopened := projectOf(payload)
+		if reopened["name"] != tc.name || reopened["type"] != tc.projectType {
+			t.Fatalf("%s reopen mismatch: %v", tc.projectType, reopened)
+		}
+		model := reopened["model"].(map[string]any)
+		if model["type"] != tc.projectType || model["schemaVersion"] != float64(1) {
+			t.Fatalf("%s model invalid on reopen: %v", tc.projectType, model)
+		}
+		screens, _ := model["screens"].([]any)
+		if len(screens) != 1 || screens[0].(map[string]any)["id"] != tc.startScreen {
+			t.Fatalf("%s start screen = %v", tc.projectType, screens)
+		}
+		if model["navigation"].(map[string]any)["startScreenId"] != tc.startScreen {
+			t.Fatalf("%s navigation start = %v", tc.projectType, model["navigation"])
+		}
+
+		listRes, listPayload := call(t, h, http.MethodGet, "/api/projects", nil, cookie)
+		if listRes.StatusCode != http.StatusOK {
+			t.Fatalf("%s list status=%d", tc.projectType, listRes.StatusCode)
+		}
+		found := false
+		for _, item := range listPayload["projects"].([]any) {
+			if item.(map[string]any)["id"] == projectID {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("%s project missing from dashboard listing", tc.projectType)
+		}
 	}
 }
 

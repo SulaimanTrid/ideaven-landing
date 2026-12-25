@@ -170,8 +170,52 @@ func TestOAuthConfiguredFlags(t *testing.T) {
 			t.Fatalf("expected %s configured", provider)
 		}
 	}
-	if got["facebook"] || got["discord"] {
-		t.Fatal("unexpected facebook/discord configured")
+	if got["facebook"] {
+		t.Fatal("unexpected facebook configured")
+	}
+	if got["discord"] {
+		t.Fatal("unexpected discord configured without credentials")
+	}
+}
+
+// Discord is only advertised when its verified-email proof is enforced; a
+// profile with verified=false must never create an account.
+func TestOAuthConfiguredDoesNotEnableFacebookWithCredentials(t *testing.T) {
+	s := &Service{oauth: map[string]*oauth2.Config{
+		"facebook": {ClientID: "id", ClientSecret: "secret"},
+		"discord":  {ClientID: "id", ClientSecret: "secret"},
+	}}
+	got := s.OAuthConfigured()
+	if got["facebook"] {
+		t.Fatal("facebook must stay disabled even with credentials")
+	}
+	if !got["discord"] {
+		t.Fatal("discord should be enabled when verified-email check is enforced and credentials are complete")
+	}
+}
+
+func TestOAuthAuthorizeURLIncludesPKCEChallenge(t *testing.T) {
+	s := &Service{oauth: map[string]*oauth2.Config{
+		"google": {
+			ClientID:     "id",
+			ClientSecret: "secret",
+			RedirectURL:  "http://localhost:8090/api/auth/oauth/google/callback",
+			Scopes:       []string{"openid", "email"},
+			Endpoint: oauth2.Endpoint{
+				AuthURL:  "https://accounts.google.com/o/oauth2/v2/auth",
+				TokenURL: "https://oauth2.googleapis.com/token",
+			},
+		},
+	}}
+	u, state, verifier, err := s.OAuthAuthorizeURLWithPKCE("google", "/dashboard")
+	if err != nil {
+		t.Fatalf("authorize url: %v", err)
+	}
+	if state == "" || verifier == "" {
+		t.Fatalf("state and verifier must be non-empty: %q %q", state, verifier)
+	}
+	if !strings.Contains(u, "code_challenge=") || !strings.Contains(u, "code_challenge_method=S256") {
+		t.Fatalf("authorize URL missing PKCE S256 challenge: %s", u)
 	}
 }
 

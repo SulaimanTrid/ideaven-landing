@@ -1,7 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { buildToolbox, defineIdeavenBlocks, ideavenTheme } from "@/lib/blockly/ideaven-blocks";
+import { BlocklyToolbar } from "./blockly-toolbar";
+import {
+  runBlocklyToolbarAction,
+  type BlocklyToolbarAction,
+  type BlocklyToolbarWorkspace,
+} from "@/lib/blockly/toolbar-actions";
 
 export interface BlocklyWorkspaceHandle {
   /** Current generated JavaScript. */
@@ -43,6 +49,18 @@ export function BlocklyWorkspace({ initial, projectType, locale, onChange, onRea
   // Latest serialized workspace — used to restore edits when the workspace is
   // rebuilt (e.g. the active language changes at runtime).
   const latestRef = useRef<Record<string, unknown> | null>(initial ?? null);
+  const workspaceRef = useRef<BlocklyToolbarWorkspace | null>(null);
+  const getSelectedRef = useRef<() => { dispose: (healStack?: boolean) => void } | null>(() => null);
+  const [ready, setReady] = useState(false);
+
+  const handleToolbarAction = useCallback((action: BlocklyToolbarAction) => {
+    const workspace = workspaceRef.current;
+    if (!workspace) return;
+    runBlocklyToolbarAction(action, workspace, {
+      getSelected: () => getSelectedRef.current(),
+      confirm: (message) => window.confirm(message),
+    });
+  }, []);
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -88,12 +106,17 @@ export function BlocklyWorkspace({ initial, projectType, locale, onChange, onRea
         theme: ideavenTheme(Blockly, isDark),
         renderer: "zelos",
         grid: { spacing: 24, length: 1, colour: gridColour, snap: true },
-        zoom: { controls: true, wheel: true, startScale: 0.9, maxScale: 2, minScale: 0.3, scaleSpeed: 1.1 },
+        // Built-in zoom controls are replaced by the accessible toolbar above.
+        zoom: { controls: false, wheel: true, startScale: 0.9, maxScale: 2, minScale: 0.3, scaleSpeed: 1.1 },
         trashcan: true,
         move: { scrollbars: true, wheel: true },
         sounds: false,
       });
       workspace = created;
+      workspaceRef.current = created as unknown as BlocklyToolbarWorkspace;
+      getSelectedRef.current = () =>
+        ((Blockly as unknown as { getSelected?: () => { dispose: (healStack?: boolean) => void } | null }).getSelected?.() ?? null);
+      setReady(true);
 
       // Watch for IDEAVEN theme changes (light/dark toggle) and apply them
       // to the running Blockly workspace without resetting block state.
@@ -156,11 +179,22 @@ export function BlocklyWorkspace({ initial, projectType, locale, onChange, onRea
       resizeObserver?.disconnect();
       workspace?.dispose();
       workspace = null;
+      workspaceRef.current = null;
+      setReady(false);
     };
     // Rebuild when the active language changes so the toolbox + block labels
     // re-render in the new locale; the latest workspace is restored.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locale]);
 
-  return <div ref={hostRef} className="h-full w-full touch-none" aria-label="Blockly block workspace" />;
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col">
+      <BlocklyToolbar onAction={handleToolbarAction} disabled={!ready} />
+      <div
+        ref={hostRef}
+        className="min-h-0 w-full flex-1 touch-none"
+        aria-label="Blockly block workspace"
+      />
+    </div>
+  );
 }

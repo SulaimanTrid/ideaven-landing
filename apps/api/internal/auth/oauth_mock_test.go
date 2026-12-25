@@ -239,9 +239,70 @@ func TestFetchOAuthProfileGoogle(t *testing.T) {
 	}
 }
 
+func TestBuildOAuthConfigsFacebookUsesCurrentGraphAPIVersion(t *testing.T) {
+	cfg := config.OAuthConfig{
+		RedirectBase:         "http://localhost:8090",
+		FacebookClientID:     "fb-id",
+		FacebookClientSecret: "fb-secret",
+	}
+	got := buildOAuthConfigs(cfg)
+	fb, ok := got["facebook"]
+	if !ok {
+		t.Fatal("expected facebook provider when both credentials are set")
+	}
+	wantAuth := "https://www.facebook.com/" + facebookGraphAPIVersion + "/dialog/oauth"
+	wantToken := "https://graph.facebook.com/" + facebookGraphAPIVersion + "/oauth/access_token"
+	if fb.Endpoint.AuthURL != wantAuth {
+		t.Fatalf("facebook AuthURL = %q, want %q", fb.Endpoint.AuthURL, wantAuth)
+	}
+	if fb.Endpoint.TokenURL != wantToken {
+		t.Fatalf("facebook TokenURL = %q, want %q", fb.Endpoint.TokenURL, wantToken)
+	}
+	if facebookGraphAPIVersion != "v27.0" {
+		t.Fatalf("facebook Graph API version = %q, want v27.0 (Meta's current version)", facebookGraphAPIVersion)
+	}
+}
+
+func TestOAuthProviderAvailabilityRequiresCompleteAndApprovedCredentials(t *testing.T) {
+	// Only client id, no secret: provider must not exist.
+	partial := buildOAuthConfigs(config.OAuthConfig{
+		RedirectBase:   "http://localhost:8090",
+		GoogleClientID: "g-id",
+	})
+	if _, ok := partial["google"]; ok {
+		t.Fatal("google with only client id must not be configured")
+	}
+	if _, ok := partial["github"]; ok {
+		t.Fatal("github without credentials must not be configured")
+	}
+
+	s := &Service{oauth: buildOAuthConfigs(config.OAuthConfig{
+		RedirectBase:         "http://localhost:8090",
+		GoogleClientID:       "g-id",
+		GoogleClientSecret:   "g-secret",
+		GitHubClientID:       "gh-id",
+		GitHubClientSecret:   "gh-secret",
+		GitLabClientID:       "gl-id",
+		GitLabClientSecret:   "gl-secret",
+		FacebookClientID:     "fb-id",
+		FacebookClientSecret: "fb-secret",
+		DiscordClientID:      "dc-id",
+		DiscordClientSecret:  "dc-secret",
+	})}
+	flags := s.OAuthConfigured()
+	for _, provider := range []string{"google", "github", "gitlab", "discord"} {
+		if !flags[provider] {
+			t.Fatalf("expected %s to be enabled with complete approved credentials", provider)
+		}
+	}
+	if flags["facebook"] {
+		t.Fatal("facebook must stay disabled: no verified-email proof from Graph API")
+	}
+}
+
 func TestFetchOAuthProfileFacebook(t *testing.T) {
 	restore := withMockTransport(t, map[string]mockResponse{
-		"https://graph.facebook.com/me": {
+		"https://graph.facebook.com/" + facebookGraphAPIVersion + "/me": {
 			status: 200,
 			body:   `{"id":"fb-1","email":"ada@fb.com","name":"Ada","picture":{"data":{"url":"https://example.com/fb.jpg"}}}`,
 		},
@@ -254,8 +315,8 @@ func TestFetchOAuthProfileFacebook(t *testing.T) {
 				ClientID:     "id",
 				ClientSecret: "secret",
 				Endpoint: oauth2.Endpoint{
-					AuthURL:  "https://www.facebook.com/v18.0/dialog/oauth",
-					TokenURL: "https://graph.facebook.com/v18.0/oauth/access_token",
+					AuthURL:  "https://www.facebook.com/" + facebookGraphAPIVersion + "/dialog/oauth",
+					TokenURL: "https://graph.facebook.com/" + facebookGraphAPIVersion + "/oauth/access_token",
 				},
 			},
 		},
@@ -274,6 +335,9 @@ func TestFetchOAuthProfileFacebook(t *testing.T) {
 	}
 	if info.AvatarURL != "https://example.com/fb.jpg" {
 		t.Fatalf("expected avatar URL, got %q", info.AvatarURL)
+	}
+	if info.EmailVerified {
+		t.Fatal("facebook email must not be treated as verified proof")
 	}
 }
 
